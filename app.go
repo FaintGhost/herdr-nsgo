@@ -196,6 +196,7 @@ type App struct {
 	mu                 sync.Mutex
 	hosts              []Host
 	cachedSnaps        []InstanceSnapshot
+	homeCache          []InstanceSnapshot // the session list remembered from the last run, while cold-starting
 	cachedAgg          []AggregatedTerminal
 	lastHomeSave          time.Time
 	resumeGen             uint64
@@ -344,6 +345,7 @@ func NewApp(cx *core.Scope) *App {
 			agg := AggregateTerminals(cached)
 			a.cachedSnaps = cached
 			a.cachedAgg = agg
+			a.homeCache = cached
 			a.instances.Set(cached)
 			a.aggTerms.Set(agg)
 			a.conn.Set(stateDialing)
@@ -417,6 +419,28 @@ func (a *App) post(fn func()) {
 	fn()
 }
 
+// withColdStartCache returns live with each machine that is still connecting showing its sessions from
+// cached, the list remembered from the last run. still reports whether any machine shows remembered sessions.
+func withColdStartCache(live, cached []InstanceSnapshot) (shown []InstanceSnapshot, still bool) {
+	remembered := make(map[string]InstanceSnapshot, len(cached))
+	for _, c := range cached {
+		remembered[c.InstanceID] = c
+	}
+	shown = make([]InstanceSnapshot, 0, len(live))
+	for _, s := range live {
+		if c, ok := remembered[s.InstanceID]; ok && s.State == stateDialing && len(s.Terminals) == 0 && len(c.Terminals) > 0 {
+			s.Terminals = c.Terminals
+			s.CoreID = nonEmpty(s.CoreID, c.CoreID)
+			if len(s.Machines) == 0 {
+				s.Machines = c.Machines
+			}
+			still = true
+		}
+		shown = append(shown, s)
+	}
+	return shown, still
+}
+
 func (a *App) syncPoolToSignals() {
 	a.post(func() {
 		snaps := a.pool.Snapshots()
@@ -466,35 +490,19 @@ func (a *App) syncPoolToSignals() {
 				anyDialing = true
 			}
 		}
-		// Keep cached home sessions visible on cold start until at least one instance comes online or stops dialing.
-		useCachedHome := a.showingHomeCache.Get() && nowOnline == 0 && anyDialing && len(agg) == 0 && len(a.cachedAgg) > 0
-		if useCachedHome {
-			// Merge live dialing/error states into cached instances without wiping their cached terminals yet.
-			byID := make(map[string]InstanceSnapshot, len(snaps))
-			for _, s := range snaps {
-				byID[s.InstanceID] = s
-			}
-			merged := make([]InstanceSnapshot, 0, len(a.cachedSnaps))
-			for _, old := range a.cachedSnaps {
-				if live, ok := byID[old.InstanceID]; ok {
-					cp := live
-					if len(cp.Terminals) == 0 {
-						cp.Terminals = old.Terminals
-					}
-					merged = append(merged, cp)
-				}
-			}
-			if len(merged) > 0 {
-				snaps = merged
-				agg = AggregateTerminals(merged)
-			}
-		} else {
-			if nowOnline > 0 || !anyDialing {
+		// On a cold start each machine keeps showing the sessions remembered from the last run until it
+		// connects (then its live list) or fails (then nothing), so one machine connecting never empties the list.
+		if a.showingHomeCache.Get() {
+			if shown, still := withColdStartCache(snaps, a.homeCache); still {
+				snaps = shown
+				agg = AggregateTerminals(shown)
+			} else {
 				a.showingHomeCache.Set(false)
+				a.homeCache = nil
 			}
-			a.cachedSnaps = snaps
-			a.cachedAgg = agg
 		}
+		a.cachedSnaps = snaps
+		a.cachedAgg = agg
 		shouldPersistHome := nowOnline > 0 && time.Since(a.lastHomeSave) >= 4*time.Second
 		if shouldPersistHome {
 			a.lastHomeSave = time.Now()

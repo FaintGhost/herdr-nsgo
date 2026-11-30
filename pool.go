@@ -361,11 +361,20 @@ func SortSessionGroups(groups []SessionGroup, mode SessionSortMode, manualOrder 
 				rank[k] = idx
 			}
 		}
+		// Orders are saved by CanonicalID, so a session keeps its place across routes; orders saved before
+		// by route key still apply while the session is on that route.
+		place := func(g SessionGroup) (int, bool) {
+			if r, ok := rank[g.Primary.CanonicalID()]; ok {
+				return r, true
+			}
+			r, ok := rank[g.Primary.Key.String()]
+			return r, ok
+		}
 		sort.SliceStable(out, func(i, j int) bool {
-			ki := out[i].Primary.Key.String()
-			kj := out[j].Primary.Key.String()
-			ri, oki := rank[ki]
-			rj, okj := rank[kj]
+			ki := out[i].Primary.CanonicalID()
+			kj := out[j].Primary.CanonicalID()
+			ri, oki := place(out[i])
+			rj, okj := place(out[j])
 			if oki && okj {
 				return ri < rj
 			}

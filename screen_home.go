@@ -77,20 +77,20 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 		w, r, _ := filteredBuckets()
 		keys := make([]string, 0, len(w)+len(r))
 		for _, g := range w {
-			keys = append(keys, g.Primary.Key.String())
+			keys = append(keys, g.Primary.CanonicalID())
 		}
 		for _, g := range r {
-			keys = append(keys, g.Primary.Key.String())
+			keys = append(keys, g.Primary.CanonicalID())
 		}
 		return keys
 	}
 
 	renderSessionGroupItem := func(cx *core.Scope, item func() SessionGroup, idx func() int) core.Node {
-		g0 := item()
-		rootKey := g0.Primary.Key.String()
+		// The row follows its session across routes (relay and direct), so its key is read when used.
+		rootKey := func() string { return item().Primary.CanonicalID() }
 		isExpanded := func() bool {
 			g := item()
-			if v, set := expandedGroups.Get()[rootKey]; set {
+			if v, set := expandedGroups.Get()[rootKey()]; set {
 				return v
 			}
 			return g.AttentionChildren > 0
@@ -117,7 +117,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 		rowContent := core.View{
 			StyleFunc: func() core.Style {
 				var op core.Opacity
-				if draggingKey.Get() == rootKey {
+				if draggingKey.Get() == rootKey() {
 					op = core.Alpha(0.42)
 				}
 				return core.Style{
@@ -162,20 +162,20 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 		draggableRow := dragdrop.Target{
 			Accept: func(data any) bool {
 				k, ok := data.(string)
-				return ok && k != "" && k != rootKey
+				return ok && k != "" && k != rootKey()
 			},
 			OnEnter: func(ev dragdrop.Event) {
-				dropTargetKey.Set(rootKey)
+				dropTargetKey.Set(rootKey())
 				dropTargetAfter.Set(ev.Position.Y > 30)
 			},
 			OnMove: func(ev dragdrop.Event) {
-				if dropTargetKey.GetUntracked() != rootKey {
-					dropTargetKey.Set(rootKey)
+				if dropTargetKey.GetUntracked() != rootKey() {
+					dropTargetKey.Set(rootKey())
 				}
 				dropTargetAfter.Set(ev.Position.Y > 30)
 			},
 			OnLeave: func(dragdrop.Event) {
-				if dropTargetKey.GetUntracked() == rootKey {
+				if dropTargetKey.GetUntracked() == rootKey() {
 					dropTargetKey.Set("")
 				}
 			},
@@ -184,22 +184,22 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 				after := ev.Position.Y > 30
 				dropTargetKey.Set("")
 				draggingKey.Set("")
-				if fromKey != "" && fromKey != rootKey {
+				if fromKey != "" && fromKey != rootKey() {
 					animateSpringLayout(cx)
 					playSelectionHaptic(cx)
-					a.ReorderSession(fromKey, rootKey, allVisibleGroupKeys(), after)
+					a.ReorderSession(fromKey, rootKey(), allVisibleGroupKeys(), after)
 					a.notifyToast("已更新手动排序")
 				}
 			},
 			View: core.View{
 				Children: []core.Node{
-					dropIndicator(func() bool { return dropTargetKey.Get() == rootKey && !dropTargetAfter.Get() }),
+					dropIndicator(func() bool { return dropTargetKey.Get() == rootKey() && !dropTargetAfter.Get() }),
 					dragdrop.Source{
 						Activation: dragdrop.AfterLongPress,
 						Threshold:  4,
-						Data:       func() any { return rootKey },
+						Data:       func() any { return rootKey() },
 						OnStart: func(any) {
-							draggingKey.Set(rootKey)
+							draggingKey.Set(rootKey())
 							if cx != nil && !cx.Env().Simulated() {
 								cx.PlayHaptic(core.HapticMedium)
 							}
@@ -247,7 +247,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 							Children:       []core.Node{rowContent},
 						},
 					},
-					dropIndicator(func() bool { return dropTargetKey.Get() == rootKey && dropTargetAfter.Get() }),
+					dropIndicator(func() bool { return dropTargetKey.Get() == rootKey() && dropTargetAfter.Get() }),
 				},
 			},
 		}
@@ -270,10 +270,10 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 							},
 							Children: []core.Node{
 								core.View{
-									TestID: "subsessions-toggle-" + rootKey,
+									TestID: "subsessions-toggle-" + rootKey(),
 									Role:   core.RoleButton,
 									OnPress: func(core.PressEvent) {
-										toggleGroup(rootKey)
+										toggleGroup(rootKey())
 									},
 									StyleFunc: func() core.Style {
 										return core.Style{
@@ -353,7 +353,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 											Children: []core.Node{
 												core.Each(
 													func() []AggregatedTerminal { return item().Children },
-													func(ch AggregatedTerminal) string { return ch.Key.String() },
+													func(ch AggregatedTerminal) string { return ch.CanonicalID() },
 													func(cx *core.Scope, chItem func() AggregatedTerminal, chIdx func() int) core.Node {
 														return core.View{
 															Children: []core.Node{
@@ -674,7 +674,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 														w, _, _ := filteredBuckets()
 														return w
 													},
-													func(g SessionGroup) string { return g.Primary.Key.String() },
+													func(g SessionGroup) string { return g.Primary.CanonicalID() },
 													renderSessionGroupItem,
 												),
 											}),
@@ -755,7 +755,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 																_, r, _ := filteredBuckets()
 																return r
 															},
-															func(g SessionGroup) string { return g.Primary.Key.String() },
+															func(g SessionGroup) string { return g.Primary.CanonicalID() },
 															renderSessionGroupItem,
 														),
 													})
@@ -837,7 +837,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 																_, _, fin := filteredBuckets()
 																return fin
 															},
-															func(it AggregatedTerminal) string { return it.Key.String() },
+															func(it AggregatedTerminal) string { return it.CanonicalID() },
 															func(cx *core.Scope, item func() AggregatedTerminal, idx func() int) core.Node {
 																return core.View{
 																	Children: []core.Node{
