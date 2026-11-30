@@ -787,7 +787,7 @@ func chatItemMatchesQuery(it ChatTurnItem, q string) bool {
 func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionController, itemFn func() ChatTurnItem) core.Node {
 	it0 := itemFn()
 	// A message just sent rises into place; history and re-mounts stay still.
-	var arrive *core.AnimatedStyle
+	var arrive, arriveScale *core.AnimatedStyle
 	if it0.Optimistic && chatCtrl != nil && chatCtrl.claimEntrance(it0.ID) && !ui.ReduceMotion(cx) {
 		op := core.NewAnimatedValue(cx, 0)
 		y := core.NewAnimatedValue(cx, 18)
@@ -797,17 +797,21 @@ func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionControlle
 			core.Spring(y, 0, chatArriveSpring),
 			core.Spring(sc, 1, chatArriveSpring),
 		), nil)
-		arrive = &core.AnimatedStyle{Opacity: op, TranslateY: y, Scale: sc}
+		arrive = &core.AnimatedStyle{Opacity: op, TranslateY: y}
+		arriveScale = &core.AnimatedStyle{Scale: sc} // on the bubble itself, which sits at the row's right edge
 	}
 	return chat.Message{
 		Outgoing: true,
 		Children: []core.Node{
 			core.View{
 				TestID: "chat-user-" + it0.ID,
-				Style:  core.Style{Padding: core.Edges{Left: 32}, AlignItems: core.AlignEnd, Gap: core.Points(4), Animated: arrive},
+				// The row spans the conversation so the bubble's width cap is bounded by the screen; left to
+				// shrink to its text, Android measured long messages wider than the phone and clipped them.
+				Style: core.Style{Width: core.Pct(100), Padding: core.Edges{Left: 32}, AlignItems: core.AlignEnd, Gap: core.Points(4), Animated: arrive},
 				Children: []core.Node{
 					core.View{
 						Selectable: true,
+						Style:      core.Style{Animated: arriveScale},
 						StyleFunc: func() core.Style {
 							pal := a.paletteOf(cx)
 							return core.Style{

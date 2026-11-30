@@ -102,3 +102,21 @@ func TestChatComposerSingleRow(t *testing.T) {
 	h.Press("id:chat-model-selector")
 	h.Find("id:chat-model-sheet")
 }
+
+// TestUserBubbleRowSpansConversation keeps a sent bubble's row as wide as the conversation, so the
+// bubble's 540pt cap can never exceed a phone screen whatever the platform's text measurement does.
+func TestUserBubbleRowSpansConversation(t *testing.T) {
+	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a, node := testSeededApp(cx)
+		a.SetTranscriptBackend(&fakeTranscriptBackend{})
+		return node
+	}, nsgotest.Size(390, 844))
+	h.Press("id:session-row-mac::t1")
+	h.Type("id:session-composer", "短消息")
+	h.Press("id:session-send-btn")
+	row := h.Find("id:chat-user-opt-1").Bounds()
+	surface := h.Find("id:chat-surface").Bounds()
+	if row.Size.Width < surface.Size.Width-2*Tokens.PagePadX-1 {
+		t.Fatalf("bubble row %+v must span the conversation width (surface %+v), not shrink to its text", row, surface)
+	}
+}
