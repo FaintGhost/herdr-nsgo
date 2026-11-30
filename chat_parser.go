@@ -891,7 +891,7 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 				}
 			}
 			if len(userParts) > 0 {
-				joined, from := cleanUserPrompt(strings.Join(userParts, "\n"))
+				joined, from := cleanUserPrompt(tidyImageEcho(strings.Join(userParts, "\n")))
 				if joined != "" {
 					items = append(items, ChatTurnItem{
 						ID:         nonEmpty(env.UUID, fmt.Sprintf("cu-%d", absIdx)),
@@ -1304,7 +1304,7 @@ func parseCodexJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 				role = "assistant"
 			}
 			if role == "user" {
-				cleaned, from := cleanUserPrompt(txt)
+				cleaned, from := cleanUserPrompt(tidyImageEcho(txt))
 				if cleaned != "" {
 					items = append(items, ChatTurnItem{
 						ID:         rowID,
@@ -1880,4 +1880,23 @@ func ParseTranscriptUsage(format TranscriptFormat, lines []string) ContextUsage 
 		}
 	}
 	return ContextUsage{}
+}
+
+var (
+	reImagePlaceholder = regexp.MustCompile(`\[Image #\d+\]\s*`)
+	reImageTag         = regexp.MustCompile(`<image\b[^>]*>|</image>`)
+	reExtraBlankLines  = regexp.MustCompile(`\n{3,}`)
+)
+
+// tidyImageEcho shows a user message that carried images as one [图片附件] per image above the words,
+// dropping the harness's own markup for them (Claude's and Codex's "[Image #1]", Codex's <image> tags).
+func tidyImageEcho(text string) string {
+	n := strings.Count(text, "[图片附件]")
+	if n == 0 {
+		return text
+	}
+	t := reImageTag.ReplaceAllString(text, "")
+	t = reImagePlaceholder.ReplaceAllString(t, "")
+	t = strings.TrimSpace(reExtraBlankLines.ReplaceAllString(strings.ReplaceAll(t, "[图片附件]", ""), "\n\n"))
+	return strings.TrimSpace(strings.Repeat("[图片附件]\n", n) + t)
 }

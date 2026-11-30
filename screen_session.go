@@ -140,7 +140,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			if a.clientForKey(k) != nil {
 				markSent() // offline, the send fails at once and keeps the draft: nothing flies off
 			}
-			a.sendChatImage(k, buildFinalSendText(raw), kind, mode, func(message string) {
+			a.sendChatImage(k, buildFinalSendText(raw), kind, mode, func(message, imageRef string) {
 				if a.Compose(k.String()) == draft {
 					a.SetCompose(k.String(), "")
 				}
@@ -148,7 +148,12 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					quotedText.Set("")
 				}
 				if chatCtrl != nil && !chatCtrl.isClosed() {
-					id := chatCtrl.beginChatSend(message, string(mode))
+					var id string
+					if imageRef != "" {
+						id = chatCtrl.beginChatImageSend(message, imageRef, string(mode))
+					} else {
+						id = chatCtrl.beginChatSend(message, string(mode))
+					}
 					chatCtrl.confirmSubmission(id, mode)
 					chatCtrl.RefreshAsync()
 				}

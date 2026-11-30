@@ -82,12 +82,15 @@ func chatSendError(err error) string {
 	return "发送消息：" + explain(err)
 }
 
-func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMode, onSent func(string)) {
+// sendChatImage uploads the draft's file beside the terminal and submits it with prompt. An image goes
+// to Claude Code, Codex and Antigravity as a native attachment; other agents and documents get the path
+// in the message to read. onSent receives the message shown and, for a native image, the file name.
+func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMode, onSent func(text, imageRef string)) {
 	image := a.chatImages.Get()[key]
 	if image.name == "" || image.sending {
 		return
 	}
-	client := a.pool.ClientFor(key.InstanceID)
+	client, addr, _ := a.ResolveTransport(key)
 	if client == nil {
 		a.notifyToast("实例离线，附件和文字已保留在草稿中。")
 		return
@@ -99,7 +102,7 @@ func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMod
 		var err error
 		if image.remotePath == "" {
 			var result PutResult
-			result, err = client.PutFile(ctx, key.Addr, image.name, image.data)
+			result, err = client.PutFile(ctx, addr, image.name, image.data)
 			if err == nil && (result.Path == "" || result.Bytes != len(image.data)) {
 				err = errors.New("上传回执缺少路径或文件大小不符")
 			}
@@ -109,17 +112,23 @@ func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMod
 			}
 		}
 		cancel()
-		var message, problem string
+		var message, imageRef, problem string
 		if err != nil {
 			problem = "上传附件失败：" + explain(err)
 		} else {
-			label := "附图文件"
-			if image.document {
-				label = "附件文件"
-			}
-			message = strings.TrimSpace(prompt + "\n\n" + fmt.Sprintf("请读取%s %q。", label, image.remotePath))
 			sendCtx, done := context.WithTimeout(context.Background(), 90*time.Second)
-			err = client.submitChat(sendCtx, key.Addr, message, kind, mode)
+			if !image.document && nativeImageMarker(kind) != "" {
+				message = strings.TrimSpace(prompt)
+				imageRef = filepath.Base(image.remotePath)
+				_, err = client.submitChatImage(sendCtx, addr, image.remotePath, message, kind, mode)
+			} else {
+				label := "附图文件"
+				if image.document {
+					label = "附件文件"
+				}
+				message = strings.TrimSpace(prompt + "\n\n" + fmt.Sprintf("请读取%s %q。", label, image.remotePath))
+				err = client.submitChat(sendCtx, addr, message, kind, mode)
+			}
 			done()
 			if err != nil {
 				problem = chatSendError(err)
@@ -133,7 +142,7 @@ func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMod
 				return
 			}
 			a.setChatImage(key, chatImageDraft{})
-			onSent(message)
+			onSent(message, imageRef)
 		})
 	}()
 }

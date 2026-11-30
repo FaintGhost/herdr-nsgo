@@ -765,6 +765,19 @@ type optimisticMsg struct {
 	text      string
 	mode      string
 	afterLine int // only reconciles against JSONL items with SourceLine > afterLine
+	// imageRef marks a message sent with an image: its transcript echo shows the image as [图片附件]
+	// (or, when the harness kept the path as text, the file name) beside the words instead of text alone.
+	imageRef string
+	prompt   string
+}
+
+// matches reports whether a transcript user message is this optimistic message's echo.
+func (o optimisticMsg) matches(text string) bool {
+	text = strings.TrimSpace(text)
+	if o.imageRef == "" {
+		return text == o.text
+	}
+	return strings.Contains(text, o.prompt) && (strings.Contains(text, "[图片附件]") || strings.Contains(text, o.imageRef))
 }
 
 // ChatSessionController manages paginated JSONL loading, error-free incremental tailing,
@@ -1501,20 +1514,28 @@ func (c *ChatSessionController) AddOptimisticUser(text string) string {
 }
 
 func (c *ChatSessionController) beginChatSend(text, mode string) string {
-	trimmed := strings.TrimSpace(text)
-	if trimmed == "" {
+	return c.beginOptimistic(optimisticMsg{text: strings.TrimSpace(text), mode: mode})
+}
+
+// beginChatImageSend shows a message sent with an image attached natively: the image as [图片附件]
+// above the words, as the transcript will show it.
+func (c *ChatSessionController) beginChatImageSend(prompt, imageRef, mode string) string {
+	prompt = strings.TrimSpace(prompt)
+	text := strings.TrimSpace("[图片附件]\n" + prompt)
+	return c.beginOptimistic(optimisticMsg{text: text, mode: mode, imageRef: imageRef, prompt: prompt})
+}
+
+func (c *ChatSessionController) beginOptimistic(msg optimisticMsg) string {
+	if msg.text == "" {
 		return ""
 	}
 	seq := c.optSeq.Add(1)
 	id := fmt.Sprintf("opt-%d", seq)
+	msg.id = id
 	c.mu.Lock()
+	msg.afterLine = c.lastLine
 	c.pendingReply = pendingChatReply{id: id, phase: "正在发送", since: time.Now()}
-	c.optimistic = append(c.optimistic, optimisticMsg{
-		mode:      mode,
-		id:        id,
-		text:      trimmed,
-		afterLine: c.lastLine,
-	})
+	c.optimistic = append(c.optimistic, msg)
 	c.rebuildMergedLocked()
 	c.mu.Unlock()
 	c.bumpRev(true)
@@ -1561,7 +1582,7 @@ func (c *ChatSessionController) rebuildMergedLocked() {
 					continue
 				}
 				it := c.parsedItems[i]
-				if it.Role != RoleUser || strings.TrimSpace(it.Text) != opt.text {
+				if it.Role != RoleUser || !opt.matches(it.Text) {
 					continue
 				}
 				if c.source == SourceJSONL && it.SourceLine <= opt.afterLine {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"path"
 	"strings"
 	"time"
 )
@@ -74,15 +75,9 @@ func (c *Client) submitChat(ctx context.Context, addr, text, kind string, mode c
 	if strings.ContainsAny(text, "\x1b\x00") {
 		return errors.New("消息包含终端控制字符，无法提交")
 	}
-	terminal, err := c.Get(ctx, addr)
+	terminal, err := c.chatTerminal(ctx, addr, kind)
 	if err != nil {
 		return err
-	}
-	if terminal.Cols <= 0 || terminal.Rows <= 0 {
-		return errors.New("尚未取得终端尺寸，请稍后再试")
-	}
-	if terminal.NeedsYou() || terminal.Finished() || DetectHarnessKind(terminal) != kind {
-		return errors.New("当前终端不接受此发送方式，请查看会话状态")
 	}
 	if kind == "codex" && mode == chatQueue && terminal.StateWord() != "working" {
 		switch terminal.StateWord() {
@@ -106,12 +101,104 @@ func (c *Client) submitChat(ctx context.Context, addr, text, kind string, mode c
 		return errors.New("Codex 工作状态已变化，草稿已保留。")
 	}
 	// One bracketed paste and one submit gesture, without resizing the desktop terminal.
-	payload := []byte("\x1b[200~" + text + "\x1b[201~" + key)
-	if res.AutomaticInput {
-		return c.writeFrame(stream.Channel(), FrameAutomaticInput, payload)
+	return c.typeInto(stream, res, "\x1b[200~"+text+"\x1b[201~"+key)
+}
+
+// chatTerminal fetches addr and refuses a terminal that cannot take a typed message for kind.
+func (c *Client) chatTerminal(ctx context.Context, addr, kind string) (Terminal, error) {
+	terminal, err := c.Get(ctx, addr)
+	if err != nil {
+		return Terminal{}, err
 	}
-	_, err = stream.Write(payload)
+	if terminal.Cols <= 0 || terminal.Rows <= 0 {
+		return terminal, errors.New("尚未取得终端尺寸，请稍后再试")
+	}
+	if terminal.NeedsYou() || terminal.Finished() || DetectHarnessKind(terminal) != kind {
+		return terminal, errors.New("当前终端不接受此发送方式，请查看会话状态")
+	}
+	return terminal, nil
+}
+
+// typeInto writes p to an attached terminal as input, as automatic input when the core marks it so.
+func (c *Client) typeInto(stream *AttachStream, res AttachResult, p string) error {
+	if res.AutomaticInput {
+		return c.writeFrame(stream.Channel(), FrameAutomaticInput, []byte(p))
+	}
+	_, err := stream.Write([]byte(p))
 	return err
+}
+
+// nativeImageWait bounds how long submitChatImage waits for the TUI to show a pasted image as an attachment.
+var nativeImageWait = 2 * time.Second
+
+// nativeImageMarker is what a harness's prompt shows once a pasted image path became an attachment, or ""
+// when the harness takes images as a path in the message text (Pi's own image paste inserts a path).
+func nativeImageMarker(kind string) string {
+	switch kind {
+	case "claude", "codex":
+		return "[Image #"
+	case "antigravity":
+		return "media attached"
+	}
+	return ""
+}
+
+// submitChatImage pastes imagePath on its own so the harness attaches the image natively, waits for the
+// attachment to show, then pastes text and submits. It reports whether the attachment showed; when it did
+// not, the path stays in the message as text, which the agent can still read.
+func (c *Client) submitChatImage(ctx context.Context, addr, imagePath, text, kind string, mode chatSubmitMode) (bool, error) {
+	marker := nativeImageMarker(kind)
+	if marker == "" {
+		return false, errors.New("这个 Agent 不支持原生图片附件")
+	}
+	if strings.ContainsAny(imagePath+text, "\x1b\x00") {
+		return false, errors.New("消息包含终端控制字符，无法提交")
+	}
+	terminal, err := c.chatTerminal(ctx, addr, kind)
+	if err != nil {
+		return false, err
+	}
+	submit := alternateSubmitKey(kind, mode)
+	if submit == "" || (kind == "codex" && mode == chatQueue && terminal.StateWord() != "working") {
+		submit = "\r"
+	}
+	before := 0
+	if r, err := c.Read(ctx, addr, 0); err == nil {
+		before = strings.Count(r.Text, marker)
+	}
+	stream, res, err := c.Attach(ctx, AttachParams{Terminal: addr, Resumed: true, Cols: terminal.Cols, Rows: terminal.Rows})
+	if err != nil {
+		return false, err
+	}
+	defer stream.Close()
+	if err := c.typeInto(stream, res, "\x1b[200~"+imagePath+"\x1b[201~"); err != nil {
+		return false, err
+	}
+	native, visible := false, false
+	name := path.Base(imagePath)
+	for deadline := time.Now().Add(nativeImageWait); time.Now().Before(deadline) && !native; {
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+		if r, err := c.Read(ctx, addr, 0); err == nil {
+			native = strings.Count(r.Text, marker) > before
+			visible = strings.Contains(r.Text, name)
+		}
+	}
+	if !native && !visible {
+		// The paste went somewhere else, such as a dialog the agent opened; Enter would answer it.
+		return false, errors.New("Agent 没有接收这张图片（可能弹出了对话框），未提交；请在终端里处理后重发")
+	}
+	if text != "" && !native {
+		text = "\n" + text // keep the words apart from the path left as text
+	}
+	tail := submit
+	if text != "" {
+		tail = "\x1b[200~" + text + "\x1b[201~" + submit
+	}
+	return native, c.typeInto(stream, res, tail)
 }
 
 // steerQueuedChat interrupts the currently running turn cleanly with Esc and nudges Enter
