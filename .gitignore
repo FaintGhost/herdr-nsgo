@@ -3,3 +3,4 @@ dist/
 .nsgo/
 .DS_Store
 .ryugi/.gitignore
+.artideck/.gitignore
