@@ -31,6 +31,7 @@ var (
 	iconPencil   = lucide.Pencil()
 	iconShield   = lucide.ShieldCheck()
 	iconFolder   = lucide.Folder()
+	iconFolderClock = lucide.FolderClock()
 	iconFileCode = lucide.FileCode()
 	iconFileDiff = lucide.FileDiff()
 	iconFolderGt = lucide.FolderGit2()

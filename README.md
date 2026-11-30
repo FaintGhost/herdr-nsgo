@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/FaintGhost/herdr-nsgo/actions/workflows/release.yml"><img src="https://github.com/FaintGhost/herdr-nsgo/actions/workflows/release.yml/badge.svg" alt="Build & Release" /></a>
   <a href="https://github.com/FaintGhost/herdr-nsgo/releases/latest"><img src="https://img.shields.io/github/v/release/FaintGhost/herdr-nsgo?label=Release&color=10b981" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Go-Pure%20Go%20%2B%20NSGo%20v0.3-00ADD8" alt="Pure Go + NSGo" />
+  <img src="https://img.shields.io/badge/Go-Pure%20Go%20%2B%20NSGo%20v0.4-00ADD8" alt="Pure Go + NSGo" />
   <img src="https://img.shields.io/badge/Platforms-Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Linux%20%7C%20Windows-18181b" alt="Platforms" />
 </p>
 

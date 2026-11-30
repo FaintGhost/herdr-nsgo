@@ -36,6 +36,42 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 	errMsg := core.NewSignal(cx, "")
 	submitting := core.NewSignal(cx, false)
 
+	// Working-directory completion: subdirectories of what is being typed, listed on the target
+	// machine through machine.exec, plus directories existing terminals there already run in.
+	completer := newCwdCompleter(a.TranscriptBackend())
+	cwdSuggestions := core.NewSignalFunc(cx, []cwdSuggestion(nil), nil)
+	cwdOpen := core.NewSignal(cx, false)
+	var cwdRequest uint64
+	refreshCwd := func() {
+		cwdRequest++
+		id := cwdRequest
+		inst, machine, input := selectedInst.GetUntracked(), selectedMachine.GetUntracked(), cwd.GetUntracked()
+		var recent []string
+		for _, s := range a.instances.GetUntracked() {
+			if s.InstanceID == inst {
+				recent = recentCwds(s.Terminals, machine)
+			}
+		}
+		life := cx.Context()
+		go func() {
+			ctx, cancel := context.WithTimeout(life, 6*time.Second)
+			defer cancel()
+			rows := completer.suggest(ctx, inst, machine, input, recent)
+			cx.Post(func() {
+				if id == cwdRequest {
+					cwdSuggestions.Set(rows)
+				}
+			})
+		}()
+	}
+	// targetChanged drops directories listed for the previous instance or machine.
+	targetChanged := func() {
+		cwdSuggestions.Set(nil)
+		if cwdOpen.GetUntracked() {
+			refreshCwd()
+		}
+	}
+
 	syncDefaultTemplate := func(instID string) {
 		for _, s := range a.instances.Get() {
 			if s.InstanceID == instID {
@@ -71,7 +107,11 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 		return nil
 	}
 
-	inputField := func(testID, label, placeholder string, val func() string, onChange func(string)) core.Node {
+	inputField := func(testID, label, placeholder string, val func() string, onChange func(string), path bool, onFocus func()) core.Node {
+		autoCap := core.AutoCapitalizeSentences
+		if path {
+			autoCap = core.AutoCapitalizeNone
+		}
 		return core.View{
 			Style: core.Style{Gap: core.Points(4)},
 			Children: []core.Node{
@@ -83,13 +123,17 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 					},
 				},
 				ui.Input{
-					TestID:      testID,
-					Placeholder: placeholder,
-					Value:       val,
-					OnChange:    onChange,
+					TestID:         testID,
+					Placeholder:    placeholder,
+					Value:          val,
+					OnChange:       onChange,
+					OnFocus:        onFocus,
+					AutoCapitalize: autoCap,
+					NoAutoCorrect:  path,
+					OnSubmit:       func(string) { cwdOpen.Set(false) },
 					StyleFunc: func() core.Style {
 						pal := a.paletteOf(cx)
-						return core.Style{
+						st := core.Style{
 							Width:        core.Pct(100),
 							MinHeight:    core.Pt(Tokens.SizeTouch),
 							Background:   pal.SurfaceRaised,
@@ -98,6 +142,10 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 							BorderColor:  pal.Border,
 							BorderWidth:  1,
 						}
+						if path {
+							st.FontFamily = core.FontMonospace
+						}
+						return st
 					},
 				},
 			},
@@ -143,6 +191,7 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 											selectedInst.Set(id)
 											selectedMachine.Set("")
 											syncDefaultTemplate(id)
+											targetChanged()
 										})
 									},
 								),
@@ -175,7 +224,10 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 									Children: []core.Node{
 										FilterPill(cx, a, "new-machine-local", func() string { return "本机" }, func() bool {
 											return selectedMachine.Get() == ""
-										}, nil, func() { selectedMachine.Set("") }),
+										}, nil, func() {
+											selectedMachine.Set("")
+											targetChanged()
+										}),
 										core.Each(
 											currentMachines,
 											func(m MachineView) string { return m.Name },
@@ -187,6 +239,7 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 													return selectedMachine.Get() == item().Name
 												}, nil, func() {
 													selectedMachine.Set(item().Name)
+													targetChanged()
 												})
 											},
 										),
@@ -258,9 +311,30 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 			core.View{
 				Style: core.Style{Padding: core.All(core.Points(14)), Gap: Tokens.Space3},
 				Children: []core.Node{
-					inputField("new-session-cwd", "工作目录（可选）", "/path/to/workspace", cwd.Get, cwd.Set),
-					inputField("new-session-name", "会话名称（可选）", "例如 fix-auth", name.Get, name.Set),
-					inputField("new-session-prompt", "首条指令或任务（可选）", "例如 帮我跑一遍测试并修复报错", prompt.Get, prompt.Set),
+					core.View{
+						Style: core.Style{Gap: Tokens.Space2},
+						Children: []core.Node{
+							inputField("new-session-cwd", "工作目录（可选，默认主目录）", "~/workspace/project", cwd.Get, func(v string) {
+								cwd.Set(v)
+								cwdOpen.Set(true)
+								refreshCwd()
+							}, true, func() {
+								cwdOpen.Set(true)
+								refreshCwd()
+							}),
+							core.Show{
+								When: func() bool { return cwdOpen.Get() && len(cwdSuggestions.Get()) > 0 },
+								Then: func(cx *core.Scope) core.Node {
+									return cwdSuggestionList(cx, a, cwdSuggestions.Get, func(v string) {
+										cwd.Set(v)
+										refreshCwd()
+									})
+								},
+							},
+						},
+					},
+					inputField("new-session-name", "会话名称（可选）", "例如 fix-auth", name.Get, name.Set, true, func() { cwdOpen.Set(false) }),
+					inputField("new-session-prompt", "首条指令或任务（可选）", "例如 帮我跑一遍测试并修复报错", prompt.Get, prompt.Set, false, func() { cwdOpen.Set(false) }),
 				},
 			},
 		}),
@@ -287,26 +361,17 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 				errMsg.Set("请先选择一个在线实例。")
 				return
 			}
-			p := RunParams{
-				Cwd:  strings.TrimSpace(cwd.Get()),
-				Name: strings.TrimSpace(name.Get()),
-				On:   selectedMachine.Get(),
-			}
-			if tpl := selectedTpl.Get(); tpl != "" && tpl != "shell" {
-				p.Argv = []string{tpl}
-				if pr := strings.TrimSpace(prompt.Get()); pr != "" {
-					p.Argv = append(p.Argv, pr)
-				}
-			} else if pr := strings.TrimSpace(prompt.Get()); pr != "" {
-				p.Line = pr
-			} else {
-				p.Argv = []string{"sh", "-l"}
-			}
+			machine := selectedMachine.Get()
+			p := newSessionRunParams(selectedTpl.Get(), cwd.Get(), name.Get(), prompt.Get(), machine)
+			cwdOpen.Set(false)
 			submitting.Set(true)
 			errMsg.Set("")
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 				defer cancel()
+				if strings.HasPrefix(p.Cwd, "~") {
+					p.Cwd = expandHome(p.Cwd, completer.home(ctx, inst, machine))
+				}
 				key, err := a.CreateTerminal(ctx, inst, p)
 				a.post(func() {
 					submitting.Set(false)
@@ -323,4 +388,98 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 	return core.Show{When: showMux.Get, Then: func(cx *core.Scope) core.Node {
 		return u.muxPicker(cx, selectedInst.Get(), selectedMachine.Get(), cwd.Get(), func() { showMux.Set(false) })
 	}, Else: func(*core.Scope) core.Node { return form }}
+}
+
+// newSessionRunParams builds terminal.run's parameters from the New Session form. A plain Shell sends
+// neither argv nor line, so herdr-core starts that machine's own login shell (zsh with the user's
+// config on macOS) rather than a bare sh.
+func newSessionRunParams(tpl, cwd, name, prompt, machine string) RunParams {
+	p := RunParams{
+		Cwd:  strings.TrimSpace(cwd),
+		Name: strings.TrimSpace(name),
+		On:   machine,
+	}
+	pr := strings.TrimSpace(prompt)
+	if tpl != "" && tpl != "shell" {
+		p.Argv = []string{tpl}
+		if pr != "" {
+			p.Argv = append(p.Argv, pr)
+		}
+	} else if pr != "" {
+		p.Line = pr
+	}
+	return p
+}
+
+// cwdSuggestionList renders compact directory rows under the working-directory field.
+func cwdSuggestionList(cx *core.Scope, a *App, rows func() []cwdSuggestion, pick func(string)) core.Node {
+	return core.View{
+		TestID: "cwd-suggestions",
+		StyleFunc: func() core.Style {
+			pal := a.paletteOf(cx)
+			return core.Style{
+				Background:   pal.SurfaceRaised,
+				CornerRadius: Tokens.RadiusCtrl,
+				BorderColor:  pal.Border,
+				BorderWidth:  1,
+				Padding:      core.Symmetric(Tokens.Space1, core.Points(0)),
+				Overflow:     core.Hidden,
+			}
+		},
+		Children: []core.Node{
+			core.Each(rows,
+				func(r cwdSuggestion) string { return r.Value },
+				func(cx *core.Scope, item func() cwdSuggestion, _ func() int) core.Node {
+					r0 := item()
+					icon := iconFolder
+					if r0.Recent {
+						icon = iconFolderClock
+					}
+					return core.View{
+						TestID: "cwd-suggest-" + r0.Value,
+						Role:   core.RoleButton,
+						Label:  r0.Value,
+						OnPress: func(core.PressEvent) {
+							playSelectionHaptic(cx)
+							pick(item().Value)
+						},
+						Style: core.Style{
+							Direction:  core.Row,
+							AlignItems: core.AlignCenter,
+							MinHeight:  core.Pt(36),
+							Padding:    core.Symmetric(core.Points(0), core.Points(12)),
+							Gap:        Tokens.Space2,
+						},
+						Children: []core.Node{
+							core.Icon{
+								SVG: icon,
+								StyleFunc: func() core.Style {
+									return core.Style{Width: core.Pt(14), Height: core.Pt(14), FlexShrink: 0, Color: a.paletteOf(cx).TextMuted}
+								},
+							},
+							core.Text{
+								MaxLines:      1,
+								Content:       r0.Value,
+								EllipsizeMode: core.EllipsizeHead,
+								StyleFunc: func() core.Style {
+									return core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Color: a.paletteOf(cx).Text, FontSize: Tokens.FontMonoMeta, FontFamily: core.FontMonospace}
+								},
+							},
+							core.Show{
+								When: func() bool { return item().Recent },
+								Then: func(cx *core.Scope) core.Node {
+									return core.Text{
+										Content: "最近",
+										StyleFunc: func() core.Style {
+											return core.Style{FlexShrink: 0, Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontSection}
+										},
+									}
+								},
+							},
+						},
+					}
+				},
+			),
+		},
+	}
 }
