@@ -204,6 +204,12 @@ func newAlertTracker() *alertTracker {
 	}
 }
 
+// reportsToParent reports whether t is a sub-session: herdr types its result into the session that
+// spawned it, so its completion is that session's news, not an inbox item or a notification.
+func reportsToParent(t Terminal) bool {
+	return t.Parent != nil && *t.Parent != ""
+}
+
 // isExplicitCompletionTerminal reports whether a terminal carries an explicit agent completion report.
 func isExplicitCompletionTerminal(t Terminal) bool {
 	if t.NeedsYou() {
@@ -259,7 +265,7 @@ func (tr *alertTracker) diff(snaps []InstanceSnapshot, agg []AggregatedTerminal)
 					alerts = append(alerts, it)
 				}
 			}
-		case isExplicitCompletionTerminal(it.Terminal) || (prevState == "working" && (curState == "idle" || curState == "done")):
+		case !reportsToParent(it.Terminal) && (isExplicitCompletionTerminal(it.Terminal) || (prevState == "working" && (curState == "idle" || curState == "done"))):
 			sig := completionSignature(it.Terminal)
 			if tr.seen[id] != sig {
 				tr.seen[id] = sig

@@ -1031,7 +1031,7 @@ func (a *App) InboxBadgeCount() (urgent int, done int) {
 }
 
 func (a *App) isUnreadCompletion(item AggregatedTerminal, liveDone map[TermKey]bool, acks map[string]string) bool {
-	if item.Terminal.NeedsYou() {
+	if item.Terminal.NeedsYou() || reportsToParent(item.Terminal) {
 		return false
 	}
 	if !isExplicitCompletionTerminal(item.Terminal) && !liveDone[item.Key] {
