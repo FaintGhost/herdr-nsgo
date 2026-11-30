@@ -188,6 +188,57 @@ func (st *SessionTerminal) Attached() bool {
 	return st.stream != nil
 }
 
+// Key returns the terminal key currently bound to this SessionTerminal (safe on any goroutine).
+func (st *SessionTerminal) Key() TermKey {
+	if st == nil {
+		return TermKey{}
+	}
+	st.mu.Lock()
+	k := st.key
+	st.mu.Unlock()
+	return k
+}
+
+// RebindKey updates the bound TermKey in place when a session transparently migrates
+// between direct and relayed routes, preserving the live rendered VT screen buffer.
+func (st *SessionTerminal) RebindKey(next TermKey) {
+	if st == nil || next == (TermKey{}) {
+		return
+	}
+	st.mu.Lock()
+	st.key = next
+	st.mu.Unlock()
+}
+
+// ForceReattach closes any existing stream (e.g. a relayed or stale socket) without clearing
+// the rendered VT screen and opens a fresh live ANSI attach on the currently bound route.
+func (st *SessionTerminal) ForceReattach(fontSize float32) bool {
+	if st == nil {
+		return false
+	}
+	st.mu.Lock()
+	if st.closed || st.reattachFn == nil {
+		st.mu.Unlock()
+		return false
+	}
+	prev := st.stream
+	st.stream = nil
+	obs := st.observe.Load()
+	vpW, vpH := st.viewportW, st.viewportH
+	reattach := st.reattachFn
+	st.mu.Unlock()
+
+	if prev != nil {
+		_ = prev.Close()
+	}
+	cols, rows := fitGridForViewport(vpW, vpH, fontSize)
+	if obs {
+		cols, rows = 100, 32
+	}
+	reattach(obs, cols, rows)
+	return true
+}
+
 // ReattachIfDetached triggers a fresh live ANSI attach when no framed AttachStream is currently active.
 func (st *SessionTerminal) ReattachIfDetached(fontSize float32) bool {
 	if st == nil {
@@ -603,6 +654,7 @@ func (st *SessionTerminal) Close() {
 	bridge := st.ghosttyIO
 	st.ghosttyIO = nil
 	cache := st.frameCache
+	key := st.key
 	var snapshot []byte
 	if cache != nil && st.rawRing.Len() > 0 {
 		snapshot = append([]byte(nil), st.rawRing.Bytes()...)
@@ -610,7 +662,7 @@ func (st *SessionTerminal) Close() {
 	st.mu.Unlock()
 
 	if cache != nil && len(snapshot) > 0 {
-		cache.Put(st.key, snapshot)
+		cache.Put(key, snapshot)
 	}
 	if stream != nil {
 		_ = stream.Close()
@@ -642,10 +694,11 @@ func (st *SessionTerminal) flushCacheSnapshot() {
 	}
 	st.dirtyCache = false
 	cache := st.frameCache
+	key := st.key
 	snapshot := append([]byte(nil), st.rawRing.Bytes()...)
 	st.mu.Unlock()
 	if len(snapshot) > 0 {
-		cache.Put(st.key, snapshot)
+		cache.Put(key, snapshot)
 	}
 }
 

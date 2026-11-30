@@ -61,16 +61,16 @@ func TestUIChatSlashCommands(t *testing.T) {
 		t.Fatal("chat-mode-toggle must be moved to Settings instead of cluttering the composer")
 	}
 	h.Press("id:session-send-btn")
-	h.Find("id:chat-delivery-status")
+	h.Find("id:chat-activity-row")
 	h.Find("label:正在发送")
-	if len(h.Query("id:chat-sending-indicator")) != 1 {
-		t.Fatal("expected a single sending indicator in the composer toolbar")
+	if len(h.Query("id:chat-delivery-status")) != 0 || len(h.Query("id:chat-sending-indicator")) != 0 {
+		t.Fatal("the composer toolbar must not carry a loading indicator; it lives in the conversation")
 	}
 	// Default send mode is 等待 (chatQueue), so the waiting bubble offers a 1-tap "插队" action!
 	h.Find("text:等待中")
 	h.Press("id:chat-steer-opt-1")
 	h.Settle()
-	h.Find("text:已插队")
+	h.Find("text:/^已插队$/") // the bubble's badge; the activity row reads "已插队，等待回复"
 	if len(h.Query("id:chat-steer-opt-1")) != 0 {
 		t.Fatal("expected steer button hidden once message is already steered")
 	}

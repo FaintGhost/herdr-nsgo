@@ -210,6 +210,8 @@ type App struct {
 	prevTermStates        map[TermKey]string
 	prevTermSigs       map[TermKey]string
 	lastActiveMS       map[TermKey]uint64
+	canonicalByKey     map[TermKey]string
+	activeByCanonical  map[string]TermKey
 	activeSessionKey   TermKey
 	alerts             *alertTracker
 	onNotify           func(TermKey)
@@ -504,6 +506,7 @@ func (a *App) syncPoolToSignals() {
 
 		a.instances.Set(snaps)
 		a.aggTerms.Set(agg)
+		a.reconcileRouteMigrations(agg)
 		a.trackCompletionTransitions(agg)
 		a.terms.Set(flatTerms)
 		a.machines.Set(flatMachines)
@@ -1215,7 +1218,313 @@ func (a *App) SeedSnapshots(snaps []InstanceSnapshot) {
 	a.resuming.Set(false)
 	a.instances.Set(snaps)
 	a.aggTerms.Set(agg)
+	a.reconcileRouteMigrations(agg)
 	a.trackCompletionTransitions(agg)
+}
+
+// canonicalForKeyLocked resolves the stable "<owningCoreID>::<localAddr>" identity for key,
+// consulting both historical canonicalByKey mappings and live instance snapshots.
+func (a *App) canonicalForKeyLocked(key TermKey, snaps []InstanceSnapshot) string {
+	if cid := a.canonicalByKey[key]; cid != "" {
+		return cid
+	}
+	on, local := SplitMachineAddr(key.Addr)
+	if local == "" {
+		return ""
+	}
+	for _, s := range snaps {
+		if s.InstanceID != key.InstanceID {
+			continue
+		}
+		if on == "" {
+			if s.CoreID != "" {
+				return s.CoreID + "::" + local
+			}
+			return ""
+		}
+		for _, m := range s.Machines {
+			if m.Name == on && m.ID != "" {
+				return m.ID + "::" + local
+			}
+		}
+	}
+	return ""
+}
+
+// reconcileRouteMigrations detects terminals whose active route flipped between direct
+// (macmini::t1) and relayed (kr::mac-mini/t1) for the same canonical owning core, and
+// migrates per-session state (manual sort order, unsent drafts, completion acks, prompt cache,
+// frame cache, and transcript resolver paths) so the switch is completely seamless.
+func (a *App) reconcileRouteMigrations(agg []AggregatedTerminal) {
+	var migrated map[TermKey]TermKey
+	a.mu.Lock()
+	if a.canonicalByKey == nil {
+		a.canonicalByKey = make(map[TermKey]string, len(agg))
+	}
+	if a.activeByCanonical == nil {
+		a.activeByCanonical = make(map[string]TermKey, len(agg))
+	}
+	for _, it := range agg {
+		cid := it.CanonicalID()
+		if cid == "" {
+			continue
+		}
+		a.canonicalByKey[it.Key] = cid
+		prevKey := a.activeByCanonical[cid]
+		if prevKey != (TermKey{}) && prevKey != it.Key {
+			if migrated == nil {
+				migrated = make(map[TermKey]TermKey)
+			}
+			migrated[prevKey] = it.Key
+			if a.prevTermStates != nil {
+				if st, had := a.prevTermStates[prevKey]; had {
+					if _, exists := a.prevTermStates[it.Key]; !exists {
+						a.prevTermStates[it.Key] = st
+					}
+				}
+			}
+			if a.prevTermSigs != nil {
+				if sig, had := a.prevTermSigs[prevKey]; had {
+					if _, exists := a.prevTermSigs[it.Key]; !exists {
+						a.prevTermSigs[it.Key] = sig
+					}
+				}
+			}
+			if a.lastActiveMS != nil {
+				if ts := a.lastActiveMS[prevKey]; ts > a.lastActiveMS[it.Key] {
+					a.lastActiveMS[it.Key] = ts
+				}
+			}
+			if a.promptCache != nil {
+				if ent, had := a.promptCache[prevKey]; had {
+					if _, exists := a.promptCache[it.Key]; !exists {
+						a.promptCache[it.Key] = ent
+					}
+					delete(a.promptCache, prevKey)
+				}
+			}
+			if a.promptGen != nil {
+				if g, had := a.promptGen[prevKey]; had {
+					if a.promptGen[it.Key] < g {
+						a.promptGen[it.Key] = g
+					}
+				}
+			}
+		}
+		a.activeByCanonical[cid] = it.Key
+	}
+	a.mu.Unlock()
+
+	if len(migrated) == 0 {
+		return
+	}
+
+	// 1. Preserve manual drag-reorder list order across direct <-> relay route flips.
+	if a.manualSessionOrder != nil {
+		curOrder := a.manualSessionOrder.GetUntracked()
+		if len(curOrder) > 0 {
+			byOldStr := make(map[string]string, len(migrated))
+			for oldKey, newKey := range migrated {
+				byOldStr[oldKey.String()] = newKey.String()
+			}
+			orderChanged := false
+			nextOrder := make([]string, 0, len(curOrder))
+			seen := make(map[string]bool, len(curOrder))
+			for _, entry := range curOrder {
+				mapped := entry
+				if repl, ok := byOldStr[entry]; ok {
+					mapped = repl
+					orderChanged = true
+				}
+				if mapped != "" && !seen[mapped] {
+					seen[mapped] = true
+					nextOrder = append(nextOrder, mapped)
+				}
+			}
+			if orderChanged {
+				a.manualSessionOrder.Set(nextOrder)
+				a.savePrefs()
+			}
+		}
+	}
+
+	// 2. Preserve unsent composer drafts, read completion acks, frame cache, and transcript paths.
+	if a.composes != nil {
+		curComp := a.composes.GetUntracked()
+		var nextComp map[string]string
+		for oldKey, newKey := range migrated {
+			os, ns := oldKey.String(), newKey.String()
+			if draft := curComp[os]; draft != "" && curComp[ns] == "" {
+				if nextComp == nil {
+					nextComp = make(map[string]string, len(curComp)+1)
+					for k, v := range curComp {
+						nextComp[k] = v
+					}
+				}
+				nextComp[ns] = draft
+				delete(nextComp, os)
+			}
+		}
+		if nextComp != nil {
+			a.composes.Set(nextComp)
+		}
+	}
+
+	if a.ackDone != nil {
+		curAck := a.ackDone.GetUntracked()
+		var nextAck map[string]string
+		for oldKey, newKey := range migrated {
+			os, ns := oldKey.String(), newKey.String()
+			if sig := curAck[os]; sig != "" && curAck[ns] == "" {
+				if nextAck == nil {
+					nextAck = make(map[string]string, len(curAck)+1)
+					for k, v := range curAck {
+						nextAck[k] = v
+					}
+				}
+				nextAck[ns] = sig
+			}
+		}
+		if nextAck != nil {
+			a.ackDone.Set(nextAck)
+			saveDoneAcks(a.cx, nextAck)
+		}
+	}
+
+	if a.completedReports != nil {
+		curDone := a.completedReports.GetUntracked()
+		var nextDone map[TermKey]bool
+		for oldKey, newKey := range migrated {
+			if curDone[oldKey] {
+				if nextDone == nil {
+					nextDone = make(map[TermKey]bool, len(curDone))
+					for k, v := range curDone {
+						nextDone[k] = v
+					}
+				}
+				delete(nextDone, oldKey)
+				nextDone[newKey] = true
+			}
+		}
+		if nextDone != nil {
+			a.completedReports.Set(nextDone)
+		}
+	}
+
+	for oldKey, newKey := range migrated {
+		if a.cache != nil {
+			if raw, ok := a.cache.Get(oldKey); ok && len(raw) > 0 {
+				if _, exists := a.cache.Get(newKey); !exists {
+					a.cache.Put(newKey, raw)
+				}
+			}
+		}
+		if a.transcriptResolver != nil {
+			a.transcriptResolver.RebindKey(oldKey, newKey)
+		}
+	}
+}
+
+// SameCanonicalSession reports whether two TermKeys represent the same underlying core terminal
+// across a direct <-> relay route migration.
+func (a *App) SameCanonicalSession(k1, k2 TermKey) bool {
+	if k1 == k2 {
+		return true
+	}
+	if a == nil || k1 == (TermKey{}) || k2 == (TermKey{}) {
+		return false
+	}
+	snaps, _ := a.snapshotsSafe()
+	a.mu.Lock()
+	c1 := a.canonicalForKeyLocked(k1, snaps)
+	c2 := a.canonicalForKeyLocked(k2, snaps)
+	a.mu.Unlock()
+	return c1 != "" && c1 == c2
+}
+
+// ResolveRouteKey checks whether key has seamlessly migrated to another route (direct <-> relay)
+// for the exact same underlying core terminal. Returns (newKey, newTerm, true) on migration,
+// or (key, currentTerm, false) if key is still directly present or has no alternate route.
+func (a *App) ResolveRouteKey(key TermKey) (TermKey, AggregatedTerminal, bool) {
+	if a == nil || key == (TermKey{}) {
+		return key, AggregatedTerminal{}, false
+	}
+	snaps, agg := a.snapshotsSafe()
+	for _, it := range agg {
+		if it.Key == key {
+			return key, it, false
+		}
+	}
+	a.mu.Lock()
+	cid := a.canonicalForKeyLocked(key, snaps)
+	a.mu.Unlock()
+	if cid == "" {
+		return key, AggregatedTerminal{}, false
+	}
+	for _, it := range agg {
+		if it.CanonicalID() == cid {
+			return it.Key, it, it.Key != key
+		}
+	}
+	return key, AggregatedTerminal{}, false
+}
+
+// ResolveTransport returns the active *Client and exact wire terminal address to use for key,
+// automatically following direct <-> relay route migrations so client and address never mismatch.
+func (a *App) ResolveTransport(key TermKey) (*Client, string, TermKey) {
+	if a == nil {
+		return nil, key.Addr, key
+	}
+	snaps, agg := a.snapshotsSafe()
+	// 1. Prefer the exact key if it is currently present in agg and its client is online.
+	if key.InstanceID != "" {
+		inAgg := false
+		for _, it := range agg {
+			if it.Key == key {
+				inAgg = true
+				break
+			}
+		}
+		if inAgg {
+			if c := a.pool.ClientFor(key.InstanceID); c != nil {
+				return c, key.Addr, key
+			}
+		}
+	}
+	// 2. Follow canonical direct <-> relay route migration (guarantees matching client + addr).
+	if nextKey, _, migrated := a.ResolveRouteKey(key); migrated {
+		if c := a.pool.ClientFor(nextKey.InstanceID); c != nil {
+			return c, nextKey.Addr, nextKey
+		}
+	}
+	// 3. Fall back to the requested instance client directly if online.
+	if key.InstanceID != "" {
+		if c := a.pool.ClientFor(key.InstanceID); c != nil {
+			return c, key.Addr, key
+		}
+		// Legacy suffix fallback if canonical ID was not yet populated (e.g. cold relay before machines loaded).
+		_, local := SplitMachineAddr(key.Addr)
+		if local != "" {
+			for _, it := range agg {
+				if it.Relayed && strings.HasSuffix(it.Key.Addr, "/"+local) {
+					if c := a.pool.ClientFor(it.Key.InstanceID); c != nil {
+						return c, it.Key.Addr, it.Key
+					}
+				}
+			}
+		}
+	}
+	// 4. Legacy empty-instance fallback.
+	if key.InstanceID == "" {
+		for _, s := range snaps {
+			if s.Online {
+				if c := a.pool.ClientFor(s.InstanceID); c != nil {
+					return c, key.Addr, TermKey{InstanceID: s.InstanceID, Addr: key.Addr}
+				}
+			}
+		}
+	}
+	return nil, key.Addr, key
 }
 
 // FindTerminalSafe locates an AggregatedTerminal without touching NSGo reactive signals (safe on any goroutine).
@@ -1272,26 +1581,8 @@ func (a *App) snapshotsSafe() ([]InstanceSnapshot, []AggregatedTerminal) {
 }
 
 func (a *App) clientForKey(key TermKey) *Client {
-	snaps, agg := a.snapshotsSafe()
-	if key.InstanceID != "" {
-		if c := a.pool.ClientFor(key.InstanceID); c != nil {
-			return c
-		}
-		// Direct core offline: try falling back to an active online relay carrying this terminal.
-		for _, it := range agg {
-			if it.Relayed && strings.HasSuffix(it.Key.Addr, "/"+key.Addr) {
-				if c := a.pool.ClientFor(it.Key.InstanceID); c != nil {
-					return c
-				}
-			}
-		}
-	}
-	for _, s := range snaps {
-		if s.Online {
-			return a.pool.ClientFor(s.InstanceID)
-		}
-	}
-	return nil
+	c, _, _ := a.ResolveTransport(key)
+	return c
 }
 
 // SendTo sends text + Enter to the terminal identified by key.
@@ -1316,11 +1607,8 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 	if strings.TrimSpace(text) == "" {
 		return
 	}
-	// A command or model selector must only reach the core owning this address.
-	c := a.pool.ClientFor(key.InstanceID)
-	if key.InstanceID == "" {
-		c = a.clientForKey(key)
-	}
+	// Resolve client + wire address together so direct <-> relay transitions never misroute.
+	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil {
 		err := errors.New("该实例尚未连上，先检查实例连接。")
 		a.notifyToast(err.Error())
@@ -1333,7 +1621,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 		// hc can hold a send while the terminal has an unfinished draft (60s by default).
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
-		err := c.submitChat(ctx, key.Addr, text, kind, mode)
+		err := c.submitChat(ctx, effAddr, text, kind, mode)
 		if err != nil {
 			a.notifyToast(chatSendError(err))
 		}
@@ -1345,7 +1633,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 
 // PressTo sends logical keys to key.
 func (a *App) PressTo(key TermKey, keys ...string) {
-	c := a.clientForKey(key)
+	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil {
 		a.notifyToast("该实例尚未连上。")
 		return
@@ -1353,7 +1641,7 @@ func (a *App) PressTo(key TermKey, keys ...string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		if _, err := c.Keys(ctx, key.Addr, keys...); err != nil {
+		if _, err := c.Keys(ctx, effAddr, keys...); err != nil {
 			a.notifyToast(explain(err))
 		}
 	}()
@@ -1447,7 +1735,7 @@ func (a *App) InspectPrompt(key TermKey, term Terminal, pq *PendingQuestion, for
 	if a == nil || key == (TermKey{}) {
 		return
 	}
-	c := a.clientForKey(key)
+	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil {
 		return
 	}
@@ -1514,7 +1802,7 @@ func (a *App) InspectPrompt(key TermKey, term Terminal, pq *PendingQuestion, for
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		rr, err := c.Read(ctx, key.Addr, 0)
+		rr, err := c.Read(ctx, effAddr, 0)
 		a.mu.Lock()
 		if a.promptGen[key] != reqGen {
 			a.mu.Unlock()
@@ -1556,7 +1844,7 @@ func (a *App) InspectPrompt(key TermKey, term Terminal, pq *PendingQuestion, for
 // SubmitPromptChoice verifies the live terminal screen and sends exact TUI inputs for a multi-option
 // permission choice, single/multi-select question answer, inline Other text, or tab switch.
 func (a *App) SubmitPromptChoice(key TermKey, req PromptSubmitRequest, onDone func(error)) {
-	c := a.clientForKey(key)
+	c, effAddr, effKey := a.ResolveTransport(key)
 	if c == nil {
 		err := errors.New("该实例已断连。")
 		a.notifyToast(err.Error())
@@ -1568,7 +1856,7 @@ func (a *App) SubmitPromptChoice(key TermKey, req PromptSubmitRequest, onDone fu
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
-		err := DriveInteractivePrompt(ctx, c, key.Addr, req)
+		err := DriveInteractivePrompt(ctx, c, effAddr, req)
 		if err != nil {
 			a.notifyToast(explain(err))
 			if onDone != nil {
@@ -1585,9 +1873,9 @@ func (a *App) SubmitPromptChoice(key TermKey, req PromptSubmitRequest, onDone fu
 			}
 		}
 		// Immediately refresh screen state (critical for multi-question flows advancing to the next tab/review).
-		if at, ok := a.FindTerminalSafe(key); ok {
+		if at, ok := a.FindTerminalSafe(effKey); ok {
 			time.AfterFunc(220*time.Millisecond, func() {
-				a.InspectPrompt(key, at.Terminal, nil, true)
+				a.InspectPrompt(effKey, at.Terminal, nil, true)
 			})
 		}
 		if onDone != nil {
@@ -1600,6 +1888,9 @@ func (a *App) SubmitPromptChoice(key TermKey, req PromptSubmitRequest, onDone fu
 // multi-option cursor driving (mapping Allow -> option 0, Deny -> ToneDanger option) and
 // falls back to legacy ApproveKeys only when no live screen options are parseable.
 func (a *App) InlineApprove(key TermKey, allow bool) {
+	if nextKey, _, migrated := a.ResolveRouteKey(key); migrated {
+		key = nextKey
+	}
 	cur, ok := a.FindTerminal(key)
 	if !ok {
 		a.notifyToast("该终端已不在列表中。")
@@ -1610,7 +1901,7 @@ func (a *App) InlineApprove(key TermKey, allow bool) {
 		a.notifyToast("该程序不在直操白名单中，请进入终端处理。")
 		return
 	}
-	c := a.clientForKey(key)
+	c, effAddr, effKey := a.ResolveTransport(key)
 	if c == nil {
 		a.notifyToast("该实例已断连。")
 		return
@@ -1618,7 +1909,7 @@ func (a *App) InlineApprove(key TermKey, allow bool) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
-		latest, err := c.Get(ctx, key.Addr)
+		latest, err := c.Get(ctx, effAddr)
 		if err != nil {
 			a.notifyToast(explain(err))
 			return
@@ -1628,7 +1919,7 @@ func (a *App) InlineApprove(key TermKey, allow bool) {
 			return
 		}
 		// Prefer live screen parsing so Deny accurately hits Agy option 4 or Claude option 3.
-		if rr, rerr := c.Read(ctx, key.Addr, 0); rerr == nil && strings.TrimSpace(rr.Text) != "" {
+		if rr, rerr := c.Read(ctx, effAddr, 0); rerr == nil && strings.TrimSpace(rr.Text) != "" {
 			if live, ok := ParseInteractivePrompt(rr.Text, DetectHarnessKind(latest), "permission"); ok {
 				target := 0
 				if !allow {
@@ -1641,7 +1932,7 @@ func (a *App) InlineApprove(key TermKey, allow bool) {
 					}
 				}
 				if target >= 0 {
-					derr := DriveInteractivePrompt(ctx, c, key.Addr, PromptSubmitRequest{
+					derr := DriveInteractivePrompt(ctx, c, effAddr, PromptSubmitRequest{
 						Expected:       live,
 						OptionIndex:    target,
 						RequireBlocked: true,
@@ -1655,12 +1946,12 @@ func (a *App) InlineApprove(key TermKey, allow bool) {
 					} else {
 						a.notifyToast("已发送拒绝")
 					}
-					a.ClearPromptCache(key)
+					a.ClearPromptCache(effKey)
 					return
 				}
 			}
 		}
-		if _, err := c.Keys(ctx, key.Addr, keys...); err != nil {
+		if _, err := c.Keys(ctx, effAddr, keys...); err != nil {
 			a.notifyToast(explain(err))
 			return
 		}
@@ -1669,20 +1960,20 @@ func (a *App) InlineApprove(key TermKey, allow bool) {
 		} else {
 			a.notifyToast("已发送拒绝")
 		}
-		a.ClearPromptCache(key)
+		a.ClearPromptCache(effKey)
 	}()
 }
 
 // InterruptTo stops the current turn on key.
 func (a *App) InterruptTo(key TermKey) {
-	c := a.clientForKey(key)
+	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil {
 		return
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
-		if err := c.Interrupt(ctx, key.Addr); err != nil {
+		if err := c.Interrupt(ctx, effAddr); err != nil {
 			a.notifyToast(explain(err))
 		}
 	}()
@@ -1690,14 +1981,14 @@ func (a *App) InterruptTo(key TermKey) {
 
 // KillTerminal terminates a live terminal.
 func (a *App) KillTerminal(key TermKey) {
-	c := a.clientForKey(key)
+	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil {
 		return
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
-		if _, err := c.Kill(ctx, key.Addr); err != nil {
+		if _, err := c.Kill(ctx, effAddr); err != nil {
 			a.notifyToast(explain(err))
 			return
 		}
@@ -1707,14 +1998,14 @@ func (a *App) KillTerminal(key TermKey) {
 
 // RemoveTerminal cleans up a finished terminal.
 func (a *App) RemoveTerminal(key TermKey) {
-	c := a.clientForKey(key)
+	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil {
 		return
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
-		if err := c.Rm(ctx, key.Addr); err != nil {
+		if err := c.Rm(ctx, effAddr); err != nil {
 			a.notifyToast(explain(err))
 			return
 		}
@@ -1737,7 +2028,7 @@ func (a *App) CreateTerminal(ctx context.Context, instanceID string, p RunParams
 
 // UploadFileTo uploads data beside key via chunked terminal.put and appends its remote path to the composer.
 func (a *App) UploadFileTo(key TermKey, name string, data []byte) {
-	c := a.clientForKey(key)
+	c, effAddr, effKey := a.ResolveTransport(key)
 	if c == nil {
 		a.notifyToast("实例未连上，无法上传文件。")
 		return
@@ -1746,17 +2037,17 @@ func (a *App) UploadFileTo(key TermKey, name string, data []byte) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		res, err := c.PutFile(ctx, key.Addr, name, data)
+		res, err := c.PutFile(ctx, effAddr, name, data)
 		if err != nil {
 			a.notifyToast(explain(err))
 			return
 		}
 		a.post(func() {
-			prev := a.Compose(key.String())
+			prev := a.Compose(effKey.String())
 			if prev != "" && !strings.HasSuffix(prev, " ") {
 				prev += " "
 			}
-			a.setCompose(key.String(), prev+res.Path)
+			a.setCompose(effKey.String(), prev+res.Path)
 			a.notifyToast("已上传：" + res.Path)
 		})
 	}()
@@ -2145,10 +2436,7 @@ func (a *App) EffectiveSendMode(kind string) chatSubmitMode {
 
 // SteerQueuedChat promotes a previously queued message by interrupting the current turn cleanly.
 func (a *App) SteerQueuedChat(key TermKey, onDone func(error)) {
-	c := a.pool.ClientFor(key.InstanceID)
-	if key.InstanceID == "" {
-		c = a.clientForKey(key)
-	}
+	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil {
 		if onDone != nil {
 			onDone(nil)
@@ -2158,7 +2446,7 @@ func (a *App) SteerQueuedChat(key TermKey, onDone func(error)) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		err := c.steerQueuedChat(ctx, key.Addr)
+		err := c.steerQueuedChat(ctx, effAddr)
 		if err != nil {
 			a.notifyToast("插队失败：" + explain(err))
 		} else {

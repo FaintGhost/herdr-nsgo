@@ -220,7 +220,8 @@ func NewStorageTOFUStore(cx *core.Scope) *TOFUStore {
 		}
 		sort.Slice(list, func(i, j int) bool { return list[i].HostID < list[j].HostID })
 		if raw, err := json.Marshal(list); err == nil {
-			cx.Storage().SetItem(tofuStorageKey, string(raw))
+			// Pins arrive on the SSH handshake goroutine; storage belongs to the UI thread.
+			cx.Post(func() { cx.Storage().SetItem(tofuStorageKey, string(raw)) })
 		}
 	}
 	return s

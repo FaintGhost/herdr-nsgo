@@ -235,3 +235,18 @@ func (c *ChatSessionController) activity(t Terminal) string {
 	}
 	return phase
 }
+
+// claimEntrance reports whether the message id has yet to play its arrival, and marks it played, so
+// a bubble animates once however often the list re-mounts it.
+func (c *ChatSessionController) claimEntrance(id string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entered == nil {
+		c.entered = map[string]bool{}
+	}
+	if c.entered[id] {
+		return false
+	}
+	c.entered[id] = true
+	return true
+}

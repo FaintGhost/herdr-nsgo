@@ -34,15 +34,16 @@ type uiController struct {
 	sessionModes    map[TermKey]string   // per-session remembered mode during app session
 	subPage         *core.Signal[string] // "", settings, tokens
 	showNewSession  *core.Signal[bool]
+	failoverToastAt map[string]time.Time // CanonicalID -> last relay-fallback notice
 	showAddInstance *core.Signal[bool]
 	showQRModal     *core.Signal[bool]
 	editingHost     *core.Signal[Host]
 	attachGen       atomic.Uint64
 
 	// Warm in-memory ChatSessionController LRU for 0ms parent<->child & recent session switching.
-	warmChats      map[TermKey]*ChatSessionController
-	warmOrder      []TermKey
-	pendingAttach  func() // deferred VT attach triggered early if user switches to VT mode
+	warmChats     map[TermKey]*ChatSessionController
+	warmOrder     []TermKey
+	pendingAttach func() // deferred VT attach triggered early if user switches to VT mode
 
 	// Off-UI-thread prefetched transcripts for child sub-sessions / parent session.
 	prefetchMu    sync.Mutex
@@ -83,6 +84,15 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 
 	app.OnPoolSync(func() {
 		cur := u.activeSession.Get()
+		// Seamless direct <-> relay hot-switch: if the currently viewed session migrated
+		// between a direct core (macmini::t1) and a federated relay (kr::mac-mini/t1),
+		// rebind activeSession, ChatSessionController, and VT stream in place with zero flicker.
+		if cur != (TermKey{}) {
+			if nextKey, nextTerm, migrated := app.ResolveRouteKey(cur); migrated {
+				u.migrateActiveSession(cur, nextKey, nextTerm)
+				cur = nextKey
+			}
+		}
 		var activePQ *PendingQuestion
 		if cur != (TermKey{}) {
 			if chat := u.activeChat.Get(); chat != nil {
@@ -607,11 +617,72 @@ func (u *uiController) prefetchRelatedSessions(activeKey TermKey) {
 	})
 }
 
+// migrateActiveSession transparently rebinds the currently open Chat/VT session when its
+// route switches between direct (macmini::t1) and relayed (kr::mac-mini/t1) for the same core.
+func (u *uiController) migrateActiveSession(oldKey, nextKey TermKey, nextTerm AggregatedTerminal) {
+	if oldKey == nextKey || nextKey == (TermKey{}) {
+		return
+	}
+	if mode, ok := u.sessionModes[oldKey]; ok {
+		if _, exists := u.sessionModes[nextKey]; !exists {
+			u.sessionModes[nextKey] = mode
+		}
+		delete(u.sessionModes, oldKey)
+	}
+	if warm, ok := u.warmChats[oldKey]; ok {
+		delete(u.warmChats, oldKey)
+		if _, exists := u.warmChats[nextKey]; !exists {
+			warm.RebindKey(nextKey)
+			u.warmChats[nextKey] = warm
+		}
+		for i, k := range u.warmOrder {
+			if k == oldKey {
+				u.warmOrder[i] = nextKey
+			}
+		}
+	}
+	u.activeSession.Set(nextKey)
+	u.app.SetActiveSession(nextKey)
+	if chat := u.activeChat.Get(); chat != nil {
+		chat.RebindKey(nextKey)
+	}
+	if st := u.activeTerm.Get(); st != nil {
+		st.RebindKey(nextKey)
+		if u.pendingAttach == nil {
+			st.ForceReattach(u.app.vtFontSize.Get())
+		}
+	}
+	// Moving onto a direct route is silent: the session's meta line shows the route. Falling back to a
+	// relay is worth a word, once a minute per session so a flapping link does not nag.
+	if !nextTerm.Relayed {
+		return
+	}
+	id := nextTerm.CanonicalID()
+	if last, ok := u.failoverToastAt[id]; ok && time.Since(last) < failoverToastGap {
+		return
+	}
+	if u.failoverToastAt == nil {
+		u.failoverToastAt = map[string]time.Time{}
+	}
+	u.failoverToastAt[id] = time.Now()
+	via := nextTerm.RelayVia
+	if via == "" {
+		via = nextKey.InstanceID
+	}
+	u.app.notifyToast("直连离线，已自动切换至中继 · " + via)
+}
+
+// failoverToastGap spaces out relay-fallback notices for one session.
+const failoverToastGap = time.Minute
+
 // openSession attaches to key (in observe mode by default), reusing warm controllers / prefetched sub-sessions
 // for 0ms parent<->child switching and deferring VT attach in Chat mode so Chat first paint gets full bandwidth.
 // Always binds SessionTerminal and ChatSessionController signals to the root app scope (u.app.cx),
 // never an ephemeral row/button child scope that gets disposed on navigation.
 func (u *uiController) openSession(_ *core.Scope, key TermKey) {
+	if nextKey, _, migrated := u.app.ResolveRouteKey(key); migrated {
+		key = nextKey
+	}
 	prevKey := u.activeSession.Get()
 	u.pendingAttach = nil
 	if prevChat := u.activeChat.Get(); prevChat != nil {
@@ -703,13 +774,15 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 		}
 	}
 	chatCtrl.SetContextWindowLookup(func(model string) int {
-		at, _ := u.app.FindTerminalSafe(key)
-		return u.app.LookupModelContextWindow(key.InstanceID, DetectHarnessKind(at.Terminal), model)
+		ck := chatCtrl.Key()
+		at, _ := u.app.FindTerminalSafe(ck)
+		return u.app.LookupModelContextWindow(ck.InstanceID, DetectHarnessKind(at.Terminal), model)
 	})
 
 	attachWithMode := func(obs bool, cols, rows int) {
 		gen := u.attachGen.Add(1)
-		client := u.app.clientForKey(key)
+		curKey := st.Key()
+		client, effAddr, effKey := u.app.ResolveTransport(curKey)
 		if client == nil {
 			st.SetDiag("实例未在线（client=nil），等待重连…")
 			return
@@ -720,16 +793,16 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 		if rows <= 0 {
 			rows = 32
 		}
-		st.SetDiag("正在连接 " + key.Addr + "…")
+		st.SetDiag("正在连接 " + effAddr + "…")
 		initHist := 2000
 		if u.sessionMode.Get() == "chat" {
 			initHist = 250
 		}
-		go func(hist int) {
+		go func(hist int, attachKey TermKey, attachAddr string) {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
 			stream, res, err := client.Attach(ctx, AttachParams{
-				Terminal:            key.Addr,
+				Terminal:            attachAddr,
 				Observe:             obs,
 				ResizeNotifications: true,
 				History:             hist,
@@ -741,16 +814,16 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 					return
 				}
 				if rpc, ok := errors.AsType[*RPCError](err); ok && rpc.Kind() == "not_found" {
-					u.app.pool.RefreshInstance(key.InstanceID)
+					u.app.pool.RefreshInstance(attachKey.InstanceID)
 					u.app.post(func() {
 						if u.attachGen.Load() == gen && st.diag != nil {
-							st.diag.Set("远端找不到终端 " + key.Addr + "。")
+							st.diag.Set("远端找不到终端 " + attachAddr + "。")
 						}
 					})
 					return
 				}
 				st.SetDiag("attach 失败，尝试读取快照：" + err.Error())
-				if r, rerr := client.Read(ctx, key.Addr, 200); rerr == nil && r.Text != "" {
+				if r, rerr := client.Read(ctx, attachAddr, 200); rerr == nil && r.Text != "" {
 					st.FeedPlaintextFallback([]byte(strings.ReplaceAll(r.Text, "\n", "\r\n")))
 					u.app.post(func() { st.ScrollToBottom() })
 					return
@@ -774,7 +847,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 				if !st.HasReceivedBytes() {
 					rctx, rcancel := context.WithTimeout(context.Background(), 6*time.Second)
 					defer rcancel()
-					r, rerr := client.Read(rctx, key.Addr, 500)
+					r, rerr := client.Read(rctx, attachAddr, 500)
 					if rerr == nil && r.Text != "" && !st.HasReceivedBytes() {
 						st.FeedPlaintextFallback([]byte(strings.ReplaceAll(r.Text, "\n", "\r\n")))
 						u.app.post(func() { st.ScrollToBottom() })
@@ -787,13 +860,13 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 					u.app.post(func() { st.ScrollToBottom() })
 				}
 			})
-		}(initHist)
+		}(initHist, effKey, effAddr)
 	}
 
 	var historyDepth atomic.Int32
 	historyDepth.Store(2000)
 	st.SetLoadMore(func() {
-		client := u.app.clientForKey(key)
+		client, effAddr, _ := u.app.ResolveTransport(st.Key())
 		if client == nil {
 			return
 		}
@@ -803,10 +876,10 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 		}
 		historyDepth.Store(int32(nextLines))
 		st.SetHistoryHint("正在加载更早历史…")
-		go func() {
+		go func(readAddr string) {
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 			defer cancel()
-			r, err := client.Read(ctx, key.Addr, nextLines)
+			r, err := client.Read(ctx, readAddr, nextLines)
 			if err != nil {
 				st.SetHistoryHint("加载失败，点此重试")
 				return
@@ -820,7 +893,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 			} else {
 				st.SetHistoryHint("↑ 继续加载更早历史")
 			}
-		}()
+		}(effAddr)
 	})
 
 	st.SetReattach(attachWithMode)

@@ -444,7 +444,8 @@ func TestQuietStudioReviewFixes(t *testing.T) {
 	narrow.Press("id:session-row-mac::t1")
 	narrow.Type("id:session-composer", "检查状态")
 	narrow.Press("id:session-send-btn")
-	narrow.Find("id:chat-delivery-status")
+	narrow.Find("id:chat-activity-row")
+	waitSendSettled(narrow)
 	stopB := narrow.Find("id:session-interrupt-btn").Bounds()
 	if stopB.Origin.X+stopB.Size.Width > 360 {
 		t.Fatalf("360px composer stop button overflows screen with active delivery indicator: %+v", stopB)

@@ -253,6 +253,9 @@ func RenderChatSessionWithCallbacks(
 										ContentFunc: func() string {
 											t := termFn()
 											parts := []string{t.Key.Addr}
+											if t.Relayed && t.RelayVia != "" {
+												parts = append(parts, "中继 "+t.RelayVia)
+											}
 											if d := shortPath(t.Terminal.CurrentDir()); d != "" {
 												parts = append(parts, d)
 											}
@@ -516,6 +519,7 @@ func RenderChatSessionWithCallbacks(
 									}
 								},
 							),
+							renderChatActivityRow(cx, a, func() string { return chatCtrl.activity(termFn().Terminal) }),
 							// Moshi-inspired Subagent Strip (SessionChatSubagentStrip)
 							core.Show{
 								When: func() bool { return len(childSubsessions()) > 0 },
@@ -584,14 +588,47 @@ func RenderChatSessionWithCallbacks(
 	}
 }
 
-func renderDeliveryIndicator(cx *core.Scope, a *App, phase func() string) core.Node {
+// Motion for chat feedback, after ui-moments' Paper Plane: an ease-out for things that arrive and an
+// ease-in for things that leave.
+var (
+	chatEaseOut = core.BezierEasing(core.Curve{X1: 0.16, Y1: 1, X2: 0.3, Y2: 1})
+	chatEaseIn  = core.BezierEasing(core.Curve{X1: 0.5, Y1: 0, X2: 0.75, Y2: 0})
+	// chatArriveSpring settles a sent bubble with a slight overshoot.
+	chatArriveSpring = core.SpringConfig{Damping: 17, Stiffness: 260, Mass: 0.8}
+)
+
+// renderChatActivityRow says what the agent is doing ("正在发送", "正在思考", …) as the conversation's
+// last line, where the reply will appear, rather than in the composer.
+func renderChatActivityRow(cx *core.Scope, a *App, phase func() string) core.Node {
 	return core.Show{When: func() bool { return phase() != "" }, Then: func(cx *core.Scope) core.Node {
-		return core.View{TestID: "chat-delivery-status", Role: core.RoleStatus, Accessible: true, LabelFunc: phase,
-			Style: core.Style{Width: core.Pt(23), AlignItems: core.AlignCenter}, Children: []core.Node{
-				core.Show{When: func() bool { return phase() == "正在发送" }, Then: func(*core.Scope) core.Node {
-					return ui.Spinner{TestID: "chat-sending-indicator", Size: 15, Variant: ui.SpinnerSpokes, Tint: func() core.Color { return a.paletteOf(cx).Running }}
-				}, Else: func(cx *core.Scope) core.Node { return renderWaveDots(cx, a) }},
-			}}
+		var anim *core.AnimatedStyle
+		if !ui.ReduceMotion(cx) {
+			op := core.NewAnimatedValue(cx, 0)
+			y := core.NewAnimatedValue(cx, 6)
+			cx.StartAnimation(core.Parallel(
+				core.Timing(op, 1, core.TimingConfig{Duration: 220 * time.Millisecond, Easing: chatEaseOut}),
+				core.Spring(y, 0, MoshiToastSpring),
+			), nil)
+			anim = &core.AnimatedStyle{Opacity: op, TranslateY: y}
+		}
+		return core.View{
+			TestID:     "chat-activity-row",
+			Role:       core.RoleStatus,
+			Accessible: true,
+			LabelFunc:  phase,
+			Style: core.Style{
+				Direction:  core.Row,
+				AlignItems: core.AlignCenter,
+				Gap:        core.Points(8),
+				Padding:    core.Edges{Top: 2, Bottom: 6, Left: 2},
+				MinWidth:   core.Pt(0),
+				Animated:   anim,
+			},
+			Children: []core.Node{
+				renderWaveDots(cx, a),
+				chat.Shimmer{Text: phase, Size: 13, Style: core.Style{FlexShrink: 1}},
+			},
+		}
 	}}
 }
 
@@ -749,12 +786,25 @@ func chatItemMatchesQuery(it ChatTurnItem, q string) bool {
 
 func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionController, itemFn func() ChatTurnItem) core.Node {
 	it0 := itemFn()
+	// A message just sent rises into place; history and re-mounts stay still.
+	var arrive *core.AnimatedStyle
+	if it0.Optimistic && chatCtrl != nil && chatCtrl.claimEntrance(it0.ID) && !ui.ReduceMotion(cx) {
+		op := core.NewAnimatedValue(cx, 0)
+		y := core.NewAnimatedValue(cx, 18)
+		sc := core.NewAnimatedValue(cx, 0.94)
+		cx.StartAnimation(core.Parallel(
+			core.Timing(op, 1, core.TimingConfig{Duration: 180 * time.Millisecond, Easing: chatEaseOut}),
+			core.Spring(y, 0, chatArriveSpring),
+			core.Spring(sc, 1, chatArriveSpring),
+		), nil)
+		arrive = &core.AnimatedStyle{Opacity: op, TranslateY: y, Scale: sc}
+	}
 	return chat.Message{
 		Outgoing: true,
 		Children: []core.Node{
 			core.View{
 				TestID: "chat-user-" + it0.ID,
-				Style:  core.Style{Padding: core.Edges{Left: 32}, AlignItems: core.AlignEnd, Gap: core.Points(4)},
+				Style:  core.Style{Padding: core.Edges{Left: 32}, AlignItems: core.AlignEnd, Gap: core.Points(4), Animated: arrive},
 				Children: []core.Node{
 					core.View{
 						Selectable: true,

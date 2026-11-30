@@ -43,17 +43,21 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 	composerHeight := core.NewSignal(cx, core.Points(22))
 	quotedText := core.NewSignal(cx, "")
 
-	// Reset transient per-session UI state whenever the active session switches while sessionScreen stays mounted.
+	// Reset transient per-session UI state whenever the active session switches to a different terminal
+	// (preserving quoted text / search / Ctrl state across seamless direct <-> relay route handoffs).
 	lastSessionKey := u.activeSession.GetUntracked()
 	cx.Effect(func() {
 		next := u.activeSession.Get()
 		if next != lastSessionKey {
+			same := a.SameCanonicalSession(lastSessionKey, next)
 			lastSessionKey = next
-			quotedText.Set("")
-			composerTall.Set(false)
-			showSearch.Set(false)
-			ctrlArmed.Set(false)
-			ctrlLocked.Set(false)
+			if !same {
+				quotedText.Set("")
+				composerTall.Set(false)
+				showSearch.Set(false)
+				ctrlArmed.Set(false)
+				ctrlLocked.Set(false)
+			}
 		}
 	})
 
@@ -101,6 +105,24 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		}
 		return a.EffectiveSendMode(kind)
 	}
+	// justSent holds the Send button for its fly-off before a working agent's Stop takes its place,
+	// so the tap answers under the finger; sendFlights counts sends to start each flight.
+	justSent := core.NewSignal(cx, false)
+	sendFlights := core.NewSignal(cx, 0)
+	var sentGen int
+	markSent := func() {
+		sentGen++
+		gen := sentGen
+		justSent.Set(true)
+		sendFlights.Set(sendFlights.GetUntracked() + 1)
+		time.AfterFunc(sendHold, func() {
+			a.post(func() {
+				if gen == sentGen {
+					justSent.Set(false)
+				}
+			})
+		})
+	}
 	sendComposerText := func() {
 		k := curKey()
 		term := curTerm().Terminal
@@ -114,6 +136,10 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		if isChatMode() && a.chatImages.Get()[k].name != "" {
 			chatCtrl := curChat()
 			quote := quotedText.Get()
+			playSelectionHaptic(cx)
+			if a.clientForKey(k) != nil {
+				markSent() // offline, the send fails at once and keeps the draft: nothing flies off
+			}
 			a.sendChatImage(k, buildFinalSendText(raw), kind, mode, func(message string) {
 				if a.Compose(k.String()) == draft {
 					a.SetCompose(k.String(), "")
@@ -146,6 +172,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			}
 			a.SetCompose(k.String(), "")
 			playSelectionHaptic(cx)
+			markSent()
 			// If a test injected a fake TranscriptBackend without a live RPC client, keep the optimistic turn cleanly.
 			if a.clientForKey(k) == nil && a.transcriptBackend != nil {
 				return
@@ -413,7 +440,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					}
 				}
 				maxLinesH := core.Points(112)
-				minH := core.Points(36)
+				minH := core.Points(34)
 				if composerTall.Get() {
 					maxLinesH = 220
 					minH = 148
@@ -422,11 +449,11 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				available := cx.Env().Window().Height - cx.Env().KeyboardHeight() - cx.Env().SafeArea().Top - cx.Env().SafeArea().Bottom
 				maxLinesH = min(maxLinesH, max(36, available-150))
 				minH = min(minH, maxLinesH)
-				curH := min(maxLinesH, max(minH, composerHeight.Get()+8))
+				curH := min(maxLinesH, max(minH, composerHeight.Get()+14))
 				return core.Style{
 					Height:           core.Pt(curH),
 					MinHeight:        core.Pt(minH),
-					Padding:          core.Symmetric(core.Points(4), core.Points(6)),
+					Padding:          core.Symmetric(core.Points(7), core.Points(4)),
 					Background:       core.Transparent,
 					Color:            pal.Text,
 					PlaceholderColor: pal.TextMuted,
@@ -477,11 +504,17 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 	sendOrInterruptNode := func(cx *core.Scope) core.Node {
 		return core.Show{
 			When: func() bool {
-				return isChatMode() && a.chatImages.Get()[curKey()].name == "" &&
+				return isChatMode() && !justSent.Get() && a.chatImages.Get()[curKey()].name == "" &&
 					curTerm().Terminal.StateWord() == "working" &&
 					strings.TrimSpace(a.Compose(curKey().String())) == ""
 			},
 			Then: func(cx *core.Scope) core.Node {
+				var pop *core.AnimatedStyle
+				if !ui.ReduceMotion(cx) {
+					sc := core.NewAnimatedValue(cx, 0.6)
+					cx.StartAnimation(core.Spring(sc, 1, MoshiPressSpring), nil)
+					pop = &core.AnimatedStyle{Scale: sc}
+				}
 				return base.Button{
 					TestID: "session-interrupt-btn",
 					Label:  "中断",
@@ -496,6 +529,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 						CornerRadius:   17,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
+						Animated:       pop,
 					},
 					StyleFunc: func() core.Style {
 						return core.Style{Background: a.paletteOf(cx).Accent}
@@ -526,10 +560,11 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				empty := func() bool {
 					return strings.TrimSpace(a.Compose(curKey().String())) == "" && a.chatImages.Get()[curKey()].name == ""
 				}
+				fly := newSendFlight(cx, sendFlights)
 				return base.Button{
 					TestID:   "session-send-btn",
 					Label:    "发送",
-					Disabled: empty,
+					Disabled: func() bool { return empty() && !justSent.Get() },
 					OnPress:  func(core.PressEvent) { sendComposerText() },
 					Style: core.Style{
 						Width:          core.Pt(34),
@@ -541,18 +576,18 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					},
 					StyleFunc: func() core.Style {
 						p := a.paletteOf(cx)
-						if empty() {
+						if empty() && !justSent.Get() {
 							return core.Style{Background: p.Fill}
 						}
 						return core.Style{Background: p.Accent}
 					},
-					Children: []core.Node{ui.Icon(lucide.ArrowUp, 17, func() core.Color {
+					Children: []core.Node{core.View{Style: core.Style{Animated: fly}, Children: []core.Node{ui.Icon(lucide.ArrowUp, 17, func() core.Color {
 						p := a.paletteOf(cx)
-						if empty() {
+						if empty() && !justSent.Get() {
 							return p.TextMuted
 						}
 						return p.AccentFg
-					})},
+					})}}},
 				}
 			},
 		}
@@ -643,6 +678,130 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			return formatEffortChipLabel(def)
 		}
 		return "思考强度"
+	}
+	// composerMetaStrip shows the model, effort and context use as small glass chips just above the
+	// composer; swiping it up or down grows or shrinks the editor.
+	composerMetaStrip := func(cx *core.Scope) core.Node {
+		hasModels := func() bool { return supportsModelEffortPicker(DetectHarnessKind(curTerm().Terminal)) }
+		usage := func() ContextUsage {
+			if a.catalogRev != nil {
+				_ = a.catalogRev.Get()
+			}
+			if ch := curChat(); ch != nil {
+				return ch.ContextUsage()
+			}
+			return ContextUsage{}
+		}
+		hasContext := func() bool { return usage().Valid() }
+		chipStyle := func() core.Style {
+			pal := a.paletteOf(cx)
+			return core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Height:       core.Pt(28),
+				Padding:      core.Symmetric(core.Points(0), core.Points(8)),
+				Gap:          core.Points(4),
+				CornerRadius: 14,
+				Background:   pal.GlassSurface,
+				BorderWidth:  1,
+				BorderColor:  pal.GlassBorder,
+			}
+		}
+		chipText := func(text func() string, color func() core.Color) core.Node {
+			return core.Text{MaxLines: 1, ContentFunc: text, StyleFunc: func() core.Style {
+				return core.Style{FontSize: 12.5, Color: color()}
+			}}
+		}
+		secondary := func() core.Color { return a.paletteOf(cx).TextSecondary }
+		muted := func() core.Color { return a.paletteOf(cx).TextMuted }
+		seg := func(testID, fallback string, label func() string, effort bool) core.Node {
+			text := func() string {
+				if l := strings.TrimSpace(label()); l != "" {
+					return l
+				}
+				return fallback
+			}
+			return core.View{
+				TestID:    testID,
+				Role:      core.RoleButton,
+				LabelFunc: func() string { return fallback + " " + text() },
+				OnPress: func(core.PressEvent) {
+					playSelectionHaptic(cx)
+					openAgentSelector(effort)
+				},
+				Style:    core.Style{Height: core.Pt(28), JustifyContent: core.JustifyCenter, Padding: core.Symmetric(core.Points(0), core.Points(2))},
+				Children: []core.Node{chipText(text, secondary)},
+			}
+		}
+		contextTint := func() core.Color {
+			pal := a.paletteOf(cx)
+			switch ratio := usage().Ratio(); {
+			case ratio >= 0.90:
+				return pal.Danger
+			case ratio >= 0.75:
+				return pal.Warn
+			default:
+				return pal.Running
+			}
+		}
+		return core.Show{When: func() bool { return hasModels() || hasContext() }, Then: func(cx *core.Scope) core.Node {
+			return core.View{
+				TestID:        "chat-composer-meta",
+				PanActivation: core.PanActivation{ActiveOffsetY: 12, FailOffsetX: 16},
+				OnPan: func(ev core.PanEvent) {
+					if ev.Phase != core.GestureEnded {
+						return
+					}
+					if ev.Translation.Y > 26 {
+						if composerTall.Get() {
+							animateSpringLayout(cx)
+							composerTall.Set(false)
+						} else if cx != nil {
+							cx.DismissKeyboard()
+						}
+					} else if ev.Translation.Y < -32 && !composerTall.Get() {
+						animateSpringLayout(cx)
+						playSelectionHaptic(cx)
+						composerTall.Set(true)
+					}
+				},
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Gap:        core.Points(6),
+					Width:      core.Pct(100),
+					MaxWidth:   core.Pt(Tokens.ChatMaxWidth),
+					Padding:    core.Edges{Left: 4, Right: 4, Bottom: 6},
+				},
+				Children: []core.Node{
+					core.Show{When: hasModels, Then: func(cx *core.Scope) core.Node {
+						return core.View{StyleFunc: chipStyle, Children: []core.Node{
+							seg("chat-model-selector", "模型", activeModelChipLabel, false),
+							chipText(func() string { return "·" }, muted),
+							seg("chat-effort-selector", "思考强度", activeEffortChipLabel, true),
+							ui.Icon(lucide.ChevronDown, 12, muted),
+						}}
+					}},
+					core.Show{When: hasContext, Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							TestID:    "chat-context-chip",
+							Role:      core.RoleButton,
+							LabelFunc: func() string { return usage().DetailLabel() },
+							OnPress: func(core.PressEvent) {
+								playSelectionHaptic(cx)
+								if lbl := usage().DetailLabel(); lbl != "" {
+									a.notifyToast(lbl)
+								}
+							},
+							StyleFunc: chipStyle,
+							Children: []core.Node{chipText(func() string {
+								return fmt.Sprintf("上下文 %d%%", int(usage().Percent()+0.5))
+							}, contextTint)},
+						}
+					}},
+				},
+			}
+		}}
 	}
 
 	return core.View{
@@ -1017,6 +1176,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							}
 						},
 						Children: []core.Node{
+							composerMetaStrip(cx),
 							core.View{
 								TestID: "chat-glass-composer",
 								StyleFunc: func() core.Style {
@@ -1029,10 +1189,10 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 										Width:        core.Pct(100),
 										MaxWidth:     core.Pt(Tokens.ChatMaxWidth),
 										Background:   pal.GlassSurface,
-										CornerRadius: core.Points(22),
+										CornerRadius: core.Points(24),
 										BorderWidth:  1,
 										BorderColor:  pal.GlassBorder,
-										Padding:      core.Symmetric(core.Points(10), core.Points(12)),
+										Padding:      core.All(core.Points(6)),
 										Margin:       core.Edges{Bottom: safeBottom},
 										Gap:          core.Points(6),
 									}
@@ -1118,171 +1278,34 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 										},
 									},
 									slashCommandBar(cx, a, func() string { return a.Compose(curKey().String()) }, curTerm, curChat, func() bool { return isChatMode() && quotedText.Get() == "" }),
-									core.Show{When: isChatMode, Then: composerEditor},
 									core.Show{When: isChatMode, Then: func(cx *core.Scope) core.Node {
+										// One row: attach, the editor, voice, send; buttons stay at the bottom as the draft grows.
+										ghost := func(testID, label string, icon func() *core.SVG, size core.Points, onPress func()) core.Node {
+											return base.Button{
+												TestID:  testID,
+												Label:   label,
+												OnPress: func(core.PressEvent) { onPress() },
+												Style: core.Style{
+													Width:          core.Pt(32),
+													Height:         core.Pt(34),
+													FlexShrink:     0,
+													AlignItems:     core.AlignCenter,
+													JustifyContent: core.JustifyCenter,
+												},
+												Children: []core.Node{ui.Icon(icon, size, func() core.Color { return a.paletteOf(cx).TextSecondary })},
+											}
+										}
 										return core.View{
-											PanActivation: core.PanActivation{ActiveOffsetY: 12, FailOffsetX: 16},
-											OnPan: func(ev core.PanEvent) {
-												if ev.Phase != core.GestureEnded {
-													return
-												}
-												if ev.Translation.Y > 26 {
-													if composerTall.Get() {
-														animateSpringLayout(cx)
-														composerTall.Set(false)
-													} else if cx != nil {
-														cx.DismissKeyboard()
-													}
-												} else if ev.Translation.Y < -32 && !composerTall.Get() {
-													animateSpringLayout(cx)
-													playSelectionHaptic(cx)
-													composerTall.Set(true)
-												}
-											},
-											Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space1},
+											Style: core.Style{Direction: core.Row, AlignItems: core.AlignEnd, Gap: core.Points(2)},
 											Children: []core.Node{
-												base.Button{
-													TestID:  "session-upload-btn",
-													Label:   "更多输入操作",
-													OnPress: func(core.PressEvent) { uploadAction() },
-													Style: core.Style{
-														Width:          core.Pt(32),
-														Height:         core.Pt(32),
-														FlexShrink:     0,
-														CornerRadius:   16,
-														AlignItems:     core.AlignCenter,
-														JustifyContent: core.JustifyCenter,
-													},
-													StyleFunc: func() core.Style {
-														return core.Style{Background: a.paletteOf(cx).SurfaceRaised}
-													},
-													Children: []core.Node{
-														ui.Icon(lucide.Plus, 16, func() core.Color { return a.paletteOf(cx).Text }),
-													},
+												ghost("session-upload-btn", "更多输入操作", lucide.Plus, 18, uploadAction),
+												core.View{
+													Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+													Children: []core.Node{composerEditor(cx)},
 												},
-												base.Button{
-													TestID: "composer-voice-btn",
-													Label:  "语音输入",
-													OnPress: func(core.PressEvent) {
-														playSelectionHaptic(cx)
-														showVoice.Set(curKey())
-													},
-													Style: core.Style{
-														Width:          core.Pt(32),
-														Height:         core.Pt(32),
-														FlexShrink:     0,
-														CornerRadius:   16,
-														AlignItems:     core.AlignCenter,
-														JustifyContent: core.JustifyCenter,
-													},
-													StyleFunc: func() core.Style {
-														return core.Style{Background: a.paletteOf(cx).SurfaceRaised}
-													},
-													Children: []core.Node{
-														ui.Icon(lucide.Mic, 15, func() core.Color { return a.paletteOf(cx).TextSecondary }),
-													},
-												},
-												core.Show{When: func() bool { return supportsModelEffortPicker(DetectHarnessKind(curTerm().Terminal)) }, Then: func(cx *core.Scope) core.Node {
-													return core.Scroll{
-														Horizontal:    true,
-														HideIndicator: true,
-														Style:         core.Style{FlexShrink: 1, MinWidth: core.Pt(0)},
-														Children: []core.Node{
-															core.View{
-																Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: core.Points(4)},
-																Children: []core.Node{
-																	chat.Chip{TestID: "chat-model-selector", Text: "模型", TextFunc: activeModelChipLabel, Caret: true, OnPress: func() { openAgentSelector(false) }},
-																	chat.Chip{TestID: "chat-effort-selector", Text: "思考强度", TextFunc: activeEffortChipLabel, Caret: true, OnPress: func() { openAgentSelector(true) }},
-																},
-															},
-														},
-													}
-												}},
-												core.View{Style: core.Style{FlexGrow: 1}},
-												core.Show{
-													When: func() bool {
-														if a.catalogRev != nil {
-															_ = a.catalogRev.Get()
-														}
-														ch := curChat()
-														return ch != nil && ch.ContextUsage().Valid()
-													},
-													Then: func(cx *core.Scope) core.Node {
-														ringTint := func() core.Color {
-															pal := a.paletteOf(cx)
-															ch := curChat()
-															if ch == nil {
-																return pal.TextMuted
-															}
-															ratio := ch.ContextUsage().Ratio()
-															switch {
-															case ratio >= 0.90:
-																return pal.Danger
-															case ratio >= 0.75:
-																return pal.Warn
-															default:
-																return pal.Running
-															}
-														}
-														return base.Button{
-															TestID: "chat-context-ring",
-															LabelFunc: func() string {
-																if ch := curChat(); ch != nil {
-																	if lbl := ch.ContextUsage().DetailLabel(); lbl != "" {
-																		return lbl
-																	}
-																}
-																return "上下文用量"
-															},
-															OnPress: func(core.PressEvent) {
-																playSelectionHaptic(cx)
-																if ch := curChat(); ch != nil {
-																	if lbl := ch.ContextUsage().DetailLabel(); lbl != "" {
-																		a.notifyToast(lbl)
-																	}
-																}
-															},
-															Style: core.Style{
-																Width:          core.Pt(28),
-																Height:         core.Pt(28),
-																FlexShrink:     0,
-																CornerRadius:   14,
-																AlignItems:     core.AlignCenter,
-																JustifyContent: core.JustifyCenter,
-															},
-															Children: []core.Node{
-																ui.ProgressRing{
-																	Size:      20,
-																	LineWidth: 2.4,
-																	Value: func() float32 {
-																		if a.catalogRev != nil {
-																			_ = a.catalogRev.Get()
-																		}
-																		ch := curChat()
-																		if ch == nil {
-																			return 0
-																		}
-																		u := ch.ContextUsage()
-																		if !u.Valid() {
-																			return 0
-																		}
-																		pct := u.Percent()
-																		if pct < 3 {
-																			return 3
-																		}
-																		return pct
-																	},
-																	Tint: ringTint,
-																},
-															},
-														}
-													},
-												},
-												renderDeliveryIndicator(cx, a, func() string {
-													if c := curChat(); c != nil {
-														return c.activity(curTerm().Terminal)
-													}
-													return ""
+												ghost("composer-voice-btn", "语音输入", lucide.Mic, 16, func() {
+													playSelectionHaptic(cx)
+													showVoice.Set(curKey())
 												}),
 												sendOrInterruptNode(cx),
 											},
@@ -1803,4 +1826,40 @@ func sessionModeSegmentBtn(cx *core.Scope, a *App, testID, label string, activeF
 			},
 		},
 	}
+}
+
+// sendHold is how long Send stays after a tap: its arrow's wind-up and fly-off, and a beat.
+var sendHold = 70*time.Millisecond + 240*time.Millisecond + 40*time.Millisecond
+
+// newSendFlight animates the send arrow each time flights changes, after ui-moments' Paper Plane: it
+// dips, flies up shrinking and fading, then springs back from below for the next message.
+func newSendFlight(cx *core.Scope, flights *core.Signal[int]) *core.AnimatedStyle {
+	if ui.ReduceMotion(cx) {
+		return nil
+	}
+	y := core.NewAnimatedValue(cx, 0)
+	op := core.NewAnimatedValue(cx, 1)
+	sc := core.NewAnimatedValue(cx, 1)
+	last := flights.GetUntracked()
+	instant := core.TimingConfig{Duration: time.Millisecond}
+	cx.Effect(func() {
+		n := flights.Get()
+		if n == last {
+			return
+		}
+		last = n
+		out := core.TimingConfig{Duration: 240 * time.Millisecond, Easing: chatEaseIn}
+		cx.StartAnimation(core.Sequence(
+			core.Timing(y, 2.5, core.TimingConfig{Duration: 70 * time.Millisecond, Easing: chatEaseOut}),
+			core.Parallel(core.Timing(y, -20, out), core.Timing(op, 0, out), core.Timing(sc, 0.55, out)),
+			core.Parallel(core.Timing(y, 12, instant), core.Timing(sc, 0.6, instant)),
+			core.Delay(60*time.Millisecond),
+			core.Parallel(
+				core.Spring(y, 0, chatArriveSpring),
+				core.Spring(sc, 1, chatArriveSpring),
+				core.Timing(op, 1, core.TimingConfig{Duration: 200 * time.Millisecond, Easing: chatEaseOut}),
+			),
+		), nil)
+	})
+	return &core.AnimatedStyle{TranslateY: y, Opacity: op, Scale: sc}
 }

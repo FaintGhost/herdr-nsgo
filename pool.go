@@ -31,9 +31,24 @@ type AggregatedTerminal struct {
 	Key          TermKey
 	InstanceName string
 	CoreID       string
+	PeerCoreID   string // owning core's CoreID (same as CoreID when direct, MachineView.ID when relayed)
 	Relayed      bool
 	RelayVia     string
 	Terminal     Terminal
+}
+
+// CanonicalID returns the route-independent identity "<owningCoreID>::<localAddr>" so the same
+// terminal accessed directly (macmini::t1) or via relay (kr::mac-mini/t1) shares one stable ID.
+func (a AggregatedTerminal) CanonicalID() string {
+	owning := a.PeerCoreID
+	if owning == "" && !a.Relayed {
+		owning = a.CoreID
+	}
+	_, localAddr := SplitMachineAddr(a.Key.Addr)
+	if owning != "" && localAddr != "" {
+		return owning + "::" + localAddr
+	}
+	return a.Key.String()
 }
 
 // InstanceSnapshot is a read-only view of one core instance's live state.
@@ -46,11 +61,21 @@ type InstanceSnapshot struct {
 	CoreVersion  string
 	State        string // disconnected, connecting, connected, error
 	Online       bool
+	OnlineSince  time.Time // when this connection came up; zero when unknown
 	Problem      string
 	LatencyMS    int64
 	Machines     []MachineView
 	Templates    []Template
 	Terminals    []Terminal
+}
+
+// directSettle is how long a direct connection must stay up before it takes a terminal over from
+// the relay carrying it, so a flapping link does not bounce open sessions between routes.
+const directSettle = 3 * time.Second
+
+// directPreferred reports whether s is online and has stayed up long enough to win over a relay.
+func directPreferred(s InstanceSnapshot) bool {
+	return s.Online && (s.OnlineSince.IsZero() || time.Since(s.OnlineSince) >= directSettle)
 }
 
 // InstanceState is an alias exposed to UI layers.
@@ -63,7 +88,7 @@ type InstanceState = InstanceSnapshot
 func AggregateTerminals(snaps []InstanceSnapshot) []AggregatedTerminal {
 	onlineDirectCoreIDs := make(map[string]bool)
 	for _, s := range snaps {
-		if s.Online && s.CoreID != "" {
+		if directPreferred(s) && s.CoreID != "" {
 			onlineDirectCoreIDs[s.CoreID] = true
 		}
 	}
@@ -126,16 +151,21 @@ func AggregateTerminals(snaps []InstanceSnapshot) []AggregatedTerminal {
 			if seen[key.String()] {
 				continue
 			}
-			// Suppress stale offline direct core's terminal ONLY if an online relay actually carries terminals for it.
-			if !s.Online && s.CoreID != "" && relayedActiveCoreIDs[s.CoreID] {
+			// Suppress an offline or still-settling direct core's terminal ONLY if an online relay actually carries terminals for it.
+			if !directPreferred(s) && s.CoreID != "" && relayedActiveCoreIDs[s.CoreID] {
 				continue
 			}
 
+			owningCoreID := s.CoreID
+			if relayed {
+				owningCoreID = peerCoreID
+			}
 			seen[key.String()] = true
 			out = append(out, AggregatedTerminal{
 				Key:          key,
 				InstanceName: s.InstanceName,
 				CoreID:       s.CoreID,
+				PeerCoreID:   owningCoreID,
 				Relayed:      relayed,
 				RelayVia:     relayVia,
 				Terminal:     t,
@@ -209,10 +239,7 @@ func (tr *alertTracker) diff(snaps []InstanceSnapshot, agg []AggregatedTerminal)
 	active := make(map[string]bool, len(agg))
 	var alerts []AggregatedTerminal
 	for _, it := range agg {
-		id := it.Key.String()
-		if it.CoreID != "" && !it.Relayed {
-			id = it.CoreID + "::" + it.Key.Addr
-		}
+		id := it.CanonicalID()
 		active[id] = true
 		curState := it.Terminal.StateWord()
 		prevState := tr.lastState[id]
@@ -598,6 +625,7 @@ type coreWorker struct {
 	pool         *CorePool
 	host         Host
 	cancel       context.CancelFunc
+	done         chan struct{} // closed when run returns
 	wakeCh       chan struct{}
 	resyncCh     chan struct{}
 	resetBackoff atomic.Bool
@@ -608,6 +636,7 @@ type coreWorker struct {
 	coreName    string
 	coreVersion string
 	state       string
+	onlineAt    time.Time
 	problem     string
 	latencyMS   int64
 	machines    []MachineView
@@ -672,6 +701,7 @@ func (p *CorePool) SetHosts(hosts []Host) {
 				pool:      p,
 				host:      h,
 				cancel:    cancel,
+				done:      make(chan struct{}),
 				wakeCh:    make(chan struct{}, 1),
 				resyncCh:  make(chan struct{}, 1),
 				state:     stateDialing,
@@ -811,6 +841,18 @@ func (p *CorePool) Close() {
 	for _, w := range workers {
 		w.stop()
 	}
+	// Let workers close their connections so cores see the client leave, without hanging on a stuck dial.
+	deadline := time.After(500 * time.Millisecond)
+	for _, w := range workers {
+		if w.done == nil {
+			continue
+		}
+		select {
+		case <-w.done:
+		case <-deadline:
+			return
+		}
+	}
 }
 
 func (p *CorePool) emitChange() {
@@ -848,6 +890,10 @@ func (w *coreWorker) snapshot() InstanceSnapshot {
 	}
 	machines := append([]MachineView(nil), w.machines...)
 	templates := append([]Template(nil), w.templates...)
+	var onlineSince time.Time
+	if w.state == stateOnline {
+		onlineSince = w.onlineAt
+	}
 	return InstanceSnapshot{
 		InstanceID:   w.host.EffectiveID(),
 		InstanceName: name,
@@ -857,6 +903,7 @@ func (w *coreWorker) snapshot() InstanceSnapshot {
 		CoreVersion:  w.coreVersion,
 		State:        w.state,
 		Online:       w.state == stateOnline,
+		OnlineSince:  onlineSince,
 		Problem:      w.problem,
 		LatencyMS:    w.latencyMS,
 		Machines:     machines,
@@ -866,6 +913,7 @@ func (w *coreWorker) snapshot() InstanceSnapshot {
 }
 
 func (w *coreWorker) run(ctx context.Context) {
+	defer close(w.done)
 	backoffs := []time.Duration{1 * time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second, 30 * time.Second}
 	attempt := 0
 
@@ -940,6 +988,7 @@ func (w *coreWorker) run(ctx context.Context) {
 		w.coreVersion = hello.Version
 		w.latencyMS = latency
 		w.state = stateOnline
+		w.onlineAt = time.Now()
 		w.problem = ""
 		if initMachines != nil {
 			w.machines = initMachines
@@ -954,6 +1003,12 @@ func (w *coreWorker) run(ctx context.Context) {
 		ready = true
 		initMu.Unlock()
 		w.pool.emitChange()
+		// Aggregate again once settled, when this direct route may take terminals over from a relay.
+		settled := time.AfterFunc(directSettle+50*time.Millisecond, func() {
+			if ctx.Err() == nil {
+				w.pool.emitChange()
+			}
+		})
 
 		// Fetch templates (and retry machines if initial call timed out) asynchronously.
 		go w.loadMetadata(ctx, c)
@@ -976,10 +1031,17 @@ func (w *coreWorker) run(ctx context.Context) {
 		// Wait until connection drops or context canceled.
 		select {
 		case <-ctx.Done():
+			settled.Stop()
 			connCancel()
 			_ = c.Close()
+			w.mu.Lock()
+			if w.client == c {
+				w.client = nil // stopped while connecting: leave no closed client behind
+			}
+			w.mu.Unlock()
 			return
 		case <-c.Closed():
+			settled.Stop()
 			connCancel()
 			w.mu.Lock()
 			if w.client == c {

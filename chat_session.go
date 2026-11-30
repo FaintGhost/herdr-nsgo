@@ -87,11 +87,38 @@ func (b *appTranscriptBackend) resolveClientAndOn(instanceID, requestedOn string
 	if b.app == nil {
 		return nil, requestedOn
 	}
+	snaps, agg := b.app.snapshotsSafe()
 	if instanceID != "" {
+		// Relay -> Direct fast-path: if requesting a remote machine via a relay (requestedOn != "")
+		// and a direct online connection to that exact peer CoreID exists, skip the relay hop!
+		if requestedOn != "" {
+			var peerCoreID string
+			for _, s := range snaps {
+				if s.InstanceID == instanceID {
+					for _, m := range s.Machines {
+						if m.Name == requestedOn && m.ID != "" {
+							peerCoreID = m.ID
+							break
+						}
+					}
+					break
+				}
+			}
+			if peerCoreID != "" {
+				for _, s := range snaps {
+					if s.Online && s.CoreID == peerCoreID {
+						if dc := b.app.pool.ClientFor(s.InstanceID); dc != nil {
+							return dc, ""
+						}
+					}
+				}
+			}
+		}
+
 		if c := b.app.pool.ClientFor(instanceID); c != nil {
 			return c, requestedOn
 		}
-		snaps, agg := b.app.snapshotsSafe()
+		// Direct -> Relay failover: locate an online relay whose machine ID matches the offline direct core's CoreID.
 		offlineCoreID := ""
 		for _, s := range snaps {
 			if s.InstanceID == instanceID {
@@ -104,7 +131,7 @@ func (b *appTranscriptBackend) resolveClientAndOn(instanceID, requestedOn string
 				continue
 			}
 			relayOn, _ := SplitMachineAddr(it.Key.Addr)
-			matchesTarget := (offlineCoreID != "" && it.CoreID == offlineCoreID) || relayOn == instanceID
+			matchesTarget := (offlineCoreID != "" && (it.PeerCoreID == offlineCoreID || it.CoreID == offlineCoreID)) || relayOn == instanceID
 			if !matchesTarget {
 				continue
 			}
@@ -115,8 +142,27 @@ func (b *appTranscriptBackend) resolveClientAndOn(instanceID, requestedOn string
 				return c, requestedOn
 			}
 		}
+		// Even if the relay currently has zero terminals for that core, check live online snapshots' Machines list.
+		if offlineCoreID != "" {
+			for _, s := range snaps {
+				if !s.Online {
+					continue
+				}
+				for _, m := range s.Machines {
+					if m.ID == offlineCoreID && m.Name != "" {
+						if c := b.app.pool.ClientFor(s.InstanceID); c != nil {
+							if requestedOn == "" {
+								return c, m.Name
+							}
+							return c, requestedOn
+						}
+					}
+				}
+			}
+		}
 	}
-	return b.app.clientForKey(TermKey{InstanceID: instanceID}), requestedOn
+	c, _, _ := b.app.ResolveTransport(TermKey{InstanceID: instanceID})
+	return c, requestedOn
 }
 
 func (b *appTranscriptBackend) FileRead(ctx context.Context, instanceID string, p FileReadParams) (FileReadResult, error) {
@@ -141,11 +187,11 @@ func (b *appTranscriptBackend) ReadTerminal(ctx context.Context, key TermKey, li
 	if b.app == nil {
 		return ReadResult{}, errors.New("app unavailable")
 	}
-	c := b.app.clientForKey(key)
+	c, effAddr, _ := b.app.ResolveTransport(key)
 	if c == nil {
 		return ReadResult{}, errors.New("instance offline")
 	}
-	return c.Read(ctx, key.Addr, lines)
+	return c.Read(ctx, effAddr, lines)
 }
 
 type cachedTranscriptEntry struct {
@@ -211,6 +257,37 @@ func (r *TranscriptResolver) Invalidate(key TermKey) {
 	delete(r.byKey, key)
 	delete(r.missAt, key)
 	r.mu.Unlock()
+}
+
+// RebindKey migrates cached transcript path and remote $HOME metadata when the same terminal
+// switches transparently between direct (macmini::t1) and relayed (kr::mac-mini/t1) routes.
+func (r *TranscriptResolver) RebindKey(oldKey, newKey TermKey) {
+	if r == nil || oldKey == newKey || oldKey == (TermKey{}) || newKey == (TermKey{}) {
+		return
+	}
+	oldOn, _ := SplitMachineAddr(oldKey.Addr)
+	newOn, _ := SplitMachineAddr(newKey.Addr)
+	oldHomeKey := oldKey.InstanceID + "::" + oldOn
+	newHomeKey := newKey.InstanceID + "::" + newOn
+
+	var saveHome string
+	var store *SnapshotStore
+	r.mu.Lock()
+	if hit, ok := r.byKey[oldKey]; ok {
+		migrated := hit
+		migrated.resolved.On = newOn
+		r.byKey[newKey] = migrated
+		delete(r.missAt, newKey)
+	}
+	if h := r.homeDirs[oldHomeKey]; h != "" && r.homeDirs[newHomeKey] == "" {
+		r.homeDirs[newHomeKey] = h
+		saveHome = h
+		store = r.snapshots
+	}
+	r.mu.Unlock()
+	if store != nil && saveHome != "" {
+		store.SaveHomeDir(newHomeKey, saveHome)
+	}
 }
 
 func (r *TranscriptResolver) resolveHome(ctx context.Context, backend TranscriptBackend, instanceID, on string) string {
@@ -733,6 +810,7 @@ type ChatSessionController struct {
 	pendingReply       pendingChatReply
 	deliveryModes      map[string]string
 	optimistic         []optimisticMsg
+	entered            map[string]bool // optimistic message IDs whose arrival already played
 	mergedItems        []ChatTurnItem
 	expanded           map[string]bool
 	loadingOlder       bool
@@ -785,9 +863,10 @@ func (c *ChatSessionController) SeedFromSnapshot(store *SnapshotStore, live *Ter
 	}
 	c.mu.Lock()
 	c.snapshots = store
+	key := c.key
 	c.mu.Unlock()
 
-	snap, ok := store.LoadChat(c.key)
+	snap, ok := store.LoadChat(key)
 	if !ok || len(snap.Items) == 0 {
 		return false
 	}
@@ -976,6 +1055,48 @@ func (c *ChatSessionController) HydratePrefetch(p prefetchedTranscript) bool {
 	return true
 }
 
+// Key returns the currently bound TermKey (safe on any goroutine).
+func (c *ChatSessionController) Key() TermKey {
+	if c == nil {
+		return TermKey{}
+	}
+	return c.currentKey()
+}
+
+func (c *ChatSessionController) currentKey() TermKey {
+	c.mu.Lock()
+	k := c.key
+	c.mu.Unlock()
+	return k
+}
+
+// RebindKey switches this controller in place to nextKey when the underlying session migrates
+// between direct and relayed routes. All loaded messages, scroll state, and JSONL tail cursor
+// remain intact with zero flicker, and the next tail immediately flows over the new route.
+func (c *ChatSessionController) RebindKey(nextKey TermKey) {
+	if c == nil || nextKey == (TermKey{}) {
+		return
+	}
+	newOn, _ := SplitMachineAddr(nextKey.Addr)
+	c.mu.Lock()
+	oldKey := c.key
+	if oldKey == nextKey {
+		c.mu.Unlock()
+		return
+	}
+	c.key = nextKey
+	if c.resolvedPath != "" {
+		c.onMachine = newOn
+	}
+	resolver := c.resolver
+	c.mu.Unlock()
+
+	if resolver != nil {
+		resolver.RebindKey(oldKey, nextKey)
+	}
+	c.RefreshAsync()
+}
+
 // SetVTFallback re-binds the VT fallback source when reusing a warm cached controller.
 func (c *ChatSessionController) SetVTFallback(fn func() string) {
 	c.mu.Lock()
@@ -1084,11 +1205,12 @@ func (c *ChatSessionController) recheckLatestPathIfChanged(ctx context.Context) 
 	if c.backend == nil || c.resolver == nil || c.isClosed() {
 		return false
 	}
-	at, ok := c.backend.FindTerminal(c.key)
+	key := c.currentKey()
+	at, ok := c.backend.FindTerminal(key)
 	if !ok {
 		return false
 	}
-	res, found := c.resolver.ResolveLatestForStale(ctx, c.key, at.Terminal, c.backend)
+	res, found := c.resolver.ResolveLatestForStale(ctx, key, at.Terminal, c.backend)
 	if !found || res.Path == "" {
 		return false
 	}
@@ -1203,7 +1325,7 @@ func (c *ChatSessionController) shouldPollWorking() bool {
 		return true
 	}
 	if c.backend != nil {
-		if at, ok := c.backend.FindTerminal(c.key); ok {
+		if at, ok := c.backend.FindTerminal(c.currentKey()); ok {
 			kind := DetectHarnessKind(at.Terminal)
 			// Self-heal known JSONL harnesses if an initial transient hiccup dropped them to SourceVTFallback.
 			if src == SourceVTFallback && isJSONLHarnessKind(kind) {
@@ -1544,9 +1666,10 @@ func (c *ChatSessionController) RefreshSync(ctx context.Context) error {
 	}
 
 	if !hasResolved {
-		at, ok := c.backend.FindTerminal(c.key)
+		key := c.currentKey()
+		at, ok := c.backend.FindTerminal(key)
 		if ok {
-			if res, found := c.resolver.Resolve(ctx, c.key, at.Terminal, c.backend); found {
+			if res, found := c.resolver.Resolve(ctx, key, at.Terminal, c.backend); found {
 				curPath = res.Path
 				curFmt = res.Format
 				curOn = res.On
@@ -1598,7 +1721,7 @@ func (c *ChatSessionController) readWindowAdaptive(ctx context.Context, path, on
 			start = 1
 		}
 		count := endLine - start + 1
-		win, err := c.backend.FileRead(ctx, c.key.InstanceID, FileReadParams{
+		win, err := c.backend.FileRead(ctx, c.currentKey().InstanceID, FileReadParams{
 			Path:   path,
 			Offset: start,
 			Limit:  count,
@@ -1638,7 +1761,7 @@ func isTransientReadErr(err error) bool {
 func (c *ChatSessionController) invalidateResolvedOnHardErr(err error) {
 	var rpcErr *RPCError
 	if errors.As(err, &rpcErr) && rpcErr.Kind() == "not_found" {
-		c.resolver.Invalidate(c.key)
+		c.resolver.Invalidate(c.currentKey())
 		c.mu.Lock()
 		c.resolvedPath = ""
 		c.mu.Unlock()
@@ -1652,7 +1775,7 @@ func (c *ChatSessionController) loadInitialJSONLWindow(ctx context.Context, path
 	c.mu.Unlock()
 
 	if total <= 0 {
-		probe, err := c.backend.FileRead(ctx, c.key.InstanceID, FileReadParams{
+		probe, err := c.backend.FileRead(ctx, c.currentKey().InstanceID, FileReadParams{
 			Path:   path,
 			Offset: 1,
 			Limit:  1,
@@ -1754,7 +1877,7 @@ func (c *ChatSessionController) loadInitialJSONLWindow(ctx context.Context, path
 	// Read Pi/OMP session header when tail window skipped lines 1..N so initial
 	// thinking_level_change (e.g. high), model_change, and skill manifest are never missed.
 	if (format == FormatPi || format == FormatPiOmp) && win.First > 1 {
-		header, err := c.backend.FileRead(ctx, c.key.InstanceID, FileReadParams{Path: path, On: on, Offset: 1, Limit: min(24, win.First-1)})
+		header, err := c.backend.FileRead(ctx, c.currentKey().InstanceID, FileReadParams{Path: path, On: on, Offset: 1, Limit: min(24, win.First-1)})
 		if err == nil {
 			hdrLines := splitJSONLLines(header.Text)
 			hdrEffort, hdrModel := parsePiSessionHeaderState(hdrLines)
@@ -1798,7 +1921,7 @@ func (c *ChatSessionController) tailJSONLFromLastLine(ctx context.Context, path 
 		var win FileReadResult
 		var err error
 		for {
-			win, err = c.backend.FileRead(ctx, c.key.InstanceID, FileReadParams{
+			win, err = c.backend.FileRead(ctx, c.currentKey().InstanceID, FileReadParams{
 				Path:   path,
 				Offset: curOffset,
 				Limit:  limit,
@@ -1815,7 +1938,7 @@ func (c *ChatSessionController) tailJSONLFromLastLine(ctx context.Context, path 
 			}
 			var rpcErr *RPCError
 			if errors.As(err, &rpcErr) && rpcErr.Kind() == "not_found" {
-				c.resolver.Invalidate(c.key)
+				c.resolver.Invalidate(c.currentKey())
 				if c.recheckLatestPathIfChanged(ctx) {
 					c.mu.Lock()
 					newPath, newFmt, newOn := c.resolvedPath, c.format, c.onMachine
@@ -1918,7 +2041,7 @@ func (c *ChatSessionController) tailJSONLFromLastLine(ctx context.Context, path 
 	// Self-healing stale-file detection: if the agent is actively "working" yet the current JSONL
 	// produced zero new lines for 2 consecutive polls, check whether `/clear` or `/resume` rotated to a newer file!
 	if hitSameTail && !grew && c.backend != nil {
-		if at, ok := c.backend.FindTerminal(c.key); ok && at.Terminal.StateWord() == "working" {
+		if at, ok := c.backend.FindTerminal(c.currentKey()); ok && at.Terminal.StateWord() == "working" {
 			c.mu.Lock()
 			c.staleWorkingPolls++
 			shouldRecheck := c.staleWorkingPolls >= 2 && time.Since(c.lastStaleRecheck) >= 4*time.Second
@@ -2024,7 +2147,7 @@ func (c *ChatSessionController) applyVTFallback() {
 			parentCtx = context.Background()
 		}
 		rctx, cancel := context.WithTimeout(parentCtx, 4*time.Second)
-		if rr, err := c.backend.ReadTerminal(rctx, c.key, 400); err == nil {
+		if rr, err := c.backend.ReadTerminal(rctx, c.currentKey(), 400); err == nil {
 			raw = rr.Text
 		}
 		cancel()

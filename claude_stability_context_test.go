@@ -276,11 +276,12 @@ func TestOpenSessionNeverTrapsClaudeInVTAndContextRingToast(t *testing.T) {
 		t.Fatalf("expected auto-upgrade to chat once Claude metadata arrived, got %q", uiRef.sessionMode.Get())
 	}
 
-	// Sync transcript -> verify compact Context Ring renders and tapping shows detail toast!
+	// Sync transcript -> verify the context chip renders and tapping shows detail toast!
 	_ = uiRef.activeChat.Get().RefreshSync(context.Background())
 	h.Settle()
-	h.Find("id:chat-context-ring")
-	h.Press("id:chat-context-ring")
+	h.Find("id:chat-context-chip")
+	h.Find("text:上下文 32%")
+	h.Press("id:chat-context-chip")
 	h.Settle()
 	h.Find("text:上下文 64k / 200k · 32%")
 
