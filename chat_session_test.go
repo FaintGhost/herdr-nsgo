@@ -145,7 +145,7 @@ func TestChatSessionResolverPaginationTailAndOptimisticDedup(t *testing.T) {
 			return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte("/Users/dev"))}, nil
 		}
 		if p.On == "kr" && p.Env["HC_SID"] == "01a16527-21ee-725b-9549-ee5a9106c718" {
-			return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte(ompPath + "\n"))}, nil
+			return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte("L\t0\t" + ompPath + "\n"))}, nil
 		}
 		return ExecResult{Code: &code}, nil
 	}

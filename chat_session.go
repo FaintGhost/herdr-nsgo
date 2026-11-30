@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -81,6 +82,31 @@ func (b *appTranscriptBackend) FindTerminal(key TermKey) (AggregatedTerminal, bo
 		return AggregatedTerminal{}, false
 	}
 	return b.app.FindTerminalSafe(key)
+}
+
+// ClaimedSessions lists the session ids labeled on every terminal except the one at except (and its other
+// routes), so a Pi session whose label was taken over can tell its own file from a sub-session's.
+func (b *appTranscriptBackend) ClaimedSessions(except TermKey) map[string]bool {
+	if b.app == nil {
+		return nil
+	}
+	_, agg := b.app.snapshotsSafe()
+	self := ""
+	for _, at := range agg {
+		if at.Key == except {
+			self = at.CanonicalID()
+		}
+	}
+	claimed := map[string]bool{}
+	for _, at := range agg {
+		if at.Key == except || (self != "" && at.CanonicalID() == self) {
+			continue
+		}
+		if sid := extractSessionIDFromTerm(at.Terminal); sid != "" {
+			claimed[sid] = true
+		}
+	}
+	return claimed
 }
 
 func (b *appTranscriptBackend) resolveClientAndOn(instanceID, requestedOn string) (*Client, string) {
@@ -448,7 +474,7 @@ func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term Term
 	case "claude":
 		resolved, ok = r.resolveClaude(ctx, key.InstanceID, on, terminalPIDs(term), term, backend)
 	case "omp", "pi":
-		resolved, ok = r.resolvePiOmp(ctx, key.InstanceID, on, kind, term, backend)
+		resolved, ok = r.resolvePiOmp(ctx, key, on, kind, term, backend)
 	case "codex":
 		resolved, ok = r.resolveCodex(ctx, key.InstanceID, on, term, backend)
 	case "antigravity":
@@ -630,7 +656,8 @@ func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on s
 	return ResolvedTranscript{}, false
 }
 
-func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, instanceID, on, kind string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, bool) {
+func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, key TermKey, on, kind string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, bool) {
+	instanceID := key.InstanceID
 	format := FormatPiOmp
 	if kind == "pi" {
 		format = FormatPi
@@ -664,20 +691,102 @@ func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, instanceID, on, k
 		On:      on,
 		Timeout: 5.0,
 		Env:     map[string]string{"HC_SID": sid, "HC_SLUG": slug, "HC_AGENT": agentDir},
-		Line: `root="$HOME/$HC_AGENT/agent/sessions"
-if [ -n "$HC_SID" ]; then
-  ls -1t "$root"/*/*"_$HC_SID"*.jsonl 2>/dev/null | head -n 1
-else
-  ls -1t "$root/$HC_SLUG"/*.jsonl 2>/dev/null | head -n 1
-fi`,
+		Line:    piSessionFilesScript,
 	})
 	if err != nil {
 		return ResolvedTranscript{}, false
 	}
-	if found := firstOutputLine(er.StdoutText()); found != "" {
+	labeled, folder := parsePiSessionFiles(er.StdoutText())
+	var claimed map[string]bool
+	if c, ok := backend.(sessionClaimer); ok {
+		claimed = c.ClaimedSessions(key)
+	}
+	if found := pickPiSessionFile(labeled, folder, term, claimed); found != "" {
 		return ResolvedTranscript{Path: found, Format: format, On: on}, true
 	}
 	return ResolvedTranscript{}, false
+}
+
+// piSessionFilesScript prints "L<TAB>mtime<TAB>path" for the session file named by $HC_SID, then
+// "D<TAB>mtime<TAB>path" for the newest files in the working directory's session folder, newest first.
+const piSessionFilesScript = `root="$HOME/$HC_AGENT/agent/sessions"
+mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null; }
+if [ -n "$HC_SID" ]; then
+  f=$(ls -1t "$root"/*/*"_$HC_SID"*.jsonl 2>/dev/null | head -n 1)
+  [ -n "$f" ] && printf 'L\t%s\t%s\n' "$(mtime "$f")" "$f"
+fi
+ls -1t "$root/$HC_SLUG"/*.jsonl 2>/dev/null | head -n 12 | while IFS= read -r f; do
+  printf 'D\t%s\t%s\n' "$(mtime "$f")" "$f"
+done`
+
+// sessionFile is one Pi/OMP session file and when it was last written.
+type sessionFile struct {
+	path    string
+	written time.Time
+}
+
+// id is the session id in the file name, "<timestamp>_<id>.jsonl".
+func (f sessionFile) id() string {
+	name := strings.TrimSuffix(path.Base(f.path), ".jsonl")
+	if i := strings.LastIndex(name, "_"); i >= 0 {
+		return name[i+1:]
+	}
+	return name
+}
+
+func parsePiSessionFiles(out string) (labeled *sessionFile, folder []sessionFile) {
+	for _, line := range strings.Split(out, "\n") {
+		parts := strings.SplitN(strings.TrimRight(line, "\r"), "\t", 3)
+		if len(parts) != 3 || parts[2] == "" {
+			continue
+		}
+		secs, _ := strconv.ParseInt(parts[1], 10, 64)
+		f := sessionFile{path: parts[2], written: time.Unix(secs, 0)}
+		switch parts[0] {
+		case "L":
+			labeled = &f
+		case "D":
+			folder = append(folder, f)
+		}
+	}
+	return labeled, folder
+}
+
+// sessionClaimer is a backend that knows which session ids other terminals are labeled with.
+type sessionClaimer interface {
+	ClaimedSessions(except TermKey) map[string]bool
+}
+
+// piLabelSlack is how long before a terminal's last state change its session file may have last been written.
+const piLabelSlack = 2 * time.Minute
+
+// pickPiSessionFile chooses the session file for term. The alma.session label names it, but a sub-session
+// started in the same folder can leave its id on the parent's label. A labeled file that stopped being
+// written before the terminal last changed state is then not this terminal's: the newest file in the folder
+// written since, and labeled on no other terminal, is. Without a label, the newest file in the folder is.
+func pickPiSessionFile(labeled *sessionFile, folder []sessionFile, term Terminal, claimed map[string]bool) string {
+	if labeled == nil {
+		if extractSessionIDFromTerm(term) == "" && len(folder) > 0 {
+			return folder[0].path
+		}
+		return "" // a named session that is not there, or an empty folder
+	}
+	if term.StatusMS == nil || labeled.written.IsZero() {
+		return labeled.path
+	}
+	lastChange := time.UnixMilli(int64(*term.StatusMS))
+	if !labeled.written.Before(lastChange.Add(-piLabelSlack)) {
+		return labeled.path
+	}
+	for _, f := range folder {
+		if f.path == labeled.path || claimed[f.id()] {
+			continue
+		}
+		if f.written.After(labeled.written) && !f.written.Before(lastChange.Add(-piLabelSlack)) {
+			return f.path
+		}
+	}
+	return labeled.path
 }
 
 func (r *TranscriptResolver) resolveCodex(ctx context.Context, instanceID, on string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, bool) {
@@ -835,7 +944,10 @@ type ChatSessionController struct {
 	rev         *core.Signal[uint64]
 	searchQuery *core.Signal[string]
 	scrolledUp  *core.Signal[bool]
-	scrollRef   core.Ref
+	// readerScrolling is set from the reader's drag until the scroll view comes to rest (UI thread only),
+	// so a turn arriving mid-drag does not pull the view from under the finger.
+	readerScrolling bool
+	scrollRef       core.Ref
 }
 
 func NewChatSessionController(
@@ -1402,7 +1514,7 @@ func (c *ChatSessionController) bumpRev(scrollToEnd bool) {
 				return
 			}
 			c.rev.Set(c.rev.Get() + 1)
-			if scrollToEnd && (c.scrolledUp == nil || !c.scrolledUp.Get()) {
+			if scrollToEnd && c.following() {
 				c.scrollRef.ScrollToEnd(false)
 				c.mu.Lock()
 				hook := c.scrollHook
@@ -1413,6 +1525,12 @@ func (c *ChatSessionController) bumpRev(scrollToEnd bool) {
 			}
 		})
 	}
+}
+
+// following reports whether new turns scroll into view: the reader is neither scrolling nor resting above
+// the latest turn. Call it on the UI thread.
+func (c *ChatSessionController) following() bool {
+	return !c.readerScrolling && (c.scrolledUp == nil || !c.scrolledUp.GetUntracked())
 }
 
 // ScrollToBottom scrolls the chat viewport to the latest item.

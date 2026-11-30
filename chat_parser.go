@@ -883,6 +883,9 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 					out := extractClaudeToolResultContent(b.Content)
 					attachToolResult(items, toolIdx, b.ToolUseID, out, b.IsError)
 				case "text":
+					if reImageSourceNote.MatchString(b.Text) {
+						continue // Claude Code's note of where an image came from, not the user's words
+					}
 					if t, _ := cleanUserPrompt(b.Text); t != "" {
 						userParts = append(userParts, t)
 					}
@@ -1886,6 +1889,7 @@ var (
 	reImagePlaceholder = regexp.MustCompile(`\[Image #\d+\]\s*`)
 	reImageTag         = regexp.MustCompile(`<image\b[^>]*>|</image>`)
 	reExtraBlankLines  = regexp.MustCompile(`\n{3,}`)
+	reImageSourceNote  = regexp.MustCompile(`^\s*\[Image: source: [^\]\n]+\]\s*$`)
 )
 
 // tidyImageEcho shows a user message that carried images as one [图片附件] per image above the words,

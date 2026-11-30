@@ -63,10 +63,15 @@ func RenderChatSessionWithCallbacks(
 	visibleLimit := core.NewSignal(cx, chatInitialVisibleItems)
 	diffSheet := core.NewSignalFunc(cx, (*activeDiffModal)(nil), func(x, y *activeDiffModal) bool { return x == y })
 
-	var lastScrollY core.Points
 	followAfterLayout := func(core.Bounds) {
-		if chatCtrl.scrolledUp == nil || !chatCtrl.scrolledUp.GetUntracked() {
+		if chatCtrl.following() {
 			convState.Scroll().ScrollToEnd(false)
+		}
+	}
+	readerCameToRest := func(ev core.ScrollEvent) {
+		chatCtrl.readerScrolling = false
+		if chatCtrl.scrolledUp != nil {
+			chatCtrl.scrolledUp.Set(distanceFromLatest(ev) > 2)
 		}
 	}
 	chatCtrl.SetScrollHook(func(animated bool) {
@@ -194,21 +199,17 @@ func RenderChatSessionWithCallbacks(
 					FlexShrink: 1,
 					MinHeight:  core.Pt(0),
 				},
+				// Following pauses only where the reader's own scrolling comes to rest above the latest turn.
+				// The platform also reports offsets the layout moved (the keyboard closing, the composer
+				// shrinking after a send, older turns leaving the window), which must not pause it.
 				OnScroll: func(ev core.ScrollEvent) {
-					if ev.Stale || chatCtrl.scrolledUp == nil {
-						return
-					}
-					// A growing transcript increases the remaining distance even at an unchanged offset.
-					// Pause following only when the reader actually moves towards older messages.
-					remaining := ev.ContentSize.Height - ev.Offset.Y - ev.Size.Height
-					switch {
-					case remaining <= 2:
+					if !ev.Stale && chatCtrl.scrolledUp != nil && distanceFromLatest(ev) <= 2 {
 						chatCtrl.scrolledUp.Set(false)
-					case ev.Offset.Y < lastScrollY:
-						chatCtrl.scrolledUp.Set(true)
 					}
-					lastScrollY = ev.Offset.Y
 				},
+				OnScrollDragStart: func(core.ScrollEvent) { chatCtrl.readerScrolling = true },
+				OnScrollEnd:       readerCameToRest,
+				OnMomentumEnd:     readerCameToRest,
 				Children: []core.Node{
 					core.View{
 						OnLayout: followAfterLayout,
@@ -1432,4 +1433,9 @@ func renderChatAssistantCard(
 			}},
 		},
 	}
+}
+
+// distanceFromLatest is how far the scroll view rests above the end of its content.
+func distanceFromLatest(ev core.ScrollEvent) core.Points {
+	return ev.ContentSize.Height - ev.Offset.Y - ev.Size.Height
 }

@@ -295,7 +295,7 @@ func TestChatOpensAtLatestTurn(t *testing.T) {
 	if end <= 0 || scroll.Offset.Y < end-1 {
 		t.Fatalf("opened at y=%.1f, latest turn requires y=%.1f", scroll.Offset.Y, end)
 	}
-	h.ScrollTo("id:chat-transcript-scroll", core.Point{Y: 500})
+	h.DragScroll("id:chat-transcript-scroll", core.Point{Y: 500}, 0)
 	ctrl.AddOptimisticUser("新消息")
 	h.Advance(20 * time.Millisecond)
 	if got := scroll.Offset.Y; got != 500 {

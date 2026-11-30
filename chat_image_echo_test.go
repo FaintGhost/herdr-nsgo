@@ -24,3 +24,21 @@ func TestNativeImageEchoReadsClean(t *testing.T) {
 		}
 	}
 }
+
+// After an image message Claude Code records a separate meta line naming the file; it is not something the
+// user said and shows no bubble.
+func TestClaudeImageSourceNoteShowsNoBubble(t *testing.T) {
+	items := ParseClaudeJSONL([]string{
+		`{"type":"user","uuid":"u1","message":{"role":"user","content":[{"type":"text","text":"[Image #1]看看这个"},{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"AAAA"}}]}}`,
+		`{"type":"user","uuid":"u2","isMeta":true,"message":{"role":"user","content":[{"type":"text","text":"[Image: source: /Users/me/.local/state/herdr-core/default/files/t1d/6160-2.jpg]"}]}}`,
+	})
+	var users []string
+	for _, it := range items {
+		if it.Role == RoleUser {
+			users = append(users, it.Text)
+		}
+	}
+	if len(users) != 1 || users[0] != "[图片附件]\n看看这个" {
+		t.Fatalf("user bubbles = %q, want only the message itself", users)
+	}
+}
