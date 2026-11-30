@@ -135,7 +135,7 @@ func (a *App) CheckForAppUpdates(cx *core.Scope, background bool) {
 		}
 		return
 	}
-	if cx.UpdateActive() {
+	if cx.UpdateActive() || a.selfUpdate.GetUntracked().Phase != updater.PhaseIdle {
 		if !background {
 			a.notifyToast("正在下载或安装更新，请稍候…")
 		}
@@ -217,9 +217,31 @@ func (a *App) CheckForAppUpdates(cx *core.Scope, background bool) {
 	}()
 }
 
+// selfUpdateState is the Android update the app downloads and installs itself (downloadVerifiedUpdate).
+type selfUpdateState struct {
+	Phase         updater.Phase
+	Loaded, Total int64
+}
+
+// updateProgress is the update download or install under way, the app's own on Android, NSGo's elsewhere,
+// with the fraction downloaded (0 when unknown).
+func (a *App) updateProgress(cx *core.Scope) (updater.Phase, float64) {
+	if own := a.selfUpdate.Get(); own.Phase != updater.PhaseIdle {
+		if own.Total > 0 {
+			return own.Phase, float64(own.Loaded) / float64(own.Total)
+		}
+		return own.Phase, 0
+	}
+	st := updater.Status(cx)
+	return st.Phase, st.Fraction()
+}
+
 func (a *App) startAndroidUpdateInstall(cx *core.Scope, check core.UpdateCheck) {
 	if cx == nil {
 		return
+	}
+	if a.cx != nil {
+		cx = a.cx // the download outlives the screen that started it
 	}
 	dir := cx.CacheDir()
 	if dir == "" {
@@ -229,23 +251,50 @@ func (a *App) startAndroidUpdateInstall(cx *core.Scope, check core.UpdateCheck) 
 	_ = os.RemoveAll(staging)
 
 	a.notifyToast("正在下载 v" + strings.TrimPrefix(check.Version, "v") + "…")
-	core.InstallUpdateInBackground(cx, check, staging, func(root *core.Scope, _ string, err error) {
-		if err != nil {
-			root.ShowAlert(core.AlertConfig{
-				Title:   "自动更新失败",
-				Message: "无法直接安装更新（" + err.Error() + "），是否打开 Release 页面手动下载？",
-				Actions: []core.AlertAction{
-					{Label: "打开发布页", Role: core.AlertDefault},
-					{Label: "取消", Role: core.AlertCancel},
-				},
-				Cancelable: true,
-			}, func(i int) {
-				if i == 0 {
-					root.OpenURL(check.URL, nil)
-				}
+	a.selfUpdate.Set(selfUpdateState{Phase: updater.PhaseDownloading, Total: check.Size})
+	failed := func(err error) {
+		a.selfUpdate.Set(selfUpdateState{})
+		cx.ShowAlert(core.AlertConfig{
+			Title:   "自动更新失败",
+			Message: "无法直接安装更新（" + err.Error() + "），是否打开 Release 页面手动下载？",
+			Actions: []core.AlertAction{
+				{Label: "打开发布页", Role: core.AlertDefault},
+				{Label: "取消", Role: core.AlertCancel},
+			},
+			Cancelable: true,
+		}, func(i int) {
+			if i == 0 {
+				cx.OpenURL(check.URL, nil)
+			}
+		})
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer cancel()
+		var reported int64
+		path, err := downloadVerifiedUpdate(ctx, check, staging, func(loaded, total int64) {
+			if loaded-reported < 256<<10 && loaded != total {
+				return // a few hundred progress updates, not one per read
+			}
+			reported = loaded
+			a.post(func() {
+				a.selfUpdate.Set(selfUpdateState{Phase: updater.PhaseDownloading, Loaded: loaded, Total: total})
 			})
-			return
-		}
-		a.notifyToast("已验证签名，正在拉起安装器…")
-	})
+		})
+		a.post(func() {
+			if err != nil {
+				failed(err)
+				return
+			}
+			a.selfUpdate.Set(selfUpdateState{Phase: updater.PhaseInstalling})
+			updater.Install(cx, path, func(err error) {
+				if err != nil {
+					failed(err)
+					return
+				}
+				a.selfUpdate.Set(selfUpdateState{})
+				a.notifyToast("已验证签名，正在拉起安装器…")
+			})
+		})
+	}()
 }

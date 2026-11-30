@@ -157,6 +157,7 @@ type App struct {
 	vtThemeMode          *core.Signal[VTThemeMode]
 	vtColorScheme        *core.Signal[VTColorScheme]
 	vtFontSize           *core.Signal[float32]
+	selfUpdate           *core.Signal[selfUpdateState]
 	bodyFont             *core.Signal[BodyFontPreset]
 	monoFont             *core.Signal[MonoFontPreset]
 	bodyFontSize         *core.Signal[float32]
@@ -241,6 +242,7 @@ func NewApp(cx *core.Scope) *App {
 		vtThemeMode:          core.NewSignal(cx, prefs.VTThemeMode),
 		vtColorScheme:        core.NewSignal(cx, prefs.VTColorScheme),
 		vtFontSize:           core.NewSignal(cx, prefs.VTFontSize),
+		selfUpdate:           core.NewSignal(cx, selfUpdateState{}),
 		bodyFont:             core.NewSignal(cx, prefs.BodyFont),
 		monoFont:             core.NewSignal(cx, prefs.MonoFont),
 		bodyFontSize:         core.NewSignal(cx, prefs.BodyFontSize),

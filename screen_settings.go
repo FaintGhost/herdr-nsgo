@@ -596,17 +596,17 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 															Children: []core.Node{
 																core.Text{
 																	ContentFunc: func() string {
-																		st := updater.Status(cx)
-																		switch st.Phase {
+																		phase, frac := a.updateProgress(cx)
+																		switch phase {
 																		case updater.PhaseDownloading:
-																			if frac := st.Fraction(); frac > 0 {
+																			if frac > 0 {
 																				return fmt.Sprintf("正在下载更新 · %.0f%%", frac*100)
 																			}
 																			return "正在下载更新…"
 																		case updater.PhaseInstalling:
 																			return "正在拉起系统安装器…"
 																		}
-																		if st.Available != "" {
+																		if st := updater.Status(cx); st.Available != "" {
 																			return "发现新版本 v" + strings.TrimPrefix(st.Available, "v")
 																		}
 																		return "检查应用更新"
@@ -632,14 +632,13 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 															},
 														},
 														ActionButtonFunc(cx, a, "settings-check-update-btn", func() string {
-															st := updater.Status(cx)
-															if st.Phase == updater.PhaseDownloading {
+															switch phase, _ := a.updateProgress(cx); phase {
+															case updater.PhaseDownloading:
 																return "下载中…"
-															}
-															if st.Phase == updater.PhaseInstalling {
+															case updater.PhaseInstalling:
 																return "安装中…"
 															}
-															if st.Available != "" {
+															if updater.Status(cx).Available != "" {
 																return "立即更新"
 															}
 															return "检查更新"
