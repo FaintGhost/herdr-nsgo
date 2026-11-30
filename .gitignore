@@ -1,7 +1,18 @@
 dist/
-*.exe
 .nsgo/
 .DS_Store
 .ryugi/.gitignore
 .artideck/.gitignore
+
+# Build outputs: never tracked
 /herdr-nsgo
+*.exe
+*.apk
+*.aab
+*.ipa
+*.app/
+*.dmg
+*.dll
+*.so
+*.dylib
+*.test
