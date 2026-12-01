@@ -30,6 +30,16 @@ func settingsGroup(cx *core.Scope, a *App, title string, rows ...core.Node) core
 // settingsRow is a row with a title, an optional subtitle and something on its right. With
 // onPress it presses as a whole, and with no right side it shows a chevron.
 func settingsRow(cx *core.Scope, a *App, testID string, title func() string, subtitle func() string, right core.Node, onPress func()) core.Node {
+	return settingsRowOf(cx, a, testID, title, subtitle, false, right, onPress)
+}
+
+// settingsCodeRow is a settingsRow whose subtitle is code, a command or what a snippet sends: one
+// line in the app's monospace font.
+func settingsCodeRow(cx *core.Scope, a *App, testID string, title func() string, code func() string, onPress func()) core.Node {
+	return settingsRowOf(cx, a, testID, title, code, true, nil, onPress)
+}
+
+func settingsRowOf(cx *core.Scope, a *App, testID string, title func() string, subtitle func() string, code bool, right core.Node, onPress func()) core.Node {
 	text := []core.Node{
 		core.Text{
 			ContentFunc: title,
@@ -40,12 +50,20 @@ func settingsRow(cx *core.Scope, a *App, testID string, title func() string, sub
 	}
 	if subtitle != nil {
 		text = append(text, core.Show{When: func() bool { return subtitle() != "" }, Then: func(cx *core.Scope) core.Node {
-			return core.Text{
+			t := core.Text{
 				ContentFunc: subtitle,
 				StyleFunc: func() core.Style {
-					return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption}
+					st := core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption}
+					if code {
+						st.FontFamily, st.FontSize = a.MonoFontFamily(), Tokens.FontMonoMeta
+					}
+					return st
 				},
 			}
+			if code {
+				t.MaxLines = 1
+			}
+			return t
 		}})
 	}
 	children := []core.Node{core.View{

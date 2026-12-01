@@ -95,7 +95,7 @@ func (u *uiController) settingsHostsScreen(cx *core.Scope) core.Node {
 									Content:    rec.Fingerprint,
 									Selectable: core.SelectableOn,
 									StyleFunc: func() core.Style {
-										return core.Style{Color: a.paletteOf(cx).Text, FontSize: Tokens.FontMonoMeta, FontFamily: core.FontMonospace}
+										return core.Style{Color: a.paletteOf(cx).Text, FontSize: Tokens.FontMonoMeta, FontFamily: a.MonoFontFamily()}
 									},
 								}},
 							},

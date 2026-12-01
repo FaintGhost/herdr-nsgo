@@ -269,3 +269,29 @@ func TestHostsEmptyState(t *testing.T) {
 	h, _ := openHostsPage(t)
 	h.Find("text:还没有信任过任何主机")
 }
+
+// Commands, keys, fingerprints and what a snippet sends read in the app's own monospace font,
+// which is bundled; the platform's generic monospace is not one on every Android phone.
+func TestSettingsCodeReadsInAppMono(t *testing.T) {
+	mono := func(t *testing.T, h *nsgotest.App, a *App, sel string, oneLine bool) {
+		t.Helper()
+		v := h.Find(sel)
+		if v.TextStyle.Font.Family != a.MonoFontFamily() {
+			t.Errorf("%s is in %q, want the app's mono %q", sel, v.TextStyle.Font.Family, a.MonoFontFamily())
+		}
+		if oneLine && v.MaxLines != 1 {
+			t.Errorf("%s takes %d lines, want one", sel, v.MaxLines)
+		}
+	}
+	h, a := openSettingsPage(t, "key")
+	mono(t, h, a, "text:/^mkdir -p/", false)
+	h.Press("id:key-show-public")
+	mono(t, h, a, "text:/^ssh-ed25519 /", false)
+
+	h, a = openSettingsPage(t, "snippets")
+	mono(t, h, a, "text:git status --short", true)
+
+	h, a = openHostsPage(t, TOFURecord{HostID: "kr", Address: "100.97.151.80:22", Fingerprint: "SHA256:abc", FirstSeenMS: 1})
+	h.Press("id:host-row-kr")
+	mono(t, h, a, "text:SHA256:abc", false)
+}

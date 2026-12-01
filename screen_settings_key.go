@@ -30,7 +30,7 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 				MaxLines:    maxLines,
 				Selectable:  core.SelectableOn,
 				StyleFunc: func() core.Style {
-					return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontMonoMeta, FontFamily: core.FontMonospace}
+					return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontMonoMeta, FontFamily: a.MonoFontFamily()}
 				},
 			}},
 		}

@@ -32,10 +32,10 @@ func (u *uiController) settingsSnippetsScreen(cx *core.Scope) core.Node {
 		func(cx *core.Scope, item func() Snippet, idx func() int) core.Node {
 			return core.View{Children: []core.Node{
 				core.Show{When: func() bool { return idx() > 0 }, Then: func(cx *core.Scope) core.Node { return InsetDivider(cx, a, 14) }},
-				settingsRow(cx, a, "snippet-row-"+item().ID,
+				settingsCodeRow(cx, a, "snippet-row-"+item().ID,
 					func() string { return item().Label },
 					func() string { return firstLineOf(item().Text) },
-					nil, func() { edit(item()) }),
+					func() { edit(item()) }),
 			}}
 		},
 	)
