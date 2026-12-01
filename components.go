@@ -1673,6 +1673,8 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 				Borders:      core.Edges{Top: 1, Left: 1, Right: 1},
 				BorderColor:  pal.Border,
 				Gap:          Tokens.Space3,
+				// The sheet's content rises above the software keyboard, its surface reaching under it.
+				PaddingEnv: core.EnvEdges{Bottom: core.EnvKeyboard},
 			}
 		},
 		Children: children,

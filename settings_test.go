@@ -329,3 +329,18 @@ func TestSettingsUpdateRowStates(t *testing.T) {
 	h.Settle()
 	h.Find("text:/^v.* · 检查更新$/")
 }
+
+// A sheet with fields rises above the software keyboard, so what is typed and its Save stay in sight.
+func TestSheetRisesAboveKeyboard(t *testing.T) {
+	h, _ := openSettingsPage(t, "snippets")
+	h.Press("id:snippets-add-btn")
+	h.Find("id:snippet-sheet")
+	h.SetEnvironment(core.Environment{KeyboardHeight: 300})
+	h.Settle()
+	for _, id := range []string{"snippet-text-input", "snippet-save-btn"} {
+		f := h.Find("id:" + id).WindowFrame()
+		if bottom := f.Origin.Y + f.Size.Height; bottom > 844-300 {
+			t.Errorf("%s ends at %v, under the keyboard that starts at %v", id, bottom, 844-300)
+		}
+	}
+}
