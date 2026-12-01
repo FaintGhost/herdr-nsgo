@@ -2213,6 +2213,7 @@ func loadPrefs(cx *core.Scope) AppPrefs {
 	if raw, ok := cx.Storage().GetItem(prefsKey); ok && raw != "" {
 		_ = json.Unmarshal([]byte(raw), &p)
 	}
+	p.FrameCacheOn = true // keeping recent sessions' screens is no longer a choice: a stored off reads as on
 	if p.VTFontSize < 10 || p.VTFontSize > 16 {
 		p.VTFontSize = 12
 	}
@@ -2356,11 +2357,6 @@ func (a *App) BodyFontSize() core.Points {
 
 func (a *App) SetObserveDefault(v bool) {
 	a.observeDefault.Set(v)
-	a.savePrefs()
-}
-
-func (a *App) SetFrameCacheOn(v bool) {
-	a.frameCacheOn.Set(v)
 	a.savePrefs()
 }
 

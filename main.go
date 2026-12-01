@@ -249,7 +249,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 				u.showQRModal.Set(false)
 				return true
 			}
-			if sp := u.subPage.Get(); sp == "tokens" || sp == "settings-theme" || sp == "settings-fonts" {
+			if sp := u.subPage.Get(); sp == "tokens" || strings.HasPrefix(sp, "settings-") {
 				u.subPage.Set("settings")
 				return true
 			}
@@ -342,6 +342,12 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 							return u.settingsThemeScreen(cx)
 						case "settings-fonts":
 							return u.settingsFontsScreen(cx)
+						case "settings-snippets":
+							return u.settingsSnippetsScreen(cx)
+						case "settings-key":
+							return u.settingsKeyScreen(cx)
+						case "settings-hosts":
+							return u.settingsHostsScreen(cx)
 						default:
 							return u.settingsScreen(cx)
 						}
