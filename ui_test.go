@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/base64"
+	"errors"
+	"io"
 	"testing"
 	"time"
 
@@ -1132,5 +1134,35 @@ func TestStaleClaudeClearRotationSelfHealsAndClearsSpinner(t *testing.T) {
 	items := ctrl.Items()
 	if len(items) != 2 || items[1].Text != "正在处理最新 #664" {
 		t.Fatalf("expected stale working session to self-heal to new #664 JSONL, got %+v", items)
+	}
+}
+
+// A machine can be turned off for now from its card: the phone stops connecting to it and relaying
+// through it, and its card stays, saying so, with the switch to turn it back on.
+func TestInstancePauseSwitch(t *testing.T) {
+	var a *App
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		var node core.Node
+		a, node = testSeededApp(cx)
+		a.pool = NewCorePool(func(Host) (io.ReadWriteCloser, error) { return nil, errors.New("offline in tests") }, func() {})
+		return node
+	}, nsgotest.Size(390, 844))
+	app.Press("id:tab-instances")
+	app.Press("id:inst-keep-kr")
+	for _, h := range a.Hosts() {
+		if h.ID == "kr" && h.IsEnabled() {
+			t.Fatal("turning the switch off left kr enabled")
+		}
+	}
+	app.Find("id:instance-paused-kr")
+	app.Find("text:/已暂时断开/")
+	app.Press("id:inst-keep-kr")
+	for _, h := range a.Hosts() {
+		if h.ID == "kr" && !h.IsEnabled() {
+			t.Fatal("turning the switch back on left kr off")
+		}
+	}
+	if n := len(app.Query("id:instance-paused-kr")); n != 0 {
+		t.Fatal("kr still shows as turned off")
 	}
 }

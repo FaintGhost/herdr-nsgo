@@ -170,6 +170,7 @@ type App struct {
 	manualSessionOrder   *core.Signal[[]string]
 	snippets             *core.Signal[[]Snippet]
 	tofuRecords          *core.Signal[[]TOFURecord]
+	pausedHosts          *core.Signal[[]Host] // machines turned off for now (Host.Enabled false)
 	localPubKey          *core.Signal[string]
 	toastMsg             *core.Signal[string]
 	toast                *core.Signal[toastNotice]
@@ -257,6 +258,7 @@ func NewApp(cx *core.Scope) *App {
 		manualSessionOrder:   core.NewSignalFunc(cx, append([]string(nil), prefs.ManualSessionOrder...), nil),
 		snippets:             core.NewSignalFunc(cx, loadSnippets(cx), nil),
 		tofuRecords:          core.NewSignalFunc(cx, []TOFURecord(nil), nil),
+		pausedHosts:          core.NewSignalFunc(cx, []Host(nil), nil),
 		localPubKey:          core.NewSignal(cx, ""),
 		toastMsg:             core.NewSignal(cx, ""),
 		toast:                core.NewSignal(cx, toastNotice{}),
@@ -340,6 +342,7 @@ func NewApp(cx *core.Scope) *App {
 
 	hosts := a.loadHosts()
 	a.hosts = hosts
+	a.pausedHosts.Set(pausedOf(hosts))
 	if len(hosts) > 0 {
 		// 0ms cold-start Frame-0 restore: show last known sessions (marked connecting) immediately while SSH dials.
 		if cached, ok := a.snapshots.LoadHome(); ok && len(cached) > 0 {
@@ -796,6 +799,38 @@ func (a *App) SaveHost(h Host) {
 
 	a.persistHosts(kept)
 	a.pool.SetHosts(kept)
+}
+
+// pausedOf is the hosts turned off for now.
+func pausedOf(hosts []Host) []Host {
+	var out []Host
+	for _, h := range hosts {
+		if !h.IsEnabled() {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// SetHostEnabled turns a machine on or off for now: off, the phone neither connects to it nor
+// relays through it; its record and credentials stay.
+func (a *App) SetHostEnabled(id string, on bool) {
+	a.mu.Lock()
+	kept := make([]Host, 0, len(a.hosts))
+	for _, h := range a.hosts {
+		if h.EffectiveID() == id {
+			v := on
+			h.Enabled = &v
+		}
+		kept = append(kept, h)
+	}
+	a.hosts = kept
+	a.mu.Unlock()
+
+	a.persistHosts(kept)
+	a.pausedHosts.Set(pausedOf(kept))
+	a.pool.SetHosts(kept)
+	a.syncPoolToSignals()
 }
 
 // RemoveHost removes an instance and deletes its stored credentials.

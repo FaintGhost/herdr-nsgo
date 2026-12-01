@@ -80,6 +80,13 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 									return u.instanceCard(cx, item)
 								},
 							),
+							core.Each(
+								a.pausedHosts.Get,
+								func(h Host) string { return h.EffectiveID() },
+								func(cx *core.Scope, item func() Host, _ func() int) core.Node {
+									return u.pausedHostCard(cx, item())
+								},
+							),
 						},
 					},
 				},
@@ -346,6 +353,12 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 				},
 			},
 		},
+		InsetDivider(cx, a, 14),
+		settingsToggleRow(cx, a, "inst-keep-"+id, "保持连接", "关掉后不连它，也不经它中转", func() bool { return true }, func(on bool) {
+			if !on {
+				a.SetHostEnabled(id, false)
+			}
+		}),
 		// Quiet bottom hairline footer with text+icon actions
 		core.View{
 			StyleFunc: func() core.Style {
@@ -562,5 +575,24 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 				},
 			},
 		},
+	})
+}
+
+// pausedHostCard is a machine turned off for now: its name, where it is, and the switch back on.
+func (u *uiController) pausedHostCard(cx *core.Scope, h Host) core.Node {
+	a := u.app
+	id := h.EffectiveID()
+	where := h.Target
+	if h.User != "" {
+		where = h.User + "@" + h.Target
+	}
+	return GroupCard(cx, a, "instance-paused-"+id, []core.Node{
+		settingsRow(cx, a, "", func() string { return h.Label }, func() string { return "已暂时断开 · " + where }, nil, nil),
+		InsetDivider(cx, a, 14),
+		settingsToggleRow(cx, a, "inst-keep-"+id, "保持连接", "打开后重新连上它", func() bool { return false }, func(on bool) {
+			if on {
+				a.SetHostEnabled(id, true)
+			}
+		}),
 	})
 }
