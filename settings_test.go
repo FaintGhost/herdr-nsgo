@@ -6,6 +6,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/nsgo-dev/nsgo/updater"
 )
 
 func openSettings(t *testing.T) (*nsgotest.App, *App) {
@@ -135,11 +136,16 @@ func TestSnippetsAddEditDelete(t *testing.T) {
 	h.Type("id:snippet-text-input", "make deploy")
 	h.Press("id:snippet-binding")
 	h.Press("id:snippet-save-btn")
+	if len(a.snippets.Get()) != count || len(h.Query("id:snippet-sheet")) != 1 {
+		t.Fatal("text that is no key combination was saved to send as keys")
+	}
+	h.Press("id:snippet-binding")
+	h.Press("id:snippet-save-btn")
 	if n := len(h.Query("id:snippet-sheet")); n != 0 {
 		t.Fatal("saving left the sheet open")
 	}
 	sn, ok := findSnippet(a, "只有名称")
-	if !ok || sn.Text != "make deploy" || !sn.Binding || len(a.snippets.Get()) != count+1 {
+	if !ok || sn.Text != "make deploy" || sn.Binding || len(a.snippets.Get()) != count+1 {
 		t.Fatalf("saved %+v (ok=%v), %d snippets", sn, ok, len(a.snippets.Get()))
 	}
 
@@ -147,8 +153,11 @@ func TestSnippetsAddEditDelete(t *testing.T) {
 	h.Find("id:snippet-sheet")
 	h.Clear("id:snippet-label-input")
 	h.Type("id:snippet-label-input", "部署")
+	h.Clear("id:snippet-text-input")
+	h.Type("id:snippet-text-input", "C-b d")
+	h.Press("id:snippet-binding")
 	h.Press("id:snippet-save-btn")
-	if got, ok := findSnippet(a, "部署"); !ok || got.ID != sn.ID || len(a.snippets.Get()) != count+1 {
+	if got, ok := findSnippet(a, "部署"); !ok || got.ID != sn.ID || !got.Binding || got.Text != "C-b d" || len(a.snippets.Get()) != count+1 {
 		t.Fatalf("editing made %+v (ok=%v), %d snippets", got, ok, len(a.snippets.Get()))
 	}
 
@@ -250,6 +259,11 @@ func TestHostsRevokeFromSheet(t *testing.T) {
 	h.Press("id:host-row-kr")
 	h.Find("id:host-sheet")
 	h.Find("text:" + fp)
+	// Revoking never brings a question back: the next connection trusts whichever key answers.
+	h.Find("id:host-revoke-note")
+	if n := len(h.Query("text:/重新询问/")); n != 0 {
+		t.Fatal("the page promises a trust question the app never asks")
+	}
 	h.Press("id:host-revoke-btn")
 	h.Settle()
 	if _, ok := a.tofu.Get("kr"); ok {
@@ -294,4 +308,24 @@ func TestSettingsCodeReadsInAppMono(t *testing.T) {
 	h, a = openHostsPage(t, TOFURecord{HostID: "kr", Address: "100.97.151.80:22", Fingerprint: "SHA256:abc", FirstSeenMS: 1})
 	h.Press("id:host-row-kr")
 	mono(t, h, a, "text:SHA256:abc", false)
+}
+
+// The version row says where an update is: the version and "check", downloading (with its share
+// when known), installing.
+func TestSettingsUpdateRowStates(t *testing.T) {
+	h, a := openSettings(t)
+	h.ScrollIntoView("id:settings-check-update-btn")
+	h.Find("text:/^v.* · 检查更新$/")
+	h.Post(func() { a.selfUpdate.Set(selfUpdateState{Phase: updater.PhaseDownloading, Loaded: 40, Total: 100}) })
+	h.Settle()
+	h.Find("text:下载中 · 40%")
+	h.Post(func() { a.selfUpdate.Set(selfUpdateState{Phase: updater.PhaseDownloading}) })
+	h.Settle()
+	h.Find("text:下载中…")
+	h.Post(func() { a.selfUpdate.Set(selfUpdateState{Phase: updater.PhaseInstalling}) })
+	h.Settle()
+	h.Find("text:安装中…")
+	h.Post(func() { a.selfUpdate.Set(selfUpdateState{}) })
+	h.Settle()
+	h.Find("text:/^v.* · 检查更新$/")
 }

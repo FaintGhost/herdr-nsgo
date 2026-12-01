@@ -68,7 +68,7 @@ func (u *uiController) settingsHostsScreen(cx *core.Scope) core.Node {
 					Then: func(cx *core.Scope) core.Node {
 						return core.View{Style: core.Style{Gap: Tokens.Space2}, Children: []core.Node{
 							GroupCard(cx, a, "", []core.Node{list}),
-							settingsNote(cx, a, "撤销后，下次连接会重新询问是否信任。"),
+							settingsNote(cx, a, "点一台主机查看它的指纹。"),
 						}}
 					},
 					Else: func(cx *core.Scope) core.Node {
@@ -104,6 +104,12 @@ func (u *uiController) settingsHostsScreen(cx *core.Scope) core.Node {
 					core.Text{Content: "第一次连接时记下了这个指纹。之后如果对方的指纹变了，App 会拒绝连接并提醒你。", StyleFunc: func() core.Style {
 						return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption}
 					}},
+					core.View{TestID: "host-revoke-note", Children: []core.Node{core.Text{
+						Content: "撤销后，下次连接会直接记下对方那时的指纹，不会再问你。只在你确认对方换过密钥时撤销。",
+						StyleFunc: func() core.Style {
+							return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption}
+						},
+					}}},
 					ActionButton(cx, a, "host-revoke-btn", "撤销信任", ActionDanger, func() {
 						a.tofu.Revoke(id)
 						closeSheet()

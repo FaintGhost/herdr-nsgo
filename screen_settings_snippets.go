@@ -72,6 +72,12 @@ func (u *uiController) settingsSnippetsScreen(cx *core.Scope) core.Node {
 							a.notifyToast("先填要发送的内容")
 							return
 						}
+						if binding.Get() {
+							if _, err := terminalBinding(text.Get()); err != nil {
+								a.notifyToast("作为按键发送时，内容要是按键组合，如 C-b d：" + err.Error())
+								return
+							}
+						}
 						a.SaveSnippet(Snippet{ID: editID, Label: strings.TrimSpace(label.Get()), Text: text.Get(), Binding: binding.Get()})
 						closeSheet()
 					}),
