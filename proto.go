@@ -373,6 +373,10 @@ type Host struct {
 	ID       string `json:"id,omitempty"`
 	Label    string `json:"label"`
 	Target   string `json:"target"` // host:port, or "local"
+	// AltTargets are the machine's other addresses (a LAN address beside a Tailscale one), separated
+	// by commas or spaces: all are dialed at once and the faster carries the machine. One string keeps
+	// Host comparable.
+	AltTargets string `json:"alt_targets,omitempty"`
 	User     string `json:"user"`
 	Password string `json:"password,omitempty"`
 	// Key is an OpenSSH private key, used before Password.
@@ -393,6 +397,21 @@ func (h Host) IsEnabled() bool {
 		return true
 	}
 	return *h.Enabled
+}
+
+// Addresses is Target then each other address, trimmed, once each.
+func (h Host) Addresses() []string {
+	var out []string
+	seen := map[string]bool{}
+	others := strings.FieldsFunc(h.AltTargets, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' })
+	for _, a := range append([]string{h.Target}, others...) {
+		a = strings.TrimSpace(a)
+		if a != "" && !seen[a] {
+			seen[a] = true
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // EffectiveID returns a stable identifier for this host configuration.

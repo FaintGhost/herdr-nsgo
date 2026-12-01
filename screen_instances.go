@@ -407,6 +407,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 	initial := u.editingHost.Get()
 	label := core.NewSignal(cx, initial.Label)
 	target := core.NewSignal(cx, initial.Target)
+	altTargets := core.NewSignal(cx, initial.AltTargets)
 	user := core.NewSignal(cx, initial.User)
 	password := core.NewSignal(cx, "")
 	privKey := core.NewSignal(cx, "")
@@ -420,6 +421,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 			ID:          initial.ID,
 			Label:       strings.TrimSpace(label.Get()),
 			Target:      strings.TrimSpace(target.Get()),
+			AltTargets:  strings.TrimSpace(altTargets.Get()),
 			User:        strings.TrimSpace(user.Get()),
 			Password:    password.Get(),
 			Key:         strings.TrimSpace(privKey.Get()),
@@ -475,6 +477,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 	}, []core.Node{
 		field("form-label", "实例备注名", "例如 mac-mini / kr-prod", label.Get, label.Set, false),
 		field("form-target", "主机地址（支持 Tailscale / 局域网 IP）", "100.97.151.80:22", target.Get, target.Set, false),
+		field("form-alt-targets", "其他地址（可选：局域网、Tailscale 等，逗号分隔；同时试，走最快的）", "192.168.1.5:22, 100.64.0.10:22", altTargets.Get, altTargets.Set, false),
 		field("form-user", "SSH 用户名", "root 或当前系统用户名", user.Get, user.Set, false),
 		core.View{
 			Style: core.Style{

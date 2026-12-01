@@ -63,6 +63,7 @@ type InstanceSnapshot struct {
 	Online       bool
 	OnlineSince  time.Time // when this connection came up; zero when unknown
 	Problem      string
+	Address      string // the address the live connection uses, one of the host's
 	LatencyMS    int64
 	Machines     []MachineView
 	Templates    []Template
@@ -683,6 +684,10 @@ type coreWorker struct {
 
 	mu          sync.Mutex
 	client      *Client
+	activeAddr  string             // the address client is connected to
+	alts        map[string]*Client // the host's other addresses, connected for measuring
+	altDialing  map[string]bool
+	moveCh      chan string // an address to move the machine to
 	coreID      string
 	coreName    string
 	coreVersion string
@@ -758,8 +763,11 @@ func (p *CorePool) SetHosts(hosts []Host) {
 				done:      make(chan struct{}),
 				wakeCh:    make(chan struct{}, 1),
 				resyncCh:  make(chan struct{}, 1),
-				state:     stateDialing,
-				terminals: make(map[string]Terminal),
+				state:      stateDialing,
+				alts:       make(map[string]*Client),
+				altDialing: make(map[string]bool),
+				moveCh:     make(chan string, 1),
+				terminals:  make(map[string]Terminal),
 				notified:  make(map[string]string),
 			}
 			p.workers[id] = w
@@ -786,7 +794,7 @@ func (p *CorePool) SetHosts(hosts []Host) {
 }
 
 func hostChanged(a, b Host) bool {
-	return a.Target != b.Target || a.User != b.User || a.Password != b.Password || a.Key != b.Key || a.PinnedFP != b.PinnedFP || a.Label != b.Label || a.UseLocalKey != b.UseLocalKey || a.CredRev != b.CredRev
+	return a.Target != b.Target || a.AltTargets != b.AltTargets || a.User != b.User || a.Password != b.Password || a.Key != b.Key || a.PinnedFP != b.PinnedFP || a.Label != b.Label || a.UseLocalKey != b.UseLocalKey || a.CredRev != b.CredRev
 }
 
 // WakeAll immediately resets backoff, wakes offline workers, and 500ms-pings online workers
@@ -962,6 +970,7 @@ func (w *coreWorker) snapshot() InstanceSnapshot {
 	return InstanceSnapshot{
 		InstanceID:   w.host.EffectiveID(),
 		InstanceName: name,
+		Address:      w.activeAddr,
 		Target:       w.host.Target,
 		User:         w.host.User,
 		CoreID:       w.coreID,
@@ -988,7 +997,7 @@ func (w *coreWorker) run(ctx context.Context) {
 		}
 		w.setState(stateDialing, "")
 		start := time.Now()
-		rw, err := w.pool.dial(w.host)
+		rw, addr, err := w.dialRace(ctx)
 		if err != nil {
 			w.setState(stateFailed, explain(err))
 			if !w.sleepOrWake(ctx, backoffs[min(attempt, len(backoffs)-1)]) {
@@ -1009,7 +1018,9 @@ func (w *coreWorker) run(ctx context.Context) {
 				pending = append(pending, ev)
 				return
 			}
-			w.applyEvent(ctx, c, ev)
+			if w.isActive(c) {
+				w.applyEvent(ctx, c, ev)
+			}
 		})
 
 		hctx, hcancel := context.WithTimeout(ctx, 20*time.Second)
@@ -1054,6 +1065,7 @@ func (w *coreWorker) run(ctx context.Context) {
 		attempt = 0
 		w.mu.Lock()
 		w.client = c
+		w.activeAddr = addr
 		w.coreID = hello.Core.ID
 		w.coreName = hello.Core.Name
 		w.coreVersion = hello.Version
@@ -1099,8 +1111,33 @@ func (w *coreWorker) run(ctx context.Context) {
 			}
 		}(connCtx, c)
 
-		// Wait until connection drops or context canceled.
+		go w.keepAlts(ctx)
+
+		// Wait until connection drops or context canceled; a move to a faster address hands the
+		// machine to that address's connection without going offline.
+	wait:
 		select {
+		case addr := <-w.moveCh:
+			if next, sub, ok := w.promote(ctx, addr); ok {
+				connCancel()
+				connCtx, connCancel = context.WithCancel(ctx)
+				go func(cctx context.Context, client *Client) {
+					for {
+						select {
+						case <-cctx.Done():
+							return
+						case <-client.Closed():
+							return
+						case <-w.resyncCh:
+							w.resync(cctx, client)
+						}
+					}
+				}(connCtx, next)
+				_ = sub
+				c = next
+				w.pool.emitChange()
+			}
+			goto wait
 		case <-ctx.Done():
 			settled.Stop()
 			connCancel()

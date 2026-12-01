@@ -10,21 +10,32 @@ import (
 
 // RouteView is one route to a machine as the instances page and the session header show it.
 type RouteView struct {
-	ID       string // "direct:<instance>" or "relay:<instance>"
+	ID       string // "direct:<instance>@<address>" or "relay:<instance>"
 	Relayed  bool
 	Instance string // the instance whose connection the route uses
+	Address  string // a direct route's address
 	MedianMS int64
 	Alive    bool
 	Current  bool
 }
 
-func directRoute(instanceID string) string { return "direct:" + instanceID }
-func relayRoute(instanceID string) string  { return "relay:" + instanceID }
+func directRoute(instanceID, addr string) string { return "direct:" + instanceID + "@" + addr }
+func relayRoute(instanceID string) string        { return "relay:" + instanceID }
 
 // routeInstance splits a route id into its kind and the instance it goes through.
 func routeInstance(route string) (relayed bool, instanceID string) {
-	kind, id, _ := strings.Cut(route, ":")
-	return kind == "relay", id
+	relayed, instanceID, _ = routeParts(route)
+	return relayed, instanceID
+}
+
+// routeParts is routeInstance with a direct route's address.
+func routeParts(route string) (relayed bool, instanceID, addr string) {
+	kind, rest, _ := strings.Cut(route, ":")
+	if kind == "relay" {
+		return true, rest, ""
+	}
+	instanceID, addr, _ = strings.Cut(rest, "@")
+	return false, instanceID, addr
 }
 
 func (p *CorePool) probeLoop() {
@@ -70,11 +81,29 @@ func (p *CorePool) probeOnce(at time.Time) {
 	for _, w := range workers {
 		id := w.host.EffectiveID()
 		w.mu.Lock()
-		c, coreID, online := w.client, w.coreID, w.state == stateOnline
+		c, coreID, online, active := w.client, w.coreID, w.state == stateOnline, w.activeAddr
 		machines := append([]MachineView(nil), w.machines...)
 		w.mu.Unlock()
 		if coreID != "" {
-			pr := routeProbe{core: coreID, route: directRoute(id)}
+			for _, addr := range w.host.Addresses() {
+				if addr == active {
+					continue
+				}
+				pr := routeProbe{core: coreID, route: directRoute(id, addr)}
+				if alt := w.altClient(addr); online && alt != nil {
+					pr.run = func(context.Context) (time.Duration, bool) {
+						start := time.Now()
+						if !alt.Ping(routeProbeTimeout) {
+							return 0, false
+						}
+						return time.Since(start), true
+					}
+					add(&probes, pr)
+				} else {
+					add(&misses, pr)
+				}
+			}
+			pr := routeProbe{core: coreID, route: directRoute(id, active)}
 			if online && c != nil {
 				pr.run = func(context.Context) (time.Duration, bool) {
 					start := time.Now()
@@ -167,7 +196,18 @@ func (p *CorePool) probeOnce(at time.Time) {
 			}
 		}
 	}
+	moves := make(map[string]string) // instance -> address its machine should move to
+	for _, r := range p.chosenRoute {
+		if relayed, inst, addr := routeParts(r); !relayed && addr != "" {
+			moves[inst] = addr
+		}
+	}
 	p.routeMu.Unlock()
+	for _, w := range workers {
+		if addr, ok := moves[w.host.EffectiveID()]; ok {
+			w.requestMove(addr)
+		}
+	}
 	if changed {
 		p.emitChange()
 	}
@@ -242,8 +282,8 @@ func (p *CorePool) RoutesFor(core string) []RouteView {
 	now := time.Now()
 	var out []RouteView
 	for route := range sel.routes {
-		relayed, inst := routeInstance(route)
-		v := RouteView{ID: route, Relayed: relayed, Instance: inst, Alive: sel.Alive(route), Current: route == p.chosenRoute[core]}
+		relayed, inst, addr := routeParts(route)
+		v := RouteView{ID: route, Relayed: relayed, Instance: inst, Address: addr, Alive: sel.Alive(route), Current: route == p.chosenRoute[core]}
 		if m, ok := sel.Median(route, now); ok {
 			v.MedianMS = m.Milliseconds()
 		} else if st := sel.routes[route]; st != nil && len(st.samples) > 0 {
