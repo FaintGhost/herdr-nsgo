@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/ui"
 )
 
 // settingsSnippetsScreen manages the snippets (the settings-redesign board's snip-a): a list with
@@ -62,8 +61,8 @@ func (u *uiController) settingsSnippetsScreen(cx *core.Scope) core.Node {
 					title = "编辑短语"
 				}
 				body := []core.Node{
-					ui.Input{TestID: "snippet-label-input", Placeholder: "名称，例如 跑测试", Value: label.Get, OnChange: label.Set},
-					ui.Input{TestID: "snippet-text-input", Placeholder: "发送的内容：文字、命令，或按键如 C-b", Value: text.Get, OnChange: text.Set},
+					settingsField(cx, a, "snippet-label-input", "名称", "例如 跑测试", false, label.Get, label.Set),
+					settingsField(cx, a, "snippet-text-input", "发送的内容（文字、命令或按键，如 C-b）", "git status", true, text.Get, text.Set),
 					GroupCard(cx, a, "", []core.Node{
 						settingsToggleRow(cx, a, "snippet-binding", "作为按键发送", "按 C-b、S-t 这类按键组合发给终端", binding.Get, binding.Set),
 					}),
@@ -84,12 +83,12 @@ func (u *uiController) settingsSnippetsScreen(cx *core.Scope) core.Node {
 				}
 				if editID != "" {
 					id := editID
-					body = append(body, ActionButton(cx, a, "snippet-delete-btn", "删除这条短语", ActionDanger, func() {
+					body = append(body, settingsDangerLink(cx, a, "snippet-delete-btn", "删除这条短语", func() {
 						a.DeleteSnippet(id)
 						closeSheet()
 					}))
 				}
-				return SheetModal(cx, a, "snippet-sheet", title, "snippet-sheet-close", closeSheet, body)
+				return SheetModalFixed(cx, a, "snippet-sheet", title, "snippet-sheet-close", closeSheet, body, nil, nil)
 			}},
 		},
 	}

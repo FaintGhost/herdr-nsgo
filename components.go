@@ -1638,17 +1638,21 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 			Children: header,
 		})
 	}
-	children = append(children, core.Scroll{
-		HideIndicator: true,
-		EdgeEffects:   core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
-		Style:         core.Style{FlexShrink: 1, MinHeight: core.Pt(0)},
-		Children: []core.Node{
-			core.View{
-				Style:    core.Style{Gap: Tokens.Space3, Padding: core.Edges{Bottom: Tokens.Space3}},
-				Children: body,
+	// A sheet of fields and no body has no scroll: on Android a focused field inside it scrolls
+	// out of sight as the sheet rises with the keyboard.
+	if len(body) > 0 {
+		children = append(children, core.Scroll{
+			HideIndicator: true,
+			EdgeEffects:   core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
+			Style:         core.Style{FlexShrink: 1, MinHeight: core.Pt(0)},
+			Children: []core.Node{
+				core.View{
+					Style:    core.Style{Gap: Tokens.Space3, Padding: core.Edges{Bottom: Tokens.Space3}},
+					Children: body,
+				},
 			},
-		},
-	})
+		})
+	}
 	if len(footer) > 0 {
 		children = append(children, core.View{
 			Style:    core.Style{FlexShrink: 0, Gap: Tokens.Space2, Padding: core.Edges{Top: Tokens.Space1}},

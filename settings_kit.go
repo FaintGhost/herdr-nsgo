@@ -1,6 +1,8 @@
 package main
 
 import (
+	"strings"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 )
@@ -266,5 +268,59 @@ func settingsNote(cx *core.Scope, a *App, text string) core.Node {
 		StyleFunc: func() core.Style {
 			return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption, Padding: core.Edges{Left: 14, Right: 14}}
 		},
+	}
+}
+
+// settingsField is a labelled box to type in, as the board's sheets draw it: its label small
+// above what is typed, the whole box touch-tall. code types in the app's monospace font.
+func settingsField(cx *core.Scope, a *App, testID, label, placeholder string, code bool, value func() string, onChange func(string)) core.Node {
+	return core.View{
+		TestID: strings.TrimSuffix(testID, "-input") + "-field",
+		StyleFunc: func() core.Style {
+			pal := a.paletteOf(cx)
+			return core.Style{
+				Gap: core.Points(2), Padding: core.Edges{Top: 8, Bottom: 6, Left: 12, Right: 12},
+				MinHeight: core.Pt(Tokens.SizeTouch + 12), Background: pal.Bg,
+				BorderWidth: 1, BorderColor: pal.Border, CornerRadius: Tokens.RadiusCtrl,
+			}
+		},
+		Children: []core.Node{
+			core.Text{Content: label, StyleFunc: func() core.Style {
+				return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption - 0.5}
+			}},
+			ui.Input{
+				TestID:      testID,
+				Label:       label,
+				Placeholder: placeholder,
+				Value:       value,
+				OnChange:    onChange,
+				StyleFunc: func() core.Style {
+					pal := a.paletteOf(cx)
+					st := core.Style{Width: core.Pct(100), MinHeight: core.Pt(24), Padding: core.All(core.Zero), Background: core.Transparent,
+						BorderWidth: core.Zero, Color: pal.Text, FontSize: Tokens.FontRowTitle - 1}
+					if code {
+						st.FontFamily, st.FontSize = a.MonoFontFamily(), Tokens.FontRowTitle-2
+					}
+					return st
+				},
+			},
+		},
+	}
+}
+
+// settingsDangerLink is a consequential action inside a sheet: quiet red text, centered.
+func settingsDangerLink(cx *core.Scope, a *App, testID, text string, onPress func()) core.Node {
+	return core.View{
+		TestID: testID,
+		Role:   core.RoleButton,
+		Label:  text,
+		OnPress: func(core.PressEvent) {
+			playSelectionHaptic(cx)
+			onPress()
+		},
+		Style: core.Style{AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, MinHeight: core.Pt(Tokens.SizeTouch)},
+		Children: []core.Node{core.Text{Content: text, StyleFunc: func() core.Style {
+			return core.Style{Color: a.paletteOf(cx).Danger, FontSize: Tokens.FontRowTitle - 1, FontWeight: core.FontWeightMedium}
+		}}},
 	}
 }
