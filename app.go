@@ -171,6 +171,7 @@ type App struct {
 	snippets             *core.Signal[[]Snippet]
 	tofuRecords          *core.Signal[[]TOFURecord]
 	pausedHosts          *core.Signal[[]Host] // machines turned off for now (Host.Enabled false)
+	routeViews           *core.Signal[map[string][]RouteView] // each machine's routes by CoreID, refreshed every probe
 	localPubKey          *core.Signal[string]
 	toastMsg             *core.Signal[string]
 	toast                *core.Signal[toastNotice]
@@ -259,6 +260,7 @@ func NewApp(cx *core.Scope) *App {
 		snippets:             core.NewSignalFunc(cx, loadSnippets(cx), nil),
 		tofuRecords:          core.NewSignalFunc(cx, []TOFURecord(nil), nil),
 		pausedHosts:          core.NewSignalFunc(cx, []Host(nil), nil),
+		routeViews:           core.NewSignalFunc(cx, map[string][]RouteView(nil), nil),
 		localPubKey:          core.NewSignal(cx, ""),
 		toastMsg:             core.NewSignal(cx, ""),
 		toast:                core.NewSignal(cx, toastNotice{}),
@@ -305,6 +307,9 @@ func NewApp(cx *core.Scope) *App {
 		return DialWithTOFU(resolved, a.tofu)
 	}, func() {
 		a.syncPoolToSignals()
+	})
+	a.pool.OnRoutes(func(routes map[string][]RouteView) {
+		a.post(func() { a.routeViews.Set(routes) })
 	})
 	a.pool.OnNeedsYou(func(at AggregatedTerminal) {
 		a.dispatchAlertNotification(at)
@@ -799,6 +804,52 @@ func (a *App) SaveHost(h Host) {
 
 	a.persistHosts(kept)
 	a.pool.SetHosts(kept)
+}
+
+// instanceName is an instance's name as the user knows it.
+func (a *App) instanceName(id string) string {
+	for _, s := range a.instances.Get() {
+		if s.InstanceID == id && s.InstanceName != "" {
+			return s.InstanceName
+		}
+	}
+	return a.hostLabel(id)
+}
+
+// routeLine is one route as the app writes it: "直连 · 32ms", "经 mac · 80ms"; with withAddr, a
+// direct route names its address instead.
+func (a *App) routeLine(r RouteView, withAddr bool) string {
+	where := "直连"
+	if r.Relayed {
+		where = "经 " + a.instanceName(r.Instance)
+	} else if withAddr && r.Address != "" {
+		where = r.Address
+	}
+	if !r.Alive {
+		return where + " · 连不上"
+	}
+	line := fmt.Sprintf("%s · %dms", where, r.MedianMS)
+	if withAddr && r.Current {
+		line += " · 在用"
+	}
+	return line
+}
+
+// routeTag is the route a session takes now, for its header.
+func (a *App) routeTag(at AggregatedTerminal) string {
+	core := at.PeerCoreID
+	if core == "" {
+		core = at.CoreID
+	}
+	for _, r := range a.routeViews.Get()[core] {
+		if r.Current {
+			return a.routeLine(r, false)
+		}
+	}
+	if at.Relayed && at.RelayVia != "" {
+		return "经 " + at.RelayVia
+	}
+	return "直连"
 }
 
 // pausedOf is the hosts turned off for now.

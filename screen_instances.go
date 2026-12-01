@@ -294,6 +294,25 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 						}
 					},
 				},
+				// Every route to this machine, its speed, the one in use marked.
+				core.Each(
+					func() []RouteView { return a.routeViews.Get()[itemFn().CoreID] },
+					func(r RouteView) string { return r.ID },
+					func(cx *core.Scope, r func() RouteView, _ func() int) core.Node {
+						return core.Text{
+							ContentFunc: func() string { return a.routeLine(r(), true) },
+							MaxLines:    1,
+							StyleFunc: func() core.Style {
+								pal := a.paletteOf(cx)
+								fg := pal.TextMuted
+								if r().Current {
+									fg = pal.Text
+								}
+								return core.Style{Color: fg, FontSize: Tokens.FontMonoMeta, FontFamily: a.MonoFontFamily()}
+							},
+						}
+					},
+				),
 				// TOFU Fingerprint shield line
 				core.Show{
 					When: func() bool { return findTOFU(itemFn().InstanceID) != "" },

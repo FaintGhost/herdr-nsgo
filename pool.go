@@ -671,6 +671,7 @@ type CorePool struct {
 	probing      bool
 	probeLoopOff bool
 	stopProbe    chan struct{}
+	onRoutes     func(map[string][]RouteView)
 }
 
 type coreWorker struct {

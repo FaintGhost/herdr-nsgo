@@ -362,6 +362,14 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				},
 				StyleFunc: ui.Colored(func() core.Color { return a.paletteOf(cx).Text }),
 			},
+			core.Text{
+				TestID:      "session-route-tag",
+				ContentFunc: func() string { return a.routeTag(curTerm()) },
+				MaxLines:    1,
+				StyleFunc: func() core.Style {
+					return core.Style{FlexShrink: 0, Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontMonoMeta, FontFamily: a.MonoFontFamily()}
+				},
+			},
 			ui.Icon(lucide.ChevronDown, 13, func() core.Color { return a.paletteOf(cx).TextMuted }),
 		},
 	})

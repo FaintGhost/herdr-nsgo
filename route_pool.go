@@ -202,11 +202,15 @@ func (p *CorePool) probeOnce(at time.Time) {
 			moves[inst] = addr
 		}
 	}
+	onRoutes := p.onRoutes
 	p.routeMu.Unlock()
 	for _, w := range workers {
 		if addr, ok := moves[w.host.EffectiveID()]; ok {
 			w.requestMove(addr)
 		}
+	}
+	if onRoutes != nil {
+		onRoutes(p.AllRoutes())
 	}
 	if changed {
 		p.emitChange()
@@ -269,6 +273,28 @@ func servesMachine(s InstanceSnapshot, core string) bool {
 		}
 	}
 	return false
+}
+
+// OnRoutes is called after each round of probes with every machine's routes.
+func (p *CorePool) OnRoutes(fn func(map[string][]RouteView)) {
+	p.routeMu.Lock()
+	p.onRoutes = fn
+	p.routeMu.Unlock()
+}
+
+// AllRoutes is RoutesFor every machine, by CoreID.
+func (p *CorePool) AllRoutes() map[string][]RouteView {
+	p.routeMu.Lock()
+	cores := make([]string, 0, len(p.selectors))
+	for core := range p.selectors {
+		cores = append(cores, core)
+	}
+	p.routeMu.Unlock()
+	out := make(map[string][]RouteView, len(cores))
+	for _, core := range cores {
+		out[core] = p.RoutesFor(core)
+	}
+	return out
 }
 
 // RoutesFor lists the routes to a machine, fastest first, with the one in use marked.

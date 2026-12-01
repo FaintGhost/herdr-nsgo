@@ -1166,3 +1166,49 @@ func TestInstancePauseSwitch(t *testing.T) {
 		t.Fatal("kr still shows as turned off")
 	}
 }
+
+// The session header says, quietly, which route the session takes and how fast it is.
+func TestSessionShowsRoute(t *testing.T) {
+	var a *App
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		var node core.Node
+		a, node = testSeededApp(cx)
+		a.routeViews.Set(map[string][]RouteView{"core-mac": {
+			{ID: "direct:mac@100.64.0.10:22", Instance: "mac", Address: "100.64.0.10:22", MedianMS: 32, Alive: true, Current: true},
+			{ID: "relay:kr", Relayed: true, Instance: "kr", MedianMS: 80, Alive: true},
+		}})
+		return node
+	}, nsgotest.Size(390, 844))
+	app.Press("id:session-row-mac::t1")
+	app.Find("id:screen-session")
+	if got := app.Find("id:session-route-tag").Text; got != "直连 · 32ms" {
+		t.Fatalf("route tag %q", got)
+	}
+	app.Post(func() {
+		a.routeViews.Set(map[string][]RouteView{"core-mac": {
+			{ID: "direct:mac@100.64.0.10:22", Instance: "mac", Address: "100.64.0.10:22", MedianMS: 140, Alive: true},
+			{ID: "relay:kr", Relayed: true, Instance: "kr", MedianMS: 80, Alive: true, Current: true},
+		}})
+	})
+	app.Settle()
+	if got := app.Find("id:session-route-tag").Text; got != "经 kr-prod · 80ms" {
+		t.Fatalf("route tag %q after the relay took over", got)
+	}
+}
+
+// Each machine's card lists its routes with their speed, the one in use marked, a dead one said so.
+func TestInstancesListRoutes(t *testing.T) {
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a, node := testSeededApp(cx)
+		a.routeViews.Set(map[string][]RouteView{"core-mac": {
+			{ID: "direct:mac@100.64.0.10:22", Instance: "mac", Address: "100.64.0.10:22", MedianMS: 32, Alive: true, Current: true},
+			{ID: "relay:kr", Relayed: true, Instance: "kr", MedianMS: 80, Alive: true},
+			{ID: "direct:mac@192.168.1.5:22", Instance: "mac", Address: "192.168.1.5:22"},
+		}})
+		return node
+	}, nsgotest.Size(390, 844))
+	app.Press("id:tab-instances")
+	app.Find("text:/^100\\.64\\.0\\.10:22 · 32ms · 在用$/")
+	app.Find("text:/^经 kr-prod · 80ms$/")
+	app.Find("text:/^192\\.168\\.1\\.5:22 · 连不上$/")
+}
