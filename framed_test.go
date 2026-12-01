@@ -16,6 +16,12 @@ import (
 // fakeFramedServer speaks the verified herdr-core 9-byte LE framed protocol over net.Pipe.
 func fakeFramedServer(t *testing.T, srv net.Conn, onRPC func(method string, params json.RawMessage, writeFrame func(ch uint32, kind FrameKind, body []byte)) (any, error), onStreamFrame func(ch uint32, kind FrameKind, body []byte)) {
 	t.Helper()
+	fakeFramedServerAs(t, srv, "core-test-1", onRPC, onStreamFrame)
+}
+
+// fakeFramedServerAs is fakeFramedServer for the core whose hello names coreID.
+func fakeFramedServerAs(t *testing.T, srv net.Conn, coreID string, onRPC func(method string, params json.RawMessage, writeFrame func(ch uint32, kind FrameKind, body []byte)) (any, error), onStreamFrame func(ch uint32, kind FrameKind, body []byte)) {
+	t.Helper()
 	go func() {
 		defer srv.Close()
 		// 1. Read newline-delimited hello line.
@@ -47,7 +53,7 @@ func fakeFramedServer(t *testing.T, srv net.Conn, onRPC func(method string, para
 				"generation": 1,
 				"framed":     helloReq.Params.Framed,
 				"features":   []string{"framed", "attach", "events", "put_chunks"},
-				"core":       map[string]any{"id": "core-test-1", "name": "test-core"},
+				"core":       map[string]any{"id": coreID, "name": "test-core"},
 			},
 		})
 		_, _ = srv.Write(append(helloResp, '\n'))

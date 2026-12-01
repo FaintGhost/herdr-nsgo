@@ -180,6 +180,8 @@ type MachineView struct {
 	Session  *string `json:"session"`
 	Attempts int     `json:"attempts"`
 	Reason   string  `json:"reason"`
+	// State is the core's line to it: connected, connecting, needs_login…
+	State string `json:"state,omitempty"`
 }
 
 // ListResult is terminal.list.

@@ -308,6 +308,7 @@ func (s *SnapshotStore) SaveHome(snaps []InstanceSnapshot) {
 		cp.Online = false
 		cp.State = stateDialing
 		cp.Problem = ""
+		cp.Carries = nil // a route choice holds only while its connections are up
 		if len(cp.Terminals) > 40 {
 			cp.Terminals = append([]Terminal(nil), cp.Terminals[:40]...)
 		} else {

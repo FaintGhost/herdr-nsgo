@@ -67,6 +67,10 @@ type InstanceSnapshot struct {
 	Machines     []MachineView
 	Templates    []Template
 	Terminals    []Terminal
+	// Carries is the route choice for the machines this instance can serve, by CoreID: its own core
+	// directly, and each machine it relays. True where it is the chosen carrier, false where another
+	// route was chosen; a machine with no entry anywhere follows the old rule (direct first).
+	Carries map[string]bool
 }
 
 // directSettle is how long a direct connection must stay up before it takes a terminal over from
@@ -87,9 +91,15 @@ type InstanceState = InstanceSnapshot
 // through another online core transparently takes over with Relayed=true.
 func AggregateTerminals(snaps []InstanceSnapshot) []AggregatedTerminal {
 	onlineDirectCoreIDs := make(map[string]bool)
+	chosen := make(map[string]bool) // machines whose route was chosen by measurement
 	for _, s := range snaps {
 		if directPreferred(s) && s.CoreID != "" {
 			onlineDirectCoreIDs[s.CoreID] = true
+		}
+		for id, carries := range s.Carries {
+			if carries {
+				chosen[id] = true
+			}
 		}
 	}
 
@@ -135,8 +145,13 @@ func AggregateTerminals(snaps []InstanceSnapshot) []AggregatedTerminal {
 				relayVia = s.InstanceName
 				if pid, ok := machineIDByName[prefix]; ok && pid != "" {
 					peerCoreID = pid
-					// If this federated peer core is already directly connected & online, suppress duplicate!
-					if onlineDirectCoreIDs[peerCoreID] {
+					if chosen[peerCoreID] {
+						// Measured: only the chosen carrier serves this machine.
+						if !s.Carries[peerCoreID] {
+							continue
+						}
+					} else if onlineDirectCoreIDs[peerCoreID] {
+						// If this federated peer core is already directly connected & online, suppress duplicate!
 						continue
 					}
 					// If another online core already relayed this same (peerCoreID, subAddr), deduplicate!
@@ -151,8 +166,13 @@ func AggregateTerminals(snaps []InstanceSnapshot) []AggregatedTerminal {
 			if seen[key.String()] {
 				continue
 			}
-			// Suppress an offline or still-settling direct core's terminal ONLY if an online relay actually carries terminals for it.
-			if !directPreferred(s) && s.CoreID != "" && relayedActiveCoreIDs[s.CoreID] {
+			if !relayed && s.CoreID != "" && chosen[s.CoreID] {
+				// Measured: a direct copy the chosen route does not use stays out, while that route carries it.
+				if !s.Carries[s.CoreID] && relayedActiveCoreIDs[s.CoreID] {
+					continue
+				}
+			} else if !directPreferred(s) && s.CoreID != "" && relayedActiveCoreIDs[s.CoreID] {
+				// Suppress an offline or still-settling direct core's terminal ONLY if an online relay actually carries terminals for it.
 				continue
 			}
 
@@ -641,6 +661,15 @@ type CorePool struct {
 	workers map[string]*coreWorker
 	order   []string
 	closed  bool
+
+	// Routes: one selector per machine (CoreID), and the route it chose, as "direct:<instance>" or
+	// "relay:<instance>". The probe loop runs while there are hosts; tests drive probeOnce themselves.
+	routeMu      sync.Mutex
+	selectors    map[string]*routeSelector
+	chosenRoute  map[string]string
+	probing      bool
+	probeLoopOff bool
+	stopProbe    chan struct{}
 }
 
 type coreWorker struct {
@@ -672,9 +701,12 @@ type coreWorker struct {
 // NewCorePool creates a concurrent multi-instance connection pool.
 func NewCorePool(dial DialFunc, onChange func()) *CorePool {
 	return &CorePool{
-		dial:     dial,
-		onChange: onChange,
-		workers:  make(map[string]*coreWorker),
+		dial:        dial,
+		onChange:    onChange,
+		workers:     make(map[string]*coreWorker),
+		selectors:   make(map[string]*routeSelector),
+		chosenRoute: make(map[string]string),
+		stopProbe:   make(chan struct{}),
 	}
 }
 
@@ -736,7 +768,14 @@ func (p *CorePool) SetHosts(hosts []Host) {
 		}
 	}
 	p.order = nextOrder
+	startProbe := !p.probing && !p.probeLoopOff && len(p.workers) > 0
+	if startProbe {
+		p.probing = true
+	}
 	p.mu.Unlock()
+	if startProbe {
+		go p.probeLoop()
+	}
 
 	for _, w := range toStop {
 		w.stop()
@@ -837,6 +876,7 @@ func (p *CorePool) Snapshots() []InstanceSnapshot {
 	for _, w := range workers {
 		out = append(out, w.snapshot())
 	}
+	p.markCarriers(out)
 	return out
 }
 
@@ -853,6 +893,9 @@ func (p *CorePool) Close() {
 		return
 	}
 	p.closed = true
+	if p.probing {
+		close(p.stopProbe)
+	}
 	workers := make([]*coreWorker, 0, len(p.workers))
 	for _, w := range p.workers {
 		workers = append(workers, w)
