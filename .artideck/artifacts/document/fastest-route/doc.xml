@@ -1,0 +1,105 @@
+<doc>
+  <h1 id="Y7bBjciC">总走最快的线路</h1>
+  <p id="yzJKRaYt">手机自己挑到每台机器最快的那条线，Mac 不在时也能直连那些原本只经 Mac 才看得到的机器，切换时你感觉不到。</p>
+  <h2 id="FOzek0PC">为什么做</h2>
+  <p id="kVedoN4p">你在手机上用的机器，有的手机直接连着（macmini），有的只经 Mac 转发才看得到（kr、us-contabo，首页标着“中继”）。Mac 一关机或睡着，后面这些就全没了。你的原则是：永远走最快的线路，用户体验第一，不在乎流量，但不能总是来回跳。你说网络环境复杂、说不清是哪一种慢，所以这个设计不针对某一种场景，而是持续测量每条线、自动挑，并且把各条线的快慢摆出来，出问题时一眼能看到。</p>
+  <p id="fQpoe_A_">现在的选路规则：直连只要在线、稳定 3 秒，就压过中继（<code>pool.go</code> 的 <code>directPreferred</code>、<code>AggregateTerminals</code>）。它不比快慢，延迟只在连上那一刻量一次（<code>coreWorker.latencyMS</code>）。中继只在直连断了时才顶上。</p>
+  <mermaid id="BcQVa5Bj">flowchart LR
+  phone[手机] -- 直连 · 局域网地址 --&gt; mac[Mac]
+  phone -- 直连 · Tailscale 地址 --&gt; kr[kr]
+  mac -- Mac 上的 hc 已连着 --&gt; kr
+  phone -. 经 Mac 中转 .-&gt; kr</mermaid>
+  <h2 id="U-uKAUfT">已定</h2>
+  <ul id="4tGjGWaa">
+    <li>只走 SSH，不做扫码配对，扫码入口已删（你定的；<code>feat/pairing</code> 上的 <code>1d7387a</code>）。</li>
+    <li>Mac 关机时也要能直连那些只经 Mac 才看得到的机器（你定的）。</li>
+    <li>永远走最快的线路，用户体验第一；不在乎流量；不能来回跳变（你定的）。</li>
+    <li>切换线路时打开着的会话无感切过去，屏幕不闪、不丢输入（你选的）。</li>
+    <li>一台机器可以存多个地址，同时试，先连上的用（你接受了推荐）。</li>
+    <li>实例页列出“经 Mac 还能到”的机器，点一下就加，地址等信息借 Mac 去那台机器上查（你接受了推荐）。</li>
+    <li>新机器还没授权这台手机时，借中继写授权，点之前弹确认（你接受了推荐）。</li>
+    <li>低调显示当前线路：会话页顶部小标签，实例页列出各条线延迟（你接受了推荐）。</li>
+    <li>直连和中继同时保持在线，切换不用重新建连接（我的决定：现在就是这样，留着它切换才快）。</li>
+  </ul>
+  <h2 id="goals0001">目标、不做的、绝不能出现的</h2>
+  <p id="goals0002"><b>目标</b></p>
+  <ul id="goals0003">
+    <li>每台机器（按 herdr-core 的 CoreID 认）在任何时刻都走测得最快、还活着的那条线：直连的某个地址，或经某台已连机器中转。</li>
+    <li>Mac 离线后，已加成直连的机器照常可用，打开的会话自动换到直连。</li>
+    <li>从“经 Mac 还能到”的机器一键加成直连，地址、用户名、主机指纹不用自己填，授权不用自己去敲命令。</li>
+  </ul>
+  <p id="goals0004"><b>不做</b></p>
+  <ul id="goals0005">
+    <li>扫码配对；自建中继服务器；按吞吐量选路（只看往返延迟）。</li>
+    <li>不改 herdr-core 本身，只用它已有的 API（<code>machine.list</code>、<code>machine.exec</code> 等）。</li>
+  </ul>
+  <p id="goals0006"><b>绝不能出现</b></p>
+  <ul id="goals0007">
+    <li>两条线差不多快时来回跳；切换时会话闪屏、丢掉正在输入或正在发送的内容。</li>
+    <li>不经你确认就改任何远端文件，或不经你同意在后台加机器。</li>
+    <li>为了快而降低安全：从“经 Mac 还能到”加进来的机器，首次直连时主机指纹必须用经中继查到的那个，不能退化成盲目信任第一次看到的指纹（我的决定：手动添加的机器照旧，首次连接记下指纹；经中继查不到指纹时，表单明写“没查到指纹，首次连接会直接记下”，你看得到）。</li>
+  </ul>
+  <h2 id="route0001">怎么选线</h2>
+  <p id="route0002"><b>候选线路。</b>对每台机器（CoreID），候选是：它的每一个直连地址各算一条，以及每一台已连、且在 <code>machine.list</code> 里列着这台机器的 core 提供的中继。主机记录要存下它对应的 CoreID，离线时也能对上是哪台机器。</p>
+  <p id="route0003"><b>测量。</b>每条候选线路每 5 秒发一个很小的请求，记下往返时间；按最近 30 秒的中位数比较（中位数不怕偶尔一次尖刺）。连续 2 次超时（每次 3 秒）就算这条线断了。</p>
+  <p id="route0004"><b>切换规则（我定的阈值，防跳变）：</b></p>
+  <ul id="route0005">
+    <li>当前线路断了：立刻换到还活着的里最快的那条，不等。</li>
+    <li>否则，另一条线要比当前快 25% 以上、并且至少快 15ms，连续保持 15 秒才切。</li>
+    <li>每次切换后至少停留 60 秒，期间只因断线而切。</li>
+    <li>刚连上的线要先有满 30 秒的测量才参与比较（沿用并替换现在的 <code>directSettle</code> 3 秒）。</li>
+  </ul>
+  <p id="route0006"><b>无感切换。</b>首页的行、会话页、聊天跟随线路换——现在直连接管中继时已经这样（<code>screen_home.go</code> 里“行跟着会话在线路间走”）。要扩展的是反方向：直连还在但中继更快时，也要切到中继。正在发送的消息、正在打的字、未完成的上传不因切换丢失；切换在两次输入之间完成。</p>
+  <h2 id="multi0001">多个地址</h2>
+  <ul id="multi0002">
+    <li>主机记录从一个地址变成一组有序地址（第一个是你最初填的）。旧的单地址记录读出来就是只有一个地址的组，不用迁移。</li>
+    <li>所有地址同时拨号，最先完成 SSH 握手并答上 <code>hello</code> 的那个先用上；其余地址也各保持一条连接（我的决定：你不在乎流量，这样每个地址都能每 5 秒量一次，换地址也是无感切换）。连不上的地址按退避重试。</li>
+    <li>每个地址都是一条候选线路，套用同一套切换规则；换地址就是一次线路切换，同样要无感、同样受 60 秒停留约束。只有当前在用的那条订阅事件、承载会话，其他的只量延迟。</li>
+    <li>添加和编辑表单里可以加、删、排地址。</li>
+  </ul>
+  <h2 id="disc0001">把经中继才能到的机器加成直连</h2>
+  <steps id="disc0002">
+    <step id="s_qwrlfaz0" title="列出来">
+      <p>实例页在每台已连机器下面列出“经 {这台机器} 还能到”：它 <code>machine.list</code> 里、手机还没直连的机器（按 ID 对 CoreID 比）。</p>
+    </step>
+    <step id="s_3hgu6bvy" title="点一下，借中继查信息">
+      <p>经那台 core 用 <code>machine.exec</code> 在目标机器上查：它能被访问的地址（Tailscale IPv4/IPv6、各网卡地址、主机名），再加上中继机器连它用的配置（在中继机器上 <code>ssh -G &lt;别名&gt;</code> 得到的 HostName 和 Port；我的决定：不调用任何外部服务去查公网 IP）、当前用户名、sshd 端口、SSH 主机公钥的 SHA256 指纹。查到的指纹直接作为这台机器的固定指纹（<code>PinnedFP</code>），首次直连就校验它。</p>
+    </step>
+    <step id="s_uhbyfikn" title="预填表单">
+      <p>打开添加表单，名字、用户名、地址组、指纹都已填好，你可以改。保存后开始直连。</p>
+    </step>
+    <step id="s_4h3nzyla" title="还没授权时">
+      <p>首次直连因公钥被拒时，表单里出现“在 kr 上授权这台手机”。点了先弹确认，写明“会在 kr 的 ~/.ssh/authorized_keys 里加一行这台手机的公钥”。确认后经中继执行：已有同一行就不重复加，然后立即重连。</p>
+    </step>
+  </steps>
+  <h2 id="show0001">显示</h2>
+  <ul id="show0002">
+    <li>会话页顶部一个小标签：“直连 · 32ms”或“经 Mac · 80ms”。切换时标签变，不弹提示。</li>
+    <li>实例页每台机器展开后列出每条候选线路和它最近的中位延迟，当前在用的那条标出来；断了的显示“连不上”。</li>
+    <li>实例页每台机器加一个“暂时断开”开关（主机记录里已有 <code>Enabled</code> 字段，只差界面）：断开后手机不再连它、也不经它中转，再打开就恢复（我的决定：验收要靠它在手机这边模拟某台机器不在，平时你也能用它排查是哪条线的问题）。</li>
+  </ul>
+  <h2 id="left0001">留给实现者</h2>
+  <ul id="left0002">
+    <li>用什么请求测往返：直连用最轻的调用（如 <code>server.status</code>）；经中继测到目标机器的往返要能真的穿到目标机器（如对它 <code>machine.exec</code> 一个空程序），并扣掉进程启动的开销。选哪种、怎么扣，以测得准为准。</li>
+    <li>查地址、用户名、端口、指纹的具体命令，要在 macOS 和 Linux 上都能跑；查不到的项留空让你填。</li>
+    <li>主机记录里地址组的字段名和存储方式（要兼容旧记录）。</li>
+    <li>中继在 <code>AggregateTerminals</code> 里的改法：从“直连优先”改成“按选线结果”，保持现有的去重和会话跟随。</li>
+  </ul>
+  <h2 id="test0001">怎么验收</h2>
+  <alert id="pfSPbBbr" type="warning">
+    <p>开发和验收都跑在你的 Mac 上：<b>不能关 Mac 的网络，也不能停 Mac 上的 hc 服务</b>，否则连开发环境一起断（你提醒的）。“Mac 不在”只在手机这边模拟。</p>
+  </alert>
+  <ul id="test0002">
+    <li>单元测试：给定几条线的延迟序列，选线符合上面的规则（断线立刻切、差距不够不切、15 秒和 60 秒两个时间都生效）；旧的单地址主机记录读出来照常能用；在模拟的多条连接上，切线路时会话不断、输入不丢。</li>
+    <li>真机（Pinky）：先从实例页把 us-contabo 加成直连，地址和指纹自动填好，授权经确认后完成。然后在手机上把 Mac 那台“暂时断开”：kr、us-contabo 的会话不中断地换到直连，会话页标签变成“直连”；再打开 Mac 那台，若经 Mac 更快、按规则切回。全程不碰 Mac 本身。</li>
+  </ul>
+  <h2 id="ref0001">资料</h2>
+  <ul id="ref0002">
+    <li>官方手机客户端走 SSH、没有扫码：<a href="https://herdr.dev/mobile">herdr.dev/mobile</a>。</li>
+    <li>herdr-core API：<code>hc schema</code>（本机 hc 0.1.22），用到 <code>machine.list</code>、<code>machine.exec</code>、<code>hello</code>、<code>server.status</code>。</li>
+    <li>你的 Mac 的 <code>hc machine ls</code>：kr（target <code>kr</code>，主机名 <code>arm-chuncheon</code>）、us-contabo（target <code>us-contabo</code>，主机名 <code>vmi3576438</code>），target 都是 Mac 上的 SSH 别名。</li>
+  </ul>
+  <h2 id="approve01">批准</h2>
+  <p id="approve02">这份设计可以照着做了吗？<ask id="approve-2"><option value="approve">批准，开始做</option><option value="revise">要改（在上面留评论）</option></ask></p>
+</doc>
+
