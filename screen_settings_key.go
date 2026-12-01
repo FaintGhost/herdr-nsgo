@@ -87,25 +87,23 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 		}},
 	})
 
-	dialog := ui.Dialog{
-		TestID:       "key-regenerate-dialog",
-		Role:         core.RoleAlertDialog,
-		Open:         confirming.Get,
-		OnOpenChange: func(open bool, _ base.Reason) { confirming.Set(open) },
-		Title:        "重新生成密钥？",
-		Description:  "旧密钥会作废，所有机器都要重新授权这台手机，之前复制过的授权命令也不再有效。",
-		Footer: []core.Node{
-			ActionButton(cx, a, "key-regenerate-cancel", "取消", ActionSecondary, func() { confirming.Set(false) }),
-			ActionButton(cx, a, "key-regenerate-confirm", "重新生成", ActionDanger, func() {
-				confirming.Set(false)
+	closeConfirm := func() { confirming.Set(false) }
+	dialog := core.Show{When: confirming.Get, Then: func(cx *core.Scope) core.Node {
+		return SheetModal(cx, a, "key-regenerate-dialog", "重新生成密钥？", "key-regenerate-close", closeConfirm, []core.Node{
+			core.Text{Content: "旧密钥会作废，所有机器都要重新授权这台手机，之前复制过的授权命令也不再有效。", StyleFunc: func() core.Style {
+				return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption + 0.5}
+			}},
+			ActionButton(cx, a, "key-regenerate-confirm", "重新生成密钥", ActionDanger, func() {
+				closeConfirm()
 				if err := a.RegenerateLocalKey(); err != nil {
 					a.notifyToast("没能生成新密钥：" + err.Error())
 					return
 				}
 				a.notifyToast("已生成新密钥，记得到各台机器上重新授权")
 			}),
-		},
-	}
+			ActionButton(cx, a, "key-regenerate-cancel", "取消", ActionSecondary, closeConfirm),
+		})
+	}}
 
 	return core.View{
 		Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
