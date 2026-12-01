@@ -457,6 +457,16 @@ func (a *App) syncPoolToSignals() {
 	a.post(func() {
 		snaps := a.pool.Snapshots()
 		agg := AggregateTerminals(snaps)
+		a.mu.Lock()
+		learned, changed := learnCoreIDs(a.hosts, snaps)
+		if changed {
+			a.hosts = learned
+		}
+		a.mu.Unlock()
+		if changed {
+			// Only metadata: the pool keeps its workers (hostChanged ignores CoreID).
+			a.persistHosts(learned)
+		}
 
 		var flatTerms []Terminal
 		var flatMachines []MachineView

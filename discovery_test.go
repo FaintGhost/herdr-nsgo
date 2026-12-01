@@ -81,3 +81,22 @@ func TestSuggestedMachinesExcludeDirect(t *testing.T) {
 		t.Fatalf("suggested %+v, want us-contabo once, via the first core that relays it", got)
 	}
 }
+
+// A host learns its machine's CoreID from its live connection and keeps it, so the machine is still
+// known (and not suggested again) while it is turned off.
+func TestHostsLearnCoreIDs(t *testing.T) {
+	hosts := []Host{{ID: "mac", Target: "100.84.216.63:22"}, {ID: "kr", CoreID: "core-kr"}}
+	snaps := []InstanceSnapshot{{InstanceID: "mac", CoreID: "core-mac", Online: true}, {InstanceID: "kr", CoreID: "core-kr"}}
+	got, changed := learnCoreIDs(hosts, snaps)
+	if !changed || got[0].CoreID != "core-mac" || got[1].CoreID != "core-kr" {
+		t.Fatalf("learned %+v (changed=%v)", got, changed)
+	}
+	if _, again := learnCoreIDs(got, snaps); again {
+		t.Fatal("learning the same ids again counts as a change")
+	}
+	paused := false
+	got[0].Enabled = &paused
+	if s := suggestedMachines([]InstanceSnapshot{{InstanceID: "kr", CoreID: "core-kr", Online: true, Machines: []MachineView{{Name: "mac-mini", ID: "core-mac"}}}}, got); len(s) != 0 {
+		t.Fatalf("a turned-off machine was suggested again: %+v", s)
+	}
+}

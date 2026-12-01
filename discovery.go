@@ -257,3 +257,22 @@ func (a *App) AuthorizeViaRelay(via, machine string) error {
 	}
 	return nil
 }
+
+// learnCoreIDs writes each connected instance's CoreID onto its host record when the record lacks it.
+func learnCoreIDs(hosts []Host, snaps []InstanceSnapshot) ([]Host, bool) {
+	ids := make(map[string]string, len(snaps))
+	for _, s := range snaps {
+		if s.Online && s.CoreID != "" {
+			ids[s.InstanceID] = s.CoreID
+		}
+	}
+	changed := false
+	out := append([]Host(nil), hosts...)
+	for i, h := range out {
+		if id := ids[h.EffectiveID()]; id != "" && h.CoreID != id {
+			out[i].CoreID = id
+			changed = true
+		}
+	}
+	return out, changed
+}
