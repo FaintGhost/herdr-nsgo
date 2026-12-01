@@ -142,9 +142,7 @@ func (s *routeSelector) Choose(now time.Time) string {
 	}
 
 	if s.current == "" || !s.Alive(s.current) {
-		if r := best(true); r != "" {
-			return take(r)
-		}
+		// No route yet, or the current one died: the fastest live route now, however new.
 		return take(best(false))
 	}
 	if now.Sub(s.since) < routeDwell {

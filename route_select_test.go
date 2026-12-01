@@ -143,3 +143,21 @@ func TestRouteSelectorMedianIgnoresSpike(t *testing.T) {
 		t.Fatal("a slow sample made the route dead")
 	}
 }
+
+// When the current route dies, the machine goes to the fastest live route at once, even one too new
+// to compete otherwise: failing over is not a choice between equals.
+func TestRouteSelectorFailsOverToFastestLiveEvenIfNew(t *testing.T) {
+	s := newRouteSelector()
+	at, chosen := feedAll(s, t0, 60*time.Second, map[string]time.Duration{"mac": 290 * time.Millisecond, "kr": 490 * time.Millisecond})
+	if chosen != "mac" {
+		t.Fatalf("chose %q", chosen)
+	}
+	// A fast direct address appears, then mac goes away.
+	s.Observe("direct", at, 310*time.Millisecond, true)
+	s.Observe("kr", at, 490*time.Millisecond, true)
+	s.Observe("mac", at, 0, false)
+	s.Observe("mac", at, 0, false)
+	if got := s.Choose(at); got != "direct" {
+		t.Fatalf("failed over to %q, want the fastest live route", got)
+	}
+}
