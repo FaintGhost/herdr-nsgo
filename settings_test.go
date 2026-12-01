@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -208,4 +209,63 @@ func TestKeyRegenerateAsksFirst(t *testing.T) {
 	if a.localPubKey.Get() == before || a.localPubKey.Get() == "" {
 		t.Fatal("confirming did not make a new key")
 	}
+}
+
+func openHostsPage(t *testing.T, recs ...TOFURecord) (*nsgotest.App, *App) {
+	t.Helper()
+	var app *App
+	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a, root := testSeededApp(cx)
+		for _, r := range a.tofu.List() {
+			a.tofu.Revoke(r.HostID)
+		}
+		for _, r := range recs {
+			a.tofu.Pin(r)
+		}
+		a.tofuRecords.Set(a.tofu.List())
+		app = a
+		return root
+	}, nsgotest.Size(390, 844))
+	h.Press("id:home-settings-btn")
+	h.ScrollIntoView("id:settings-open-hosts")
+	h.Press("id:settings-open-hosts")
+	h.Find("id:screen-settings-hosts")
+	return h, app
+}
+
+// Each trusted host shows where it is and when it was first seen; its sheet shows the whole
+// fingerprint and is the only place trust is revoked.
+func TestHostsRevokeFromSheet(t *testing.T) {
+	first := time.Date(time.Now().Year(), 11, 23, 12, 0, 0, 0, time.Local).UnixMilli()
+	fp := "SHA256:Hk2v9QmXo4Lw0bJ1sE7tYc3uNfR8aZpG5dKiV6xWq0M"
+	h, a := openHostsPage(t,
+		TOFURecord{HostID: "kr", Address: "100.97.151.80:22", Fingerprint: fp, FirstSeenMS: first},
+		TOFURecord{HostID: "mac", Address: "100.64.0.10:22", Fingerprint: "SHA256:other", FirstSeenMS: first},
+	)
+	h.Find("text:kr-prod")
+	h.Find("text:/100\\.97\\.151\\.80:22 · 首次连接 11 月 23 日/")
+	if n := len(h.Query("text:撤销信任")); n != 0 {
+		t.Fatal("the list offers to revoke trust")
+	}
+	h.Press("id:host-row-kr")
+	h.Find("id:host-sheet")
+	h.Find("text:" + fp)
+	h.Press("id:host-revoke-btn")
+	h.Settle()
+	if _, ok := a.tofu.Get("kr"); ok {
+		t.Fatal("revoking left the host trusted")
+	}
+	if n := len(h.Query("id:host-sheet")); n != 0 {
+		t.Fatal("revoking left the sheet open")
+	}
+	if n := len(h.Query("id:host-row-kr")); n != 0 {
+		t.Fatal("a revoked host is still listed")
+	}
+	h.Find("id:host-row-mac")
+}
+
+// With no trusted hosts the page says so.
+func TestHostsEmptyState(t *testing.T) {
+	h, _ := openHostsPage(t)
+	h.Find("text:还没有信任过任何主机")
 }
