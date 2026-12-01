@@ -16,9 +16,6 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 	a := u.app
 
 	headerRight := []core.Node{
-		IconTap(cx, a, "instances-qr-btn", "扫码配对", iconQR, func() {
-			u.openQRPairing(cx)
-		}),
 		IconTap(cx, a, "instances-add-btn", "手动添加实例", iconPlus, func() {
 			u.editingHost.Set(Host{UseLocalKey: true})
 			u.showAddInstance.Set(true)
@@ -68,7 +65,7 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 								Then: func(cx *core.Scope) core.Node {
 									return EmptyStateCard(cx, a,
 										"尚未添加任何 herdr-core 实例",
-										"扫码配对或手动填写 SSH 主机信息，即可同时连接多台独立运行的开发机。",
+										"填写 SSH 主机信息，即可同时连接多台独立运行的开发机。",
 										"instances-empty-add", "添加第一台机器", func() {
 											u.editingHost.Set(Host{UseLocalKey: true})
 											u.showAddInstance.Set(true)
@@ -566,107 +563,4 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 			},
 		},
 	})
-}
-
-// qrPairingModal renders the QR camera scan trigger + paste URI/JSON fallback modal.
-func (u *uiController) qrPairingModal(cx *core.Scope) core.Node {
-	a := u.app
-	rawInput := core.NewSignal(cx, "")
-	errMsg := core.NewSignal(cx, "")
-
-	applyRaw := func(raw string) {
-		p, err := ParsePairingPayload(raw)
-		if err != nil {
-			errMsg.Set(err.Error())
-			return
-		}
-		id := p.Label
-		for _, existing := range a.Hosts() {
-			if existing.EffectiveID() == id && existing.Target != p.Target() {
-				id = p.Target()
-				break
-			}
-		}
-		h := Host{
-			ID:          id,
-			Label:       p.Label,
-			Target:      p.Target(),
-			User:        p.User,
-			Key:         p.Key,
-			Password:    p.Password,
-			PinnedFP:    p.Fingerprint,
-			UseLocalKey: p.Key == "" && p.Password == "",
-		}
-		a.SaveHost(h)
-		// Seed instance snapshot immediately in UI state if offline/test mode.
-		u.showQRModal.Set(false)
-		a.notifyToast("已配对实例：" + h.Label)
-	}
-
-	return SheetModal(cx, a, "qr-modal", "扫码 / 粘贴配对", "qr-modal-close", func() {
-		u.showQRModal.Set(false)
-	}, []core.Node{
-		core.Text{
-			Content: "支持 herdr://pair?v=1&host=...&user=...&fp=SHA256:... 或紧凑 JSON 格式；带 fp 字段时将在首次握手前强制校验主机指纹。",
-			StyleFunc: func() core.Style {
-				pal := a.paletteOf(cx)
-				return core.Style{Color: pal.TextSecondary, FontSize: Tokens.FontCaption}
-			},
-		},
-		ActionButton(cx, a, "qr-scan-camera-btn", "打开相机扫描二维码", ActionPrimary, func() {
-			if cx == nil {
-				return
-			}
-			cx.ScanCode(core.ScanOptions{}, func(code *core.ScannedCode, err error) {
-				if err != nil {
-					a.post(func() { errMsg.Set("无法打开相机：" + err.Error() + "，请直接粘贴下方配对码。") })
-					return
-				}
-				if code == nil || strings.TrimSpace(code.Text) == "" {
-					return
-				}
-				a.post(func() {
-					rawInput.Set(code.Text)
-					applyRaw(code.Text)
-				})
-			})
-		}),
-		ui.Input{
-			TestID:      "qr-paste-input",
-			Placeholder: "粘贴 herdr://pair?v=1&... 或 JSON",
-			Value:       rawInput.Get,
-			OnChange:    func(s string) { rawInput.Set(s); errMsg.Set("") },
-			StyleFunc: func() core.Style {
-				pal := a.paletteOf(cx)
-				return core.Style{
-					Width:        core.Pct(100),
-					MinHeight:    core.Pt(Tokens.SizeTouch),
-					Background:   pal.SurfaceRaised,
-					Color:        pal.Text,
-					CornerRadius: Tokens.RadiusCtrl,
-					BorderColor:  pal.Border,
-					BorderWidth:  1,
-				}
-			},
-		},
-		core.Show{
-			When: func() bool { return errMsg.Get() != "" },
-			Then: func(cx *core.Scope) core.Node {
-				return core.Text{
-					ContentFunc: errMsg.Get,
-					StyleFunc: func() core.Style {
-						pal := a.paletteOf(cx)
-						return core.Style{Color: pal.Danger, FontSize: Tokens.FontCaption}
-					},
-				}
-			},
-		},
-		ActionButton(cx, a, "qr-apply-btn", "解析并添加实例", ActionSecondary, func() {
-			applyRaw(rawInput.Get())
-		}),
-	})
-}
-
-func (u *uiController) openQRPairing(cx *core.Scope) {
-	u.showQRModal.Set(true)
 }

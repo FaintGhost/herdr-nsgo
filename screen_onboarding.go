@@ -4,8 +4,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 )
 
-// onboardingScreen renders the Quiet Studio 0-instance cold-start guide with QR pairing,
-// manual SSH setup, grouped steps, and compact authorized_keys command box (centered max 520px).
+// onboardingScreen renders the Quiet Studio 0-instance cold-start guide: SSH setup,
+// grouped steps, and compact authorized_keys command box (centered max 520px).
 func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 	a := u.app
 	showTroubleshoot := core.NewSignal(cx, false)
@@ -141,10 +141,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 									core.View{
 										Style: core.Style{Gap: Tokens.Space2},
 										Children: []core.Node{
-											ActionButton(cx, a, "onboarding-qr-btn", "扫码 / 粘贴配对码", ActionPrimary, func() {
-												u.openQRPairing(cx)
-											}),
-											ActionButton(cx, a, "onboarding-manual-btn", "手动添加 SSH 机器", ActionSecondary, func() {
+											ActionButton(cx, a, "onboarding-manual-btn", "添加 SSH 机器", ActionPrimary, func() {
 												u.editingHost.Set(Host{UseLocalKey: true})
 												u.showAddInstance.Set(true)
 											}),
@@ -159,7 +156,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 												InsetDivider(cx, a, 50),
 												stepRow("2", "授权本机 ed25519 公钥（或直接填密码）", "点击下方一键复制命令在远端执行即可免密连接；也可以直接在表单填 SSH 密码登录。"),
 												InsetDivider(cx, a, 50),
-												stepRow("3", "扫码或填写主机地址", "支持同时添加多台独立实例，客户端会自动按 CoreID 去重并保留直连优先。"),
+												stepRow("3", "填写主机地址", "支持同时添加多台独立实例，客户端会自动按 CoreID 去重并保留直连优先。"),
 											}),
 										},
 									},

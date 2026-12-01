@@ -25,35 +25,6 @@ func testSSHPublicKey(t *testing.T) ssh.PublicKey {
 	return sshPub
 }
 
-func TestParsePairingPayload(t *testing.T) {
-	uri := "herdr://pair?v=1&host=100.97.151.80&port=2222&user=root&label=kr&fp=SHA256:abc123"
-	got, err := ParsePairingPayload(uri)
-	if err != nil {
-		t.Fatalf("ParsePairingPayload(uri): %v", err)
-	}
-	if got.Host != "100.97.151.80" || got.Port != 2222 || got.User != "root" || got.Label != "kr" || got.Fingerprint != "SHA256:abc123" {
-		t.Errorf("unexpected uri payload: %+v", got)
-	}
-	if got.Target() != "100.97.151.80:2222" {
-		t.Errorf("Target() = %q, want 100.97.151.80:2222", got.Target())
-	}
-
-	rawJSON := `{"v":1,"host":"mac-mini.local","user":"alice","label":"mac-mini","fp":"SHA256:xyz"}`
-	got2, err := ParsePairingPayload(rawJSON)
-	if err != nil {
-		t.Fatalf("ParsePairingPayload(json): %v", err)
-	}
-	if got2.Target() != "mac-mini.local:22" || got2.User != "alice" || got2.Label != "mac-mini" {
-		t.Errorf("unexpected json payload: %+v", got2)
-	}
-
-	for _, bad := range []string{"", "not-a-uri", "https://example.com", "herdr://pair?v=1&user=root", `{"user":"only"}`} {
-		if _, err := ParsePairingPayload(bad); err == nil {
-			t.Errorf("ParsePairingPayload(%q) unexpectedly succeeded", bad)
-		}
-	}
-}
-
 func TestTOFUFirstConnectAndMismatchBlock(t *testing.T) {
 	store := NewMemoryTOFUStore()
 	k1 := testSSHPublicKey(t)

@@ -78,6 +78,9 @@ func TestUIOnboardingColdStartAndManualAdd(t *testing.T) {
 	// 0 hosts -> cold-start onboarding screen.
 	app.Find("id:screen-onboarding")
 	app.Find("text:连接你的第一台 herdr 机器")
+	if n := len(app.Query("id:onboarding-qr-btn")) + len(app.Query("text:/扫码|配对码/")); n != 0 {
+		t.Fatal("onboarding still offers QR pairing")
+	}
 
 	// Tap manual add -> opens add instance form.
 	app.Press("id:onboarding-manual-btn")
@@ -131,7 +134,7 @@ func TestUIInboxReactiveSearchFilter(t *testing.T) {
 	}
 }
 
-func TestUIInstancesPoolTOFUAndQR(t *testing.T) {
+func TestUIInstancesPoolTOFU(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		_, node := testSeededApp(cx)
 		return node
@@ -143,12 +146,11 @@ func TestUIInstancesPoolTOFUAndQR(t *testing.T) {
 	app.Find("text:mac-mini")
 	app.Find("text:SHA256:krFake")
 
-	// Open QR pairing modal and verify paste input exists.
-	app.Press("id:instances-qr-btn")
-	app.Find("id:qr-modal")
-	app.Type("id:qr-paste-input", "herdr://pair?v=1&host=100.1.2.3&port=22&user=alice&label=studio&fp=SHA256:abc123")
-	app.Press("id:qr-apply-btn")
-	app.Find("id:instance-card-studio")
+	// Machines are added over SSH, as the official app does: nothing offers a QR code no desktop shows.
+	if n := len(app.Query("id:instances-qr-btn")) + len(app.Query("text:/扫码/")); n != 0 {
+		t.Fatal("the instances page still offers QR pairing")
+	}
+	app.Find("id:instances-add-btn")
 }
 
 func TestUINewSessionSheetTemplatesAndShell(t *testing.T) {

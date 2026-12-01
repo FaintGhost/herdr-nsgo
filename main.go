@@ -45,7 +45,6 @@ type uiController struct {
 	showNewSession  *core.Signal[bool]
 	failoverToastAt map[string]time.Time // CanonicalID -> last relay-fallback notice
 	showAddInstance *core.Signal[bool]
-	showQRModal     *core.Signal[bool]
 	editingHost     *core.Signal[Host]
 	attachGen       atomic.Uint64
 
@@ -90,7 +89,6 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		subPage:         core.NewSignal(cx, ""),
 		showNewSession:  core.NewSignal(cx, false),
 		showAddInstance: core.NewSignal(cx, false),
-		showQRModal:     core.NewSignal(cx, false),
 		editingHost:     core.NewSignal(cx, Host{UseLocalKey: true}),
 		warmChats:       make(map[TermKey]*ChatSessionController),
 		warmPrefetch:    make(map[TermKey]prefetchedTranscript),
@@ -165,7 +163,6 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		app.post(func() {
 			u.showNewSession.Set(false)
 			u.showAddInstance.Set(false)
-			u.showQRModal.Set(false)
 			u.subPage.Set("")
 			u.openSession(cx, k)
 		})
@@ -243,10 +240,6 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 			}
 			if u.showAddInstance.Get() {
 				u.showAddInstance.Set(false)
-				return true
-			}
-			if u.showQRModal.Get() {
-				u.showQRModal.Set(false)
 				return true
 			}
 			if sp := u.subPage.Get(); sp == "tokens" || strings.HasPrefix(sp, "settings-") {
@@ -423,10 +416,6 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 			core.Show{
 				When: u.showAddInstance.Get,
 				Then: func(cx *core.Scope) core.Node { return u.addInstanceModal(cx) },
-			},
-			core.Show{
-				When: u.showQRModal.Get,
-				Then: func(cx *core.Scope) core.Node { return u.qrPairingModal(cx) },
 			},
 			// Root-level floating toast overlay (zero layout shift across all screens & sheets)
 			FloatingToastOverlay(cx, app),

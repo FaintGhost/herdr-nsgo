@@ -25,7 +25,7 @@ apple:
   info:
     NSAppTransportSecurity:
       NSAllowsLocalNetworking: true
-    NSCameraUsageDescription: 用于扫码配对和拍摄聊天附件。
+    NSCameraUsageDescription: 用于拍摄聊天附件。
     NSMicrophoneUsageDescription: 用于将口述内容加入会话草稿。
     NSSpeechRecognitionUsageDescription: 使用系统语音识别将口述内容转为文字。
 

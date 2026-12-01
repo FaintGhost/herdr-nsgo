@@ -156,30 +156,6 @@ func TestAlertTrackerDedupAndSeeding(t *testing.T) {
 	}
 }
 
-// Important: pairing payloads with unsafe or out-of-range fields are rejected.
-func TestParsePairingRejectsUnsafeInputs(t *testing.T) {
-	for _, bad := range []string{
-		`{"v":1,"host":"   ","user":"a"}`,
-		`{"v":1,"host":"h","port":70000}`,
-		`{"v":1,"host":"h","port":-1}`,
-		`{"v":2,"host":"h"}`,
-		"herdr://pair?v=abc&host=h",
-		"herdr://pair?v=9&host=h",
-		"herdr://pair?v=1&host=evil%20host",
-		"herdr://pair?v=1&host=h&user=a%40b",
-		"herdr://pair?v=1&host=h/x",
-		"herdr://pair?v=1&host=h&fp=MD5:aa",
-		"herdr://pair?v=1&host=h%0a",
-	} {
-		if _, err := ParsePairingPayload(bad); err == nil {
-			t.Errorf("ParsePairingPayload(%q) unexpectedly succeeded", bad)
-		}
-	}
-	if p, err := ParsePairingPayload(`{"v":1,"host":" box.local ","user":" dev "}`); err != nil || p.Host != "box.local" || p.User != "dev" {
-		t.Errorf("JSON fields not trimmed: %+v %v", p, err)
-	}
-}
-
 // Important: UI badge / soft-tint pairings meet WCAG AA as actually composited.
 func TestPaletteCompositeContrast(t *testing.T) {
 	for _, p := range []Palette{LightPalette(), DarkPalette()} {

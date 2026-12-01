@@ -375,7 +375,7 @@ type Host struct {
 	Password string `json:"password,omitempty"`
 	// Key is an OpenSSH private key, used before Password.
 	Key string `json:"key,omitempty"`
-	// PinnedFP optionally pins the host SSH key SHA256 fingerprint from QR pairing.
+	// PinnedFP optionally pins the host SSH key SHA256 fingerprint the user typed in.
 	PinnedFP string `json:"pinned_fp,omitempty"`
 	// UseLocalKey tells transport to authenticate using the app-managed ed25519 key.
 	UseLocalKey bool `json:"use_local_key,omitempty"`
