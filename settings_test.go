@@ -100,3 +100,60 @@ func TestSettingsSubpagesBack(t *testing.T) {
 		h.Find("id:screen-settings")
 	}
 }
+
+func findSnippet(a *App, label string) (Snippet, bool) {
+	for _, s := range a.snippets.Get() {
+		if s.Label == label {
+			return s, true
+		}
+	}
+	return Snippet{}, false
+}
+
+// Snippets are added and edited in one sheet; deleting lives in that sheet, never on the list.
+func TestSnippetsAddEditDelete(t *testing.T) {
+	h, a := openSettings(t)
+	h.ScrollIntoView("id:settings-open-snippets")
+	h.Press("id:settings-open-snippets")
+	h.Find("id:screen-settings-snippets")
+	if n := len(h.Query("text:删除")); n != 0 {
+		t.Fatal("the snippets list shows delete buttons")
+	}
+	count := len(a.snippets.Get())
+
+	h.Press("id:snippets-add-btn")
+	h.Find("id:snippet-sheet")
+	if n := len(h.Query("id:snippet-delete-btn")); n != 0 {
+		t.Fatal("a new snippet offers to delete itself")
+	}
+	h.Type("id:snippet-label-input", "只有名称")
+	h.Press("id:snippet-save-btn")
+	if len(a.snippets.Get()) != count {
+		t.Fatal("a snippet with nothing to send was saved")
+	}
+	h.Type("id:snippet-text-input", "make deploy")
+	h.Press("id:snippet-binding")
+	h.Press("id:snippet-save-btn")
+	if n := len(h.Query("id:snippet-sheet")); n != 0 {
+		t.Fatal("saving left the sheet open")
+	}
+	sn, ok := findSnippet(a, "只有名称")
+	if !ok || sn.Text != "make deploy" || !sn.Binding || len(a.snippets.Get()) != count+1 {
+		t.Fatalf("saved %+v (ok=%v), %d snippets", sn, ok, len(a.snippets.Get()))
+	}
+
+	h.Press("id:snippet-row-" + sn.ID)
+	h.Find("id:snippet-sheet")
+	h.Clear("id:snippet-label-input")
+	h.Type("id:snippet-label-input", "部署")
+	h.Press("id:snippet-save-btn")
+	if got, ok := findSnippet(a, "部署"); !ok || got.ID != sn.ID || len(a.snippets.Get()) != count+1 {
+		t.Fatalf("editing made %+v (ok=%v), %d snippets", got, ok, len(a.snippets.Get()))
+	}
+
+	h.Press("id:snippet-row-" + sn.ID)
+	h.Press("id:snippet-delete-btn")
+	if _, ok := findSnippet(a, "部署"); ok || len(a.snippets.Get()) != count {
+		t.Fatal("deleting from the sheet left the snippet")
+	}
+}
