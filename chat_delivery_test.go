@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
@@ -18,11 +17,11 @@ func TestChatDeliveryAfterUserEcho(t *testing.T) {
 	c.lastLine = 40
 	id := c.beginChatSend("看这里", string(chatQueue))
 	term := Terminal{State: "idle"}
-	if c.activity(term) != "正在发送" {
+	if c.activity(term) != "发送中" {
 		t.Fatal(c.activity(term))
 	}
 	c.confirmSubmission(id, chatQueue)
-	if !strings.Contains(c.activity(term), "等待") {
+	if c.activity(term) != "已送达" {
 		t.Fatal(c.activity(term))
 	}
 	c.parsedItems = []ChatTurnItem{{ID: "u41", Role: RoleUser, Text: "看这里", SourceLine: 41}}
@@ -32,7 +31,7 @@ func TestChatDeliveryAfterUserEcho(t *testing.T) {
 	}
 	c.parsedItems = append(c.parsedItems, ChatTurnItem{ID: "t42", Role: RoleThinking, SourceLine: 42})
 	c.rebuildMergedLocked()
-	if c.activity(term) != "正在思考" {
+	if c.activity(term) != "思考中" {
 		t.Fatal(c.activity(term))
 	}
 	c.parsedItems = append(c.parsedItems, ChatTurnItem{ID: "a43", Role: RoleAssistant, Text: "收到", SourceLine: 43})
@@ -135,5 +134,39 @@ while not b.endswith(b'\x1b\r'): b+=os.read(0,4096)
 			t.Fatal(ctx.Err())
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// The activity line says one short thing: the reply's phase, or while the agent works, what its
+// status says, never both joined into a sentence.
+func TestChatActivityReadsShort(t *testing.T) {
+	working := func(msg string) Terminal {
+		return Terminal{State: "live", Status: &Status{State: "working", App: "claude", Msg: msg}}
+	}
+	idle := Terminal{State: "live", Status: &Status{State: "idle", App: "claude"}}
+	for _, tc := range []struct {
+		phase string
+		term  Terminal
+		want  string
+	}{
+		{"正在发送", idle, "发送中"},
+		{"已提交，等待回复", idle, "已送达"},
+		{"已发送，等待处理", idle, "已送达"},
+		{"已发送，正在插队", idle, "已插队"},
+		{"Agent 已收到，等待回复", idle, "已送达"},
+		{"已插队，等待回复", idle, "已插队"},
+		{"正在思考", working(""), "思考中"},
+		{"正在使用工具", working(""), "使用工具"},
+		{"Agent 已收到，等待回复", working(""), "回复中"},
+		{"", working(""), "回复中"},
+		{"Agent 已收到，等待回复", working("Running go test"), "Running go test"},
+		{"", idle, ""},
+	} {
+		c := NewChatSessionController(nil, TermKey{}, nil, nil, nil)
+		c.pendingReply = pendingChatReply{id: "m1", phase: tc.phase}
+		if got := c.activity(tc.term); got != tc.want {
+			t.Errorf("phase %q, %s: activity %q, want %q", tc.phase, tc.term.StateWord(), got, tc.want)
+		}
+		c.Close()
 	}
 }

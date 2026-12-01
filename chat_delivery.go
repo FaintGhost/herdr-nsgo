@@ -302,23 +302,37 @@ func (c *ChatSessionController) activity(t Terminal) string {
 	phase := c.pendingReply.phase
 	c.mu.Unlock()
 	if phase == "正在发送" {
-		return phase
+		return activityLabel(phase)
 	}
 	if t.NeedsYou() || t.Finished() {
 		return ""
 	}
 	if phase == "正在思考" || phase == "正在使用工具" {
-		return phase
+		return activityLabel(phase)
 	}
 	if t.StateWord() == "working" {
-		msg := "正在生成回复"
 		if t.Status != nil && t.Status.Msg != "" {
-			msg = "正在处理 · " + firstLine(t.Status, t)
+			return firstLine(t.Status, t)
 		}
-		if phase != "" {
-			return phase + " · " + msg
-		}
-		return msg
+		return "回复中"
+	}
+	return activityLabel(phase)
+}
+
+// activityLabel is how the activity line shows a reply phase: a word or two. The phases themselves
+// stay as they are, since the controller compares them.
+func activityLabel(phase string) string {
+	switch phase {
+	case "正在发送":
+		return "发送中"
+	case "已发送，等待处理", "已提交，等待回复", "Agent 已收到，等待回复":
+		return "已送达"
+	case "已发送，正在插队", "已插队，等待回复":
+		return "已插队"
+	case "正在思考":
+		return "思考中"
+	case "正在使用工具":
+		return "使用工具"
 	}
 	return phase
 }

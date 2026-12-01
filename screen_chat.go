@@ -79,7 +79,9 @@ func RenderChatSessionWithCallbacks(
 			first, last, hidden = windowEdges()
 		}
 		if chatCtrl.following() {
-			convState.Scroll().ScrollToEnd(false)
+			// An arrival glides what was there up; anything else (a turn growing, the composer
+			// resizing) keeps the end in place at once.
+			convState.Scroll().ScrollToEnd(chatCtrl.takeGlideToEnd())
 		} else if prevContentH > 0 && last != "" && last == prevLastID && (first != prevFirstID || hidden != prevHidden) {
 			if delta := b.Size.Height - prevContentH; delta != 0 {
 				readerOffsetY += delta
@@ -534,7 +536,7 @@ func RenderChatSessionWithCallbacks(
 									default:
 										turn = renderChatAssistantCard(cx, a, highlighter, itemFn, termFn, isLive, onQuoteReply)
 									}
-									return chatTurnEntrance(cx, chatCtrl, it0.ID, turn)
+									return chatTurnEntrance(cx, a, chatCtrl, it0.ID, turn)
 								},
 							),
 							core.Show{
@@ -652,21 +654,24 @@ var (
 	chatEaseIn  = core.BezierEasing(core.Curve{X1: 0.5, Y1: 0, X2: 0.75, Y2: 0})
 )
 
-// chatTurnEntrance rises a turn into place when the controller planned its entrance (chat_entrance.go):
-// from 12 pt below and 0.98, after its stagger. Every other turn, and all of them under reduced
-// motion, shows as it is.
-func chatTurnEntrance(cx *core.Scope, chatCtrl *ChatSessionController, id string, turn core.Node) core.Node {
+// chatTurnEntrance plays a turn's planned entrance (chat_entrance.go): a first load's turns rise into
+// place, a turn that arrives later is revealed top to bottom. Every other turn, and all of them
+// under reduced motion, shows as it is.
+func chatTurnEntrance(cx *core.Scope, a *App, chatCtrl *ChatSessionController, id string, turn core.Node) core.Node {
 	if chatCtrl == nil {
 		return turn
 	}
-	delay, ok := chatCtrl.claimEntranceDelay(id)
+	e, ok := chatCtrl.claimTurnEntrance(id)
 	if !ok || ui.ReduceMotion(cx) {
 		return turn
+	}
+	if e.Arrival {
+		return chatTurnReveal(cx, a, id, e.Delay, turn)
 	}
 	op := core.NewAnimatedValue(cx, 0)
 	y := core.NewAnimatedValue(cx, 12)
 	sc := core.NewAnimatedValue(cx, 0.98)
-	cx.StartAnimation(core.Sequence(core.Delay(delay), core.Parallel(
+	cx.StartAnimation(core.Sequence(core.Delay(e.Delay), core.Parallel(
 		core.Timing(op, 1, core.TimingConfig{Duration: 180 * time.Millisecond, Easing: chatEaseOut}),
 		core.Spring(y, 0, chatArriveSpring),
 		core.Spring(sc, 1, chatArriveSpring),
@@ -678,7 +683,69 @@ func chatTurnEntrance(cx *core.Scope, chatCtrl *ChatSessionController, id string
 	}
 }
 
-// renderChatActivityRow says what the agent is doing ("正在发送", "正在思考", …) as the conversation's
+// An arriving turn is revealed by a veil of the conversation's background sliding off it downward,
+// its top edge a soft gradient, so the text shows line by line as if being written.
+const (
+	chatRevealEdge     = 28 // points of gradient at the veil's top
+	chatRevealPerPoint = 1600 * time.Microsecond
+	chatRevealMin      = 320 * time.Millisecond
+	chatRevealMax      = 900 * time.Millisecond
+	chatRevealLead     = 60 * time.Millisecond // the fade-in starts the veil moving
+)
+
+var chatRevealEasing = core.BezierEasing(core.Curve{X1: 0.33, Y1: 0, X2: 0.4, Y2: 1})
+
+// chatRevealDuration is how long the veil takes over a turn h points tall.
+func chatRevealDuration(h core.Points) time.Duration {
+	return min(max(time.Duration(float64(h)*float64(chatRevealPerPoint)), chatRevealMin), chatRevealMax)
+}
+
+func chatTurnReveal(cx *core.Scope, a *App, id string, delay time.Duration, turn core.Node) core.Node {
+	op := core.NewAnimatedValue(cx, 0)
+	veilY := core.NewAnimatedValue(cx, -chatRevealEdge)
+	revealed := core.NewSignal(cx, false)
+	started := false
+	start := func(b core.Bounds) {
+		if started || b.Size.Height <= 0 {
+			return
+		}
+		started = true
+		h := b.Size.Height
+		cx.StartAnimation(core.Sequence(core.Delay(delay), core.Parallel(
+			core.Timing(op, 1, core.TimingConfig{Duration: 200 * time.Millisecond, Easing: chatEaseOut}),
+			core.Sequence(core.Delay(chatRevealLead),
+				core.Timing(veilY, float64(h)+4, core.TimingConfig{Duration: chatRevealDuration(h), Easing: chatRevealEasing})),
+		)), func(bool) { revealed.Set(true) })
+	}
+	return core.View{
+		TestID:   "chat-enter-" + id,
+		OnLayout: start,
+		Style:    core.Style{Position: core.Relative, Overflow: core.Hidden, Animated: &core.AnimatedStyle{Opacity: op}},
+		Children: []core.Node{
+			turn,
+			core.Show{When: func() bool { return !revealed.Get() }, Then: func(cx *core.Scope) core.Node {
+				return core.View{
+					TestID:        "chat-reveal-" + id,
+					PointerEvents: core.PointerEventsNone,
+					Style: core.Style{
+						Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
+						Animated: &core.AnimatedStyle{TranslateY: veilY},
+					},
+					StyleFunc: func() core.Style {
+						bg := a.paletteOf(cx).Bg
+						return core.Style{Gradients: []core.Gradient{{Kind: core.GradientLinear, Angle: 180, Stops: []core.ColorStop{
+							{Color: bg.Faded(0), At: core.Pt(0)},
+							{Color: bg, At: core.Pt(chatRevealEdge)},
+							{Color: bg, At: core.Pct(100)},
+						}}}}
+					},
+				}
+			}},
+		},
+	}
+}
+
+// renderChatActivityRow says what the agent is doing ("发送中", "思考中", …) as the conversation's
 // last line, where the reply will appear, rather than in the composer.
 func renderChatActivityRow(cx *core.Scope, a *App, phase func() string) core.Node {
 	return core.Show{When: func() bool { return phase() != "" }, Then: func(cx *core.Scope) core.Node {
@@ -706,43 +773,10 @@ func renderChatActivityRow(cx *core.Scope, a *App, phase func() string) core.Nod
 				Animated:   anim,
 			},
 			Children: []core.Node{
-				renderWaveDots(cx, a),
 				chat.Shimmer{Text: phase, Size: 13, Style: core.Style{FlexShrink: 1}},
 			},
 		}
 	}}
-}
-
-func renderWaveDots(cx *core.Scope, a *App) core.Node {
-	reduced := cx == nil || ui.ReduceMotion(cx)
-	var dots []core.Node
-	for i := range 3 {
-		st := core.Style{Width: core.Pt(5), Height: core.Pt(5), CornerRadius: 2.5, Opacity: core.Alpha(0.35)}
-		if !reduced {
-			v := core.NewAnimatedValue(cx, 0.35)
-			stops := make([]float64, 25)
-			for k := range stops {
-				p := float64(k) / 24.0
-				stops[k] = 0.35 + 0.65*max(0, math.Sin((p-float64(i)*0.16)*2*math.Pi))
-			}
-			cx.StartAnimation(core.AtFrameRate(core.ValueKeyframes(
-				v,
-				core.KeyframeTiming{Duration: 1150 * time.Millisecond, Iterations: core.Forever},
-				core.Stops(stops...)...,
-			), 30), nil)
-			st.Animated = &core.AnimatedStyle{Opacity: v}
-		}
-		dots = append(dots, core.View{
-			Style: st,
-			StyleFunc: func() core.Style {
-				return core.Style{Background: a.paletteOf(cx).Running}
-			},
-		})
-	}
-	return core.View{
-		Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: core.Points(3), FlexShrink: 0},
-		Children: dots,
-	}
 }
 
 func renderPulseDot(cx *core.Scope, colorFn func() core.Color) core.Node {

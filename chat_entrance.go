@@ -11,11 +11,17 @@ const (
 	chatEntranceStagger = 50 * time.Millisecond
 )
 
+// turnEntrance is how a turn enters, after Delay: an Arrival is revealed, a first load's turn rises.
+type turnEntrance struct {
+	Delay   time.Duration
+	Arrival bool
+}
+
 // planEntrancesLocked plans the entrances of turns c.mergedItems shows for the first time.
 func (c *ChatSessionController) planEntrancesLocked() {
 	if c.entranceSeen == nil {
 		c.entranceSeen = make(map[string]bool)
-		c.entrancePlan = make(map[string]time.Duration)
+		c.entrancePlan = make(map[string]turnEntrance)
 	}
 	var shown []ChatTurnItem // the transcript's turns; a message still being sent rises on its own
 	for _, it := range c.mergedItems {
@@ -38,7 +44,7 @@ func (c *ChatSessionController) planEntrancesLocked() {
 			return
 		}
 		for i, n := len(shown)-1, 0; i >= 0 && n < chatEntranceMax; i, n = i-1, n+1 {
-			c.entrancePlan[shown[i].ID] = time.Duration(n) * chatEntranceStagger
+			c.entrancePlan[shown[i].ID] = turnEntrance{Delay: time.Duration(n) * chatEntranceStagger}
 		}
 		return
 	}
@@ -60,20 +66,34 @@ func (c *ChatSessionController) planEntrancesLocked() {
 		if it.Role == RoleUser || c.entranceSeen[it.ID] {
 			continue
 		}
-		c.entrancePlan[it.ID] = time.Duration(n) * chatEntranceStagger
+		c.entrancePlan[it.ID] = turnEntrance{Delay: time.Duration(n) * chatEntranceStagger, Arrival: true}
 		n++
 	}
 }
 
-// claimEntranceDelay reports whether turn id is to rise, and after how long, and marks it risen. A
-// turn mounted while the reader is scrolled up does not rise. Call it on the UI thread, where the
+// claimTurnEntrance reports whether turn id is to enter, and how, and marks it entered. A turn
+// mounted while the reader is scrolled up does not. An arrival asks the next scroll to the end to
+// glide, so what was there moves up rather than jumping. Call it on the UI thread, where the
 // reader's state lives; planning runs on whichever goroutine refreshed the transcript.
-func (c *ChatSessionController) claimEntranceDelay(id string) (time.Duration, bool) {
+func (c *ChatSessionController) claimTurnEntrance(id string) (turnEntrance, bool) {
 	c.mu.Lock()
-	d, ok := c.entrancePlan[id]
+	e, ok := c.entrancePlan[id]
 	if ok {
 		delete(c.entrancePlan, id)
 	}
 	c.mu.Unlock()
-	return d, ok && c.following()
+	if !ok || !c.following() {
+		return turnEntrance{}, false
+	}
+	if e.Arrival {
+		c.glideToEnd = true
+	}
+	return e, true
+}
+
+// takeGlideToEnd reports whether the next scroll to the end glides, and spends it. UI thread only.
+func (c *ChatSessionController) takeGlideToEnd() bool {
+	g := c.glideToEnd
+	c.glideToEnd = false
+	return g
 }

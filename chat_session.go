@@ -1104,8 +1104,9 @@ type ChatSessionController struct {
 	// Entrances of transcript turns (chat_entrance.go): turns shown so far, those still to rise and
 	// after how long, and whether the first turns have shown.
 	entranceSeen      map[string]bool
-	entrancePlan      map[string]time.Duration
+	entrancePlan      map[string]turnEntrance
 	entranceStarted   bool
+	glideToEnd        bool // UI thread: an arrival mounted, so the next scroll to the end glides
 	mergedItems       []ChatTurnItem
 	expanded          map[string]bool
 	loadingOlder      bool

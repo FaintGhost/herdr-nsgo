@@ -62,7 +62,7 @@ func TestUIChatSlashCommands(t *testing.T) {
 	}
 	h.Press("id:session-send-btn")
 	h.Find("id:chat-activity-row")
-	h.Find("label:正在发送")
+	h.Find("label:发送中")
 	if len(h.Query("id:chat-delivery-status")) != 0 || len(h.Query("id:chat-sending-indicator")) != 0 {
 		t.Fatal("the composer toolbar must not carry a loading indicator; it lives in the conversation")
 	}
@@ -70,7 +70,7 @@ func TestUIChatSlashCommands(t *testing.T) {
 	h.Find("text:等待中")
 	h.Press("id:chat-steer-opt-1")
 	h.Settle()
-	h.Find("text:/^已插队$/") // the bubble's badge; the activity row reads "已插队，等待回复"
+	h.Find("text:/^已插队$/") // the bubble's badge; the activity row reads "已插队" too
 	if len(h.Query("id:chat-steer-opt-1")) != 0 {
 		t.Fatal("expected steer button hidden once message is already steered")
 	}
