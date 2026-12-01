@@ -313,6 +313,22 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 						}
 					},
 				),
+				// Machines this one relays that the phone could reach directly.
+				core.Each(
+					func() []Suggestion {
+						var mine []Suggestion
+						for _, sg := range suggestedMachines(a.instances.Get(), a.Hosts()) {
+							if sg.Via == itemFn().InstanceID {
+								mine = append(mine, sg)
+							}
+						}
+						return mine
+					},
+					func(sg Suggestion) string { return sg.Machine.ID },
+					func(cx *core.Scope, sg func() Suggestion, idx func() int) core.Node {
+						return u.suggestionRow(cx, sg)
+					},
+				),
 				// TOFU Fingerprint shield line
 				core.Show{
 					When: func() bool { return findTOFU(itemFn().InstanceID) != "" },
@@ -438,6 +454,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 	buildHost := func() Host {
 		h := Host{
 			ID:          initial.ID,
+			CoreID:      initial.CoreID,
 			Label:       strings.TrimSpace(label.Get()),
 			Target:      strings.TrimSpace(target.Get()),
 			AltTargets:  strings.TrimSpace(altTargets.Get()),
@@ -523,6 +540,12 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 		field("form-password", "SSH 密码（可选，存入系统加密钥匙串）", "留空则仅使用密钥认证", password.Get, password.Set, true),
 		field("form-privkey", "自定义 OpenSSH 私钥（可选，留空用本机密钥）", "-----BEGIN OPENSSH PRIVATE KEY-----", privKey.Get, privKey.Set, false),
 		field("form-fp", "预置主机指纹（可选，TOFU 强校验）", "SHA256:...", pinnedFP.Get, pinnedFP.Set, false),
+		core.Show{
+			When: func() bool { return initial.CoreID != "" && strings.TrimSpace(pinnedFP.Get()) == "" },
+			Then: func(cx *core.Scope) core.Node {
+				return settingsNote(cx, a, "没查到指纹，首次连接会直接记下对方的指纹。")
+			},
+		},
 		core.Show{
 			When: func() bool { return testStatus.Get() != "" },
 			Then: func(cx *core.Scope) core.Node {
@@ -617,4 +640,39 @@ func (u *uiController) pausedHostCard(cx *core.Scope, h Host) core.Node {
 			}
 		}),
 	})
+}
+
+// suggestionRow offers a machine this instance relays as a direct connection: a tap looks it up
+// through the relay and opens the add form filled in.
+func (u *uiController) suggestionRow(cx *core.Scope, sg func() Suggestion) core.Node {
+	a := u.app
+	looking := core.NewSignal(cx, false)
+	s0 := sg()
+	return settingsRow(cx, a, "suggest-"+s0.Via+"-"+s0.Machine.Name,
+		func() string { return "经 " + sg().ViaName + " 还能到 " + sg().Machine.Name },
+		func() string {
+			if looking.Get() {
+				return "正在经 " + sg().ViaName + " 查地址和指纹…"
+			}
+			return "加成直连：Mac 不在时也能连，并自动走更快的线路"
+		},
+		nil, func() {
+			if looking.Get() {
+				return
+			}
+			looking.Set(true)
+			s := sg()
+			go func() {
+				h, err := a.DiscoverHost(s.Via, s.Machine)
+				a.post(func() {
+					looking.Set(false)
+					if err != nil {
+						a.notifyToast(err.Error())
+						return
+					}
+					u.editingHost.Set(h)
+					u.showAddInstance.Set(true)
+				})
+			}()
+		})
 }

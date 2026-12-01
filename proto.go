@@ -381,7 +381,11 @@ type Host struct {
 	Password string `json:"password,omitempty"`
 	// Key is an OpenSSH private key, used before Password.
 	Key string `json:"key,omitempty"`
-	// PinnedFP optionally pins the host SSH key SHA256 fingerprint the user typed in.
+	// CoreID is the machine's core, when known before connecting (a machine added from a relay's
+	// suggestion), so its record maps to the machine while it is offline.
+	CoreID string `json:"core_id,omitempty"`
+	// PinnedFP optionally pins the host's SSH key SHA256 fingerprints, comma-separated: typed in,
+	// or read through a relay before the first direct connection.
 	PinnedFP string `json:"pinned_fp,omitempty"`
 	// UseLocalKey tells transport to authenticate using the app-managed ed25519 key.
 	UseLocalKey bool `json:"use_local_key,omitempty"`

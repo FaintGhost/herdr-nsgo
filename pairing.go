@@ -184,8 +184,19 @@ func (s *TOFUStore) Revoke(hostID string) {
 	}
 }
 
+// pinnedListed reports whether fp is one of pinned's comma-separated fingerprints: a machine has a
+// key of each type, and the dial may settle on any of them.
+func pinnedListed(pinned, fp string) bool {
+	for _, p := range strings.Split(pinned, ",") {
+		if strings.TrimSpace(p) == fp {
+			return true
+		}
+	}
+	return false
+}
+
 // NewTOFUCallback returns an ssh.HostKeyCallback enforcing silent first-connect TOFU,
-// strict pre-pin verification when pinnedFP is provided (e.g. via QR), and hard-block
+// strict pre-pin verification when pinnedFP is provided (typed in, or read through a relay), and hard-block
 // with *HostKeyMismatchError whenever a host's fingerprint changes.
 func NewTOFUCallback(store *TOFUStore, hostID, pinnedFP string) ssh.HostKeyCallback {
 	if store == nil {
@@ -209,7 +220,7 @@ func NewTOFUCallback(store *TOFUStore, hostID, pinnedFP string) ssh.HostKeyCallb
 			}
 			return nil
 		}
-		if pinnedFP != "" && pinnedFP != gotFP {
+		if pinnedFP != "" && !pinnedListed(pinnedFP, gotFP) {
 			return &HostKeyMismatchError{
 				HostID:   keyID,
 				Address:  hostname,

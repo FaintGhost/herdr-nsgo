@@ -1212,3 +1212,43 @@ func TestInstancesListRoutes(t *testing.T) {
 	app.Find("text:/^经 kr-prod · 80ms$/")
 	app.Find("text:/^192\\.168\\.1\\.5:22 · 连不上$/")
 }
+
+// A machine the Mac relays but the phone has no direct record of is offered on the Mac's card; one
+// tap looks it up through the Mac and opens the add form filled in, its host keys pinned.
+func TestSuggestPrefillsForm(t *testing.T) {
+	var a *App
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		var node core.Node
+		a, node = testSeededApp(cx)
+		snaps := a.instances.Get()
+		for i := range snaps {
+			if snaps[i].InstanceID == "mac" {
+				snaps[i].Machines = []MachineView{{Name: "us-contabo", ID: "core-us", Target: "us-contabo"}, {Name: "kr", ID: "core-kr"}}
+			}
+		}
+		a.instances.Set(snaps)
+		a.discover = func(via string, m MachineView) (Host, error) {
+			if via != "mac" || m.ID != "core-us" {
+				t.Errorf("looked up %s via %s", m.Name, via)
+			}
+			return hostFromFacts(m, machineFacts{User: "root", Port: 22,
+				Addresses: []string{"100.70.1.2:22", "203.0.113.9:22"}, Fingerprints: []string{"SHA256:edKey", "SHA256:ecKey"}}), nil
+		}
+		return node
+	}, nsgotest.Size(390, 844))
+	app.Press("id:tab-instances")
+	if n := len(app.Query("id:suggest-mac-kr")); n != 0 {
+		t.Fatal("kr is offered though the phone already reaches it directly")
+	}
+	app.ScrollIntoView("id:suggest-mac-us-contabo")
+	app.Press("id:suggest-mac-us-contabo")
+	app.WaitFor("id:instance-form", 3*time.Second)
+	for id, want := range map[string]string{"form-label": "us-contabo", "form-target": "100.70.1.2:22", "form-alt-targets": "203.0.113.9:22", "form-user": "root", "form-fp": "SHA256:edKey,SHA256:ecKey"} {
+		if got := app.Find("id:" + id).Text; got != want {
+			t.Errorf("%s = %q, want %q", id, got, want)
+		}
+	}
+	if n := len(app.Query("text:/没查到指纹/")); n != 0 {
+		t.Error("says no fingerprint was found, though two were")
+	}
+}

@@ -172,6 +172,7 @@ type App struct {
 	tofuRecords          *core.Signal[[]TOFURecord]
 	pausedHosts          *core.Signal[[]Host] // machines turned off for now (Host.Enabled false)
 	routeViews           *core.Signal[map[string][]RouteView] // each machine's routes by CoreID, refreshed every probe
+	discover             func(via string, m MachineView) (Host, error) // tests stand in for the relay lookup
 	localPubKey          *core.Signal[string]
 	toastMsg             *core.Signal[string]
 	toast                *core.Signal[toastNotice]
