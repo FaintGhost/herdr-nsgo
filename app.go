@@ -109,7 +109,7 @@ func classifyToastKind(msg string) toastKind {
 			return toastError
 		}
 	}
-	for _, kw := range []string{"已发送拒绝", "状态已变化", "离线", "请先", "剪贴板中没有", "未连上"} {
+	for _, kw := range []string{"已发送拒绝", "已经变了", "离线", "请先", "剪贴板中没有", "未连上"} {
 		if strings.Contains(low, kw) {
 			return toastWarn
 		}
@@ -220,6 +220,7 @@ type App struct {
 	onPoolSync         func()
 	transcriptResolver *TranscriptResolver
 	transcriptBackend  TranscriptBackend
+	chatSending        map[TermKey]bool // sessions with a chat send still on its way
 }
 
 // NewApp wires state, secrets, TOFU store, preferences, snippets, and starts CorePool.
@@ -1613,13 +1614,52 @@ func (a *App) SendToWithCallback(key TermKey, text string, onDone func(error)) {
 	a.sendChatWithMode(key, text, "", chatNormal, onDone)
 }
 
+// errChatSendInFlight refuses a send while the previous one to the same session is still on its way
+// (hc can hold a send for up to a minute), so two messages never race into the agent's input.
+var errChatSendInFlight = errors.New("上一条还在发送，发完再发这条；草稿已保留。")
+
+// beginChatSending marks a send to key as in flight; it reports false when one already is.
+func (a *App) beginChatSending(key TermKey) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.chatSending == nil {
+		a.chatSending = make(map[TermKey]bool)
+	}
+	if a.chatSending[key] {
+		return false
+	}
+	a.chatSending[key] = true
+	return true
+}
+
+func (a *App) endChatSending(key TermKey) {
+	a.mu.Lock()
+	delete(a.chatSending, key)
+	a.mu.Unlock()
+}
+
+// chatSendInFlight reports whether a send to key is still on its way.
+func (a *App) chatSendInFlight(key TermKey) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.chatSending[key]
+}
+
 func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMode, onDone func(error)) {
 	if strings.TrimSpace(text) == "" {
+		return
+	}
+	if !a.beginChatSending(key) {
+		a.notifyToast(errChatSendInFlight.Error())
+		if onDone != nil {
+			onDone(errChatSendInFlight)
+		}
 		return
 	}
 	// Resolve client + wire address together so direct <-> relay transitions never misroute.
 	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil {
+		a.endChatSending(key)
 		err := errors.New("该实例尚未连上，先检查实例连接。")
 		a.notifyToast(err.Error())
 		if onDone != nil {
@@ -1628,6 +1668,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 		return
 	}
 	go func() {
+		defer a.endChatSending(key)
 		// hc can hold a send while the terminal has an unfinished draft (60s by default).
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
@@ -1925,7 +1966,7 @@ func (a *App) InlineApprove(key TermKey, allow bool) {
 			return
 		}
 		if !CanInlineApprove(latest) {
-			a.notifyToast("状态已变化，已取消直操，请进终端确认。")
+			a.notifyToast("电脑上的请求已经变了，这次什么都没发送；请进终端确认。")
 			return
 		}
 		// Prefer live screen parsing so Deny accurately hits Agy option 4 or Claude option 3.

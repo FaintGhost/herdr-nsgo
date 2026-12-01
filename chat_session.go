@@ -19,16 +19,22 @@ import (
 const (
 	chatTailWindowLines      = 250
 	chatFastInitialTailLines = 80
+	chatInitialTailLines     = 24
+	// chatSnapshotRawLines bounds the transcript lines a snapshot keeps for resuming the tail.
+	chatSnapshotRawLines = 120
+	// chatSnapshotRawBytes bounds those lines' size: a snapshot is parsed for the first frame.
+	chatSnapshotRawBytes = 256 * 1024
+	// chatMinInitialItems is how many turns a first screen should show before the read widens.
+	chatMinInitialItems = 10
 )
 
+// initialTailWindowLines is how many lines a first open reads: about a screenful of turns, so
+// a cross-border link carries tens of KB instead of a 250-line window. Older turns load on scroll.
 func initialTailWindowLines(format TranscriptFormat, on string) int {
 	if format == FormatPi && on != "" {
 		return 32
 	}
-	if on != "" || format == FormatAntigravity {
-		return chatFastInitialTailLines
-	}
-	return chatTailWindowLines
+	return chatInitialTailLines
 }
 
 // TranscriptSource describes where ChatSessionController's current items came from.
@@ -58,6 +64,22 @@ type ResolvedTranscript struct {
 	Format     TranscriptFormat
 	On         string
 	KnownLines int // populated when existence probe already returned total line count
+}
+
+// MissKind says why a pane's transcript could not be identified.
+type MissKind string
+
+const (
+	// MissAmbiguous: several transcripts could belong to the pane, so none is shown.
+	MissAmbiguous MissKind = "ambiguous"
+	// MissNotStarted: no transcript has changed since the pane opened.
+	MissNotStarted MissKind = "not-started"
+)
+
+// ResolveMiss records the last definite reason a pane has no transcript.
+type ResolveMiss struct {
+	Kind       MissKind
+	Candidates int
 }
 
 // TranscriptBackend abstracts read-only RPC operations needed by TranscriptResolver and ChatSessionController.
@@ -233,6 +255,7 @@ type TranscriptResolver struct {
 	mu        sync.Mutex
 	byKey     map[TermKey]cachedTranscriptEntry
 	missAt    map[TermKey]time.Time
+	misses    map[TermKey]ResolveMiss
 	homeDirs  map[string]string // instanceID+"::"+on -> remote $HOME
 	snapshots *SnapshotStore
 }
@@ -241,6 +264,7 @@ func NewTranscriptResolver() *TranscriptResolver {
 	return &TranscriptResolver{
 		byKey:    make(map[TermKey]cachedTranscriptEntry),
 		missAt:   make(map[TermKey]time.Time),
+		misses:   make(map[TermKey]ResolveMiss),
 		homeDirs: make(map[string]string),
 	}
 }
@@ -275,6 +299,14 @@ func (r *TranscriptResolver) SetHome(instanceID, on, home string) {
 	if store != nil {
 		store.SaveHomeDir(cacheKey, clean)
 	}
+}
+
+// Miss reports the definite reason the last resolution of key found nothing.
+func (r *TranscriptResolver) Miss(key TermKey) (ResolveMiss, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m, ok := r.misses[key]
+	return m, ok
 }
 
 // Invalidate clears any cached path for key (e.g. when a file is rotated or deleted).
@@ -469,65 +501,46 @@ func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term Term
 	on, _ := SplitMachineAddr(key.Addr)
 	var resolved ResolvedTranscript
 	var ok bool
+	var miss ResolveMiss
 
 	switch kind {
 	case "claude":
-		resolved, ok = r.resolveClaude(ctx, key.InstanceID, on, terminalPIDs(term), term, backend)
+		resolved, miss, ok = r.resolveClaude(ctx, key.InstanceID, on, terminalPIDs(term), term, backend)
 	case "omp", "pi":
-		resolved, ok = r.resolvePiOmp(ctx, key, on, kind, term, backend)
+		resolved, miss, ok = r.resolvePiOmp(ctx, key, on, kind, term, backend)
 	case "codex":
-		resolved, ok = r.resolveCodex(ctx, key.InstanceID, on, term, backend)
+		resolved, miss, ok = r.resolveCodex(ctx, key.InstanceID, on, term, backend)
 	case "antigravity":
-		resolved, ok = r.resolveAntigravity(ctx, key.InstanceID, on, term, backend)
+		resolved, miss, ok = r.resolveAntigravity(ctx, key.InstanceID, on, term, backend)
 	}
 
 	r.mu.Lock()
 	if ok && resolved.Path != "" {
 		r.byKey[key] = cachedTranscriptEntry{resolved: resolved, fgPID: curPID, title: curTitle, resolvedAt: time.Now()}
 		delete(r.missAt, key)
+		delete(r.misses, key)
 	} else {
 		r.missAt[key] = time.Now()
+		if miss.Kind != "" {
+			r.misses[key] = miss
+		} else {
+			delete(r.misses, key)
+		}
 	}
 	r.mu.Unlock()
 	return resolved, ok
 }
 
-// ResolveLatestForStale bypasses stale PID/cache entries to find the most recently modified JSONL file
-// when an active working session stops growing its previously resolved file (e.g. after Claude `/clear` or `/resume`).
+// ResolveLatestForStale drops the cached path and resolves again when an active session
+// stops growing its file (e.g. after Claude `/clear` or `/resume`). Claude rewrites
+// ~/.claude/sessions/<pid>.json with the new session id, so a fresh Resolve follows it;
+// it never jumps to whichever transcript in the folder changed last.
 func (r *TranscriptResolver) ResolveLatestForStale(ctx context.Context, key TermKey, term Terminal, backend TranscriptBackend) (ResolvedTranscript, bool) {
 	kind := DetectHarnessKind(term)
 	if kind == "" || kind == "other-agent" || backend == nil {
 		return ResolvedTranscript{}, false
 	}
 	r.Invalidate(key)
-	on, _ := SplitMachineAddr(key.Addr)
-	if kind == "claude" {
-		slug := claudeProjectSlug(term.CurrentDir())
-		launchSlug := claudeProjectSlug(term.Cwd)
-		sid := extractSessionIDFromTerm(term)
-		if slug != "" || launchSlug != "" || sid != "" {
-			er, err := backend.MachineExec(ctx, key.InstanceID, ExecParams{
-				On:      on,
-				Timeout: 5.0,
-				Env: map[string]string{
-					"HC_SID":         sid,
-					"HC_SLUG":        slug,
-					"HC_LAUNCH_SLUG": launchSlug,
-				},
-				Line: `found=""; if [ -n "$HC_SLUG" ]; then found=$(ls -1t "$HOME/.claude/projects/$HC_SLUG"/*.jsonl 2>/dev/null | head -n 1); fi; if [ -z "$found" ] && [ -n "$HC_LAUNCH_SLUG" ] && [ "$HC_LAUNCH_SLUG" != "$HC_SLUG" ]; then found=$(ls -1t "$HOME/.claude/projects/$HC_LAUNCH_SLUG"/*.jsonl 2>/dev/null | head -n 1); fi; if [ -z "$found" ] && [ -n "$HC_SID" ]; then found=$(ls -1t "$HOME/.claude/projects"/*/*"$HC_SID"*.jsonl 2>/dev/null | head -n 1); fi; printf "%s\n" "$found"`,
-			})
-			if err == nil {
-				if found := firstOutputLine(er.StdoutText()); found != "" {
-					res := ResolvedTranscript{Path: found, Format: FormatClaude, On: on}
-					r.mu.Lock()
-					r.byKey[key] = cachedTranscriptEntry{resolved: res, fgPID: terminalPID(term), title: strings.TrimSpace(term.Title), resolvedAt: time.Now()}
-					delete(r.missAt, key)
-					r.mu.Unlock()
-					return res, true
-				}
-			}
-		}
-	}
 	return r.Resolve(ctx, key, term, backend)
 }
 
@@ -551,7 +564,7 @@ func (r *TranscriptResolver) probeFileLines(ctx context.Context, backend Transcr
 	return 0, false
 }
 
-func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on string, pids []uint32, term Terminal, backend TranscriptBackend) (ResolvedTranscript, bool) {
+func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on string, pids []uint32, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, bool) {
 	r.mu.Lock()
 	home := r.homeDirs[instanceID+"::"+on]
 	r.mu.Unlock()
@@ -597,12 +610,12 @@ func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on s
 	for _, pid := range pids {
 		if home != "" {
 			if res, ok := tryPIDFile(fmt.Sprintf("%s/.claude/sessions/%d.json", home, pid), home); ok {
-				return res, true
+				return res, ResolveMiss{}, true
 			}
 		}
 		if on != "" {
 			if res, ok := tryPIDFile(fmt.Sprintf(".claude/sessions/%d.json", pid), ""); ok {
-				return res, true
+				return res, ResolveMiss{}, true
 			}
 		}
 	}
@@ -611,7 +624,7 @@ func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on s
 			home = h
 			for _, pid := range pids {
 				if res, ok := tryPIDFile(fmt.Sprintf("%s/.claude/sessions/%d.json", home, pid), home); ok {
-					return res, true
+					return res, ResolveMiss{}, true
 				}
 			}
 		}
@@ -631,12 +644,14 @@ func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on s
 			}
 			direct := fmt.Sprintf("%s/.claude/projects/%s/%s.jsonl", home, s, sid)
 			if lines, ok := r.probeFileLines(ctx, backend, instanceID, on, direct); ok {
-				return ResolvedTranscript{Path: direct, Format: FormatClaude, On: on, KnownLines: lines}, true
+				return ResolvedTranscript{Path: direct, Format: FormatClaude, On: on, KnownLines: lines}, ResolveMiss{}, true
 			}
 		}
 	}
 
-	// 3. Fallback single read-only MachineExec using Env vars (falls through HC_SID -> HC_SLUG -> HC_LAUNCH_SLUG).
+	// 3. No pid file matched. An explicit session id in the folder tree is certain. Otherwise
+	// accept a transcript only when it is the single one in the pane's folder that changed
+	// since the pane opened; several mean another pane may own the newest, so none is shown.
 	er, err := backend.MachineExec(ctx, instanceID, ExecParams{
 		On:      on,
 		Timeout: 5.0,
@@ -644,19 +659,146 @@ func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on s
 			"HC_SID":         sid,
 			"HC_SLUG":        slug,
 			"HC_LAUNCH_SLUG": launchSlug,
+			"HC_PID":         pidEnv(term),
 		},
-		Line: `found=""; if [ -n "$HC_SID" ]; then found=$(ls -1t "$HOME/.claude/projects"/*/*"$HC_SID"*.jsonl 2>/dev/null | head -n 1); fi; if [ -z "$found" ] && [ -n "$HC_SLUG" ]; then found=$(ls -1t "$HOME/.claude/projects/$HC_SLUG"/*.jsonl 2>/dev/null | head -n 1); fi; if [ -z "$found" ] && [ -n "$HC_LAUNCH_SLUG" ] && [ "$HC_LAUNCH_SLUG" != "$HC_SLUG" ]; then found=$(ls -1t "$HOME/.claude/projects/$HC_LAUNCH_SLUG"/*.jsonl 2>/dev/null | head -n 1); fi; printf "%s\n" "$found"`,
+		Line: claudeFolderScript,
 	})
 	if err != nil {
-		return ResolvedTranscript{}, false
+		return ResolvedTranscript{}, ResolveMiss{}, false
 	}
-	if found := firstOutputLine(er.StdoutText()); found != "" {
-		return ResolvedTranscript{Path: found, Format: FormatClaude, On: on}, true
+	certain, cands := parseTranscriptListing(er.StdoutText())
+	if certain != "" {
+		return ResolvedTranscript{Path: certain, Format: FormatClaude, On: on}, ResolveMiss{}, true
 	}
-	return ResolvedTranscript{}, false
+	path, miss := pickFreshTranscript(cands, term.CreatedMS, parseProcStart(er.StdoutText()), nil)
+	if path == "" {
+		return ResolvedTranscript{}, miss, false
+	}
+	return ResolvedTranscript{Path: path, Format: FormatClaude, On: on}, ResolveMiss{}, true
 }
 
-func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, key TermKey, on, kind string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, bool) {
+// pidEnv is the agent process id for resolver scripts, or "" when unknown.
+func pidEnv(term Terminal) string {
+	if p := terminalPID(term); p > 0 {
+		return strconv.FormatUint(uint64(p), 10)
+	}
+	return ""
+}
+
+// claudeFolderScript prints "S<TAB>path" for a transcript named by HC_SID, or else
+// "M<TAB>mtime<TAB>path" for the newest transcripts in the pane's project folders.
+// stat -c is GNU, stat -f is BSD/macOS.
+const claudeFolderScript = `if [ -n "$HC_SID" ]; then f=$(ls -1t "$HOME/.claude/projects"/*/*"$HC_SID"*.jsonl 2>/dev/null | head -n 1); if [ -n "$f" ]; then printf 'S\t%s\n' "$f"; exit 0; fi; fi
+` + procStartSnippet + `
+for d in "$HC_SLUG" "$HC_LAUNCH_SLUG"; do [ -n "$d" ] || continue; ls -1t "$HOME/.claude/projects/$d"/*.jsonl 2>/dev/null | head -n 20 | while IFS= read -r f; do m=$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null); printf 'M\t%s\t%s\n' "$m" "$f"; done; done`
+
+// procStartSnippet prints "T<TAB>now<TAB>etime" for the agent process HC_PID, so a pane that ran
+// the agent before counts only the transcripts written since the current run started.
+const procStartSnippet = `if [ -n "$HC_PID" ]; then e=$(ps -o etime= -p "$HC_PID" 2>/dev/null | tr -d ' '); [ -n "$e" ] && printf 'T\t%s\t%s\n' "$(date +%s)" "$e"; fi`
+
+// parseElapsed reads ps's etime, "[[dd-]hh:]mm:ss", as seconds.
+func parseElapsed(s string) (int64, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0, false
+	}
+	var days int64
+	if i := strings.Index(s, "-"); i >= 0 {
+		d, err := strconv.ParseInt(s[:i], 10, 64)
+		if err != nil {
+			return 0, false
+		}
+		days, s = d, s[i+1:]
+	}
+	var total int64
+	for _, part := range strings.Split(s, ":") {
+		n, err := strconv.ParseInt(part, 10, 64)
+		if err != nil || n < 0 {
+			return 0, false
+		}
+		total = total*60 + n
+	}
+	return days*86400 + total, true
+}
+
+// parseProcStart reads procStartSnippet's line: when the agent process started, host clock.
+func parseProcStart(out string) time.Time {
+	for _, line := range strings.Split(out, "\n") {
+		parts := strings.Split(strings.TrimRight(line, "\r"), "\t")
+		if len(parts) != 3 || parts[0] != "T" {
+			continue
+		}
+		now, err := strconv.ParseInt(strings.TrimSpace(parts[1]), 10, 64)
+		el, ok := parseElapsed(parts[2])
+		if err == nil && ok && now > el {
+			return time.Unix(now-el, 0)
+		}
+	}
+	return time.Time{}
+}
+
+// parseTranscriptListing reads a resolver script's output: "S<TAB>path" names a transcript
+// that is certainly the pane's; "M<TAB>mtime<TAB>path" lists a candidate.
+func parseTranscriptListing(out string) (certain string, cands []sessionFile) {
+	seen := map[string]bool{}
+	for _, line := range strings.Split(out, "\n") {
+		parts := strings.Split(strings.TrimRight(line, "\r"), "\t")
+		switch {
+		case len(parts) == 2 && parts[0] == "S" && parts[1] != "":
+			if certain == "" {
+				certain = parts[1]
+			}
+		case len(parts) == 3 && parts[0] == "M" && parts[2] != "" && !seen[parts[2]]:
+			seen[parts[2]] = true
+			secs, err := strconv.ParseInt(strings.TrimSpace(parts[1]), 10, 64)
+			if err != nil {
+				continue
+			}
+			cands = append(cands, sessionFile{path: parts[2], written: time.Unix(secs, 0)})
+		}
+	}
+	return certain, cands
+}
+
+// pickFreshTranscript accepts a candidate only when it is the single one written since the
+// pane was created (createdMS, host clock; mtimes are host clock too, so phone clock skew is
+// irrelevant). skip drops candidates other panes own. Several fresh candidates mean another
+// pane may own the newest, so none is chosen.
+func pickFreshTranscript(cands []sessionFile, createdMS uint64, procStart time.Time, skip func(sessionFile) bool) (string, ResolveMiss) {
+	if len(cands) == 0 {
+		return "", ResolveMiss{Kind: MissNotStarted}
+	}
+	if createdMS == 0 && procStart.IsZero() {
+		return "", ResolveMiss{Kind: MissAmbiguous, Candidates: len(cands)}
+	}
+	// The later of the pane opening and the agent process starting: a pane that ran the agent
+	// before must not count the earlier run's transcript.
+	ref := time.UnixMilli(int64(createdMS))
+	if procStart.After(ref) {
+		ref = procStart
+	}
+	const slack = 2 * time.Second // mtime has whole-second precision
+	since := ref.Add(-slack)
+	var fresh []string
+	for _, c := range cands {
+		if skip != nil && skip(c) {
+			continue
+		}
+		if !c.written.Before(since) {
+			fresh = append(fresh, c.path)
+		}
+	}
+	switch len(fresh) {
+	case 1:
+		return fresh[0], ResolveMiss{}
+	case 0:
+		return "", ResolveMiss{Kind: MissNotStarted}
+	default:
+		return "", ResolveMiss{Kind: MissAmbiguous, Candidates: len(fresh)}
+	}
+}
+
+func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, key TermKey, on, kind string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, bool) {
 	instanceID := key.InstanceID
 	format := FormatPiOmp
 	if kind == "pi" {
@@ -673,9 +815,9 @@ func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, key TermKey, on, 
 			cand = path.Join(term.CurrentDir(), cand)
 		}
 		if lines, ok := r.probeFileLines(ctx, backend, instanceID, on, cand); ok {
-			return ResolvedTranscript{Path: cand, Format: format, On: on, KnownLines: lines}, true
+			return ResolvedTranscript{Path: cand, Format: format, On: on, KnownLines: lines}, ResolveMiss{}, true
 		}
-		return ResolvedTranscript{}, false
+		return ResolvedTranscript{}, ResolveMiss{}, false
 	}
 	cwd := term.CurrentDir()
 	slug := "-" + strings.Trim(reNonAlnum.ReplaceAllString(cwd, "-"), "-")
@@ -685,26 +827,27 @@ func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, key TermKey, on, 
 		slug = "--" + strings.NewReplacer("/", "-", "\\", "-", ":", "-").Replace(strings.TrimLeft(cwd, "/\\")) + "--"
 	}
 	if cwd == "" && sid == "" {
-		return ResolvedTranscript{}, false
+		return ResolvedTranscript{}, ResolveMiss{}, false
 	}
 	er, err := backend.MachineExec(ctx, instanceID, ExecParams{
 		On:      on,
 		Timeout: 5.0,
-		Env:     map[string]string{"HC_SID": sid, "HC_SLUG": slug, "HC_AGENT": agentDir},
+		Env:     map[string]string{"HC_SID": sid, "HC_SLUG": slug, "HC_AGENT": agentDir, "HC_PID": pidEnv(term)},
 		Line:    piSessionFilesScript,
 	})
 	if err != nil {
-		return ResolvedTranscript{}, false
+		return ResolvedTranscript{}, ResolveMiss{}, false
 	}
 	labeled, folder := parsePiSessionFiles(er.StdoutText())
 	var claimed map[string]bool
 	if c, ok := backend.(sessionClaimer); ok {
 		claimed = c.ClaimedSessions(key)
 	}
-	if found := pickPiSessionFile(labeled, folder, term, claimed); found != "" {
-		return ResolvedTranscript{Path: found, Format: format, On: on}, true
+	if found, miss := pickPiSessionFile(labeled, folder, term, claimed, parseProcStart(er.StdoutText())); found != "" {
+		return ResolvedTranscript{Path: found, Format: format, On: on}, ResolveMiss{}, true
+	} else {
+		return ResolvedTranscript{}, miss, false
 	}
-	return ResolvedTranscript{}, false
 }
 
 // piSessionFilesScript prints "L<TAB>mtime<TAB>path" for the session file named by $HC_SID, then
@@ -715,6 +858,7 @@ if [ -n "$HC_SID" ]; then
   f=$(ls -1t "$root"/*/*"_$HC_SID"*.jsonl 2>/dev/null | head -n 1)
   [ -n "$f" ] && printf 'L\t%s\t%s\n' "$(mtime "$f")" "$f"
 fi
+` + procStartSnippet + `
 ls -1t "$root/$HC_SLUG"/*.jsonl 2>/dev/null | head -n 12 | while IFS= read -r f; do
   printf 'D\t%s\t%s\n' "$(mtime "$f")" "$f"
 done`
@@ -763,33 +907,34 @@ const piLabelSlack = 2 * time.Minute
 // pickPiSessionFile chooses the session file for term. The alma.session label names it, but a sub-session
 // started in the same folder can leave its id on the parent's label. A labeled file that stopped being
 // written before the terminal last changed state is then not this terminal's: the newest file in the folder
-// written since, and labeled on no other terminal, is. Without a label, the newest file in the folder is.
-func pickPiSessionFile(labeled *sessionFile, folder []sessionFile, term Terminal, claimed map[string]bool) string {
+// written since, and labeled on no other terminal, is. Without a label, only the single file in the
+// folder written since the pane opened, and labeled on no other terminal, is accepted.
+func pickPiSessionFile(labeled *sessionFile, folder []sessionFile, term Terminal, claimed map[string]bool, procStart time.Time) (string, ResolveMiss) {
 	if labeled == nil {
-		if extractSessionIDFromTerm(term) == "" && len(folder) > 0 {
-			return folder[0].path
+		if extractSessionIDFromTerm(term) != "" {
+			return "", ResolveMiss{} // a named session that is not there
 		}
-		return "" // a named session that is not there, or an empty folder
+		return pickFreshTranscript(folder, term.CreatedMS, procStart, func(f sessionFile) bool { return claimed[f.id()] })
 	}
 	if term.StatusMS == nil || labeled.written.IsZero() {
-		return labeled.path
+		return labeled.path, ResolveMiss{}
 	}
 	lastChange := time.UnixMilli(int64(*term.StatusMS))
 	if !labeled.written.Before(lastChange.Add(-piLabelSlack)) {
-		return labeled.path
+		return labeled.path, ResolveMiss{}
 	}
 	for _, f := range folder {
 		if f.path == labeled.path || claimed[f.id()] {
 			continue
 		}
 		if f.written.After(labeled.written) && !f.written.Before(lastChange.Add(-piLabelSlack)) {
-			return f.path
+			return f.path, ResolveMiss{}
 		}
 	}
-	return labeled.path
+	return labeled.path, ResolveMiss{}
 }
 
-func (r *TranscriptResolver) resolveCodex(ctx context.Context, instanceID, on string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, bool) {
+func (r *TranscriptResolver) resolveCodex(ctx context.Context, instanceID, on string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, bool) {
 	sid := extractSessionIDFromTerm(term)
 	cwd := term.CurrentDir()
 	er, err := backend.MachineExec(ctx, instanceID, ExecParams{
@@ -798,19 +943,31 @@ func (r *TranscriptResolver) resolveCodex(ctx context.Context, instanceID, on st
 		Env: map[string]string{
 			"HC_SID": sid,
 			"HC_CWD": cwd,
+			"HC_PID": pidEnv(term),
 		},
-		Line: `found=""; if [ -n "$HC_SID" ]; then found=$(ls -1t "$HOME/.codex/sessions"/*/*/*/*"$HC_SID"*.jsonl 2>/dev/null | head -n 1); fi; if [ -z "$found" ]; then for f in $(ls -1t "$HOME/.codex/sessions"/*/*/*/*.jsonl 2>/dev/null | head -n 15); do head -n 1 "$f" | grep -Fq "\"cwd\":\"$HC_CWD\"" && { found="$f"; break; }; done; fi; printf "%s\n" "$found"`,
+		Line: codexSessionScript,
 	})
 	if err != nil {
-		return ResolvedTranscript{}, false
+		return ResolvedTranscript{}, ResolveMiss{}, false
 	}
-	if found := firstOutputLine(er.StdoutText()); found != "" {
-		return ResolvedTranscript{Path: found, Format: FormatCodex, On: on}, true
+	certain, cands := parseTranscriptListing(er.StdoutText())
+	if certain != "" {
+		return ResolvedTranscript{Path: certain, Format: FormatCodex, On: on}, ResolveMiss{}, true
 	}
-	return ResolvedTranscript{}, false
+	if path, miss := pickFreshTranscript(cands, term.CreatedMS, parseProcStart(er.StdoutText()), nil); path != "" {
+		return ResolvedTranscript{Path: path, Format: FormatCodex, On: on}, ResolveMiss{}, true
+	} else {
+		return ResolvedTranscript{}, miss, false
+	}
 }
 
-func (r *TranscriptResolver) resolveAntigravity(ctx context.Context, instanceID, on string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, bool) {
+// codexSessionScript prints "S<TAB>path" for the rollout named by HC_SID, else "M<TAB>mtime<TAB>path"
+// for recent rollouts whose session_meta line has the pane's cwd.
+const codexSessionScript = `if [ -n "$HC_SID" ]; then f=$(ls -1t "$HOME/.codex/sessions"/*/*/*/*"$HC_SID"*.jsonl 2>/dev/null | head -n 1); if [ -n "$f" ]; then printf 'S\t%s\n' "$f"; exit 0; fi; fi
+` + procStartSnippet + `
+ls -1t "$HOME/.codex/sessions"/*/*/*/*.jsonl 2>/dev/null | head -n 15 | while IFS= read -r f; do head -n 1 "$f" | grep -Fq "\"cwd\":\"$HC_CWD\"" || continue; m=$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null); printf 'M\t%s\t%s\n' "$m" "$f"; done`
+
+func (r *TranscriptResolver) resolveAntigravity(ctx context.Context, instanceID, on string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, bool) {
 	sid := extractSessionIDFromTerm(term)
 	cwd := term.CurrentDir()
 	launchCwd := strings.TrimSpace(term.Cwd)
@@ -827,34 +984,43 @@ func (r *TranscriptResolver) resolveAntigravity(ctx context.Context, instanceID,
 			"HC_LAUNCH_CWD": launchCwd,
 			"HC_PID":        pidStr,
 		},
-		Line: `brain="$HOME/.gemini/antigravity-cli/brain"; found=""; ` +
-			`if [ -n "$HC_SID" ] && [ -f "$brain/$HC_SID/.system_generated/logs/transcript.jsonl" ]; then found="$brain/$HC_SID/.system_generated/logs/transcript.jsonl"; fi; ` +
-			`if [ -z "$found" ] && [ -n "$HC_PID" ] && command -v lsof >/dev/null 2>&1; then ` +
-			`  cands=""; for cid in $(lsof -Fn -p "$HC_PID" 2>/dev/null | sed -En 's#^n.*/(presence|conversations|brain)/([0-9a-fA-F-]{8,}).*#\2#p' | sort -u); do ` +
-			`    tf="$brain/$cid/.system_generated/logs/transcript.jsonl"; [ -f "$tf" ] && cands="$cands $tf"; ` +
-			`  done; ` +
-			`  if [ -n "$cands" ]; then ` +
-			`    for f in $(ls -1t $cands 2>/dev/null); do head -n 1 "$f" | grep -Fq '"USER_EXPLICIT"' && { found="$f"; break; }; done; ` +
-			`    [ -z "$found" ] && found=$(ls -1t $cands 2>/dev/null | head -n 1); ` +
-			`  fi; ` +
-			`fi; ` +
-			`if [ -z "$found" ]; then ` +
-			`  list=$(ls -1t "$brain"/*/.system_generated/logs/transcript.jsonl 2>/dev/null | head -n 20); ` +
-			`  if [ -n "$HC_CWD" ]; then for f in $list; do head -n 1 "$f" | grep -Fq '"USER_EXPLICIT"' && grep -Fq "$HC_CWD" "$f" && { found="$f"; break; }; done; fi; ` +
-			`  if [ -z "$found" ] && [ -n "$HC_LAUNCH_CWD" ]; then for f in $list; do head -n 1 "$f" | grep -Fq '"USER_EXPLICIT"' && grep -Fq "$HC_LAUNCH_CWD" "$f" && { found="$f"; break; }; done; fi; ` +
-			`  if [ -z "$found" ]; then for f in $list; do head -n 1 "$f" | grep -Fq '"USER_EXPLICIT"' && { found="$f"; break; }; done; fi; ` +
-			`  if [ -z "$found" ]; then for f in $list; do if [ -z "$HC_CWD" ] || grep -Fq "$HC_CWD" "$f"; then found="$f"; break; fi; done; fi; ` +
-			`fi; ` +
-			`[ -n "$found" ] && printf "%s\n" "$found"`,
+		Line: antigravitySessionScript,
 	})
 	if err != nil {
-		return ResolvedTranscript{}, false
+		return ResolvedTranscript{}, ResolveMiss{}, false
 	}
-	if found := firstOutputLine(er.StdoutText()); found != "" {
-		return ResolvedTranscript{Path: found, Format: FormatAntigravity, On: on}, true
+	certain, cands := parseTranscriptListing(er.StdoutText())
+	if certain != "" {
+		return ResolvedTranscript{Path: certain, Format: FormatAntigravity, On: on}, ResolveMiss{}, true
 	}
-	return ResolvedTranscript{}, false
+	if path, miss := pickFreshTranscript(cands, term.CreatedMS, parseProcStart(er.StdoutText()), nil); path != "" {
+		return ResolvedTranscript{Path: path, Format: FormatAntigravity, On: on}, ResolveMiss{}, true
+	} else {
+		return ResolvedTranscript{}, miss, false
+	}
 }
+
+// antigravitySessionScript prints "S<TAB>path" when the session id names a conversation or the
+// agent process has a conversation open (lsof), else "M<TAB>mtime<TAB>path" for user conversations
+// that mention the pane's folder.
+const antigravitySessionScript = `brain="$HOME/.gemini/antigravity-cli/brain"
+mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null; }
+if [ -n "$HC_SID" ] && [ -f "$brain/$HC_SID/.system_generated/logs/transcript.jsonl" ]; then printf 'S\t%s\n' "$brain/$HC_SID/.system_generated/logs/transcript.jsonl"; exit 0; fi
+if [ -n "$HC_PID" ] && command -v lsof >/dev/null 2>&1; then
+  cands=""; for cid in $(lsof -Fn -p "$HC_PID" 2>/dev/null | sed -En 's#^n.*/(presence|conversations|brain)/([0-9a-fA-F-]{8,}).*#\2#p' | sort -u); do
+    tf="$brain/$cid/.system_generated/logs/transcript.jsonl"; [ -f "$tf" ] && cands="$cands $tf"
+  done
+  if [ -n "$cands" ]; then
+    found=""; for f in $(ls -1t $cands 2>/dev/null); do head -n 1 "$f" | grep -Fq '"USER_EXPLICIT"' && { found="$f"; break; }; done
+    [ -z "$found" ] && found=$(ls -1t $cands 2>/dev/null | head -n 1)
+    printf 'S\t%s\n' "$found"; exit 0
+  fi
+fi
+` + procStartSnippet + `
+for f in $(ls -1t "$brain"/*/.system_generated/logs/transcript.jsonl 2>/dev/null | head -n 20); do
+  head -n 1 "$f" | grep -Fq '"USER_EXPLICIT"' || continue
+  if { [ -n "$HC_CWD" ] && grep -Fq "$HC_CWD" "$f"; } || { [ -n "$HC_LAUNCH_CWD" ] && grep -Fq "$HC_LAUNCH_CWD" "$f"; }; then printf 'M\t%s\t%s\n' "$(mtime "$f")" "$f"; fi
+done`
 
 func firstOutputLine(s string) string {
 	for _, line := range strings.Split(strings.TrimSpace(s), "\n") {
@@ -893,13 +1059,14 @@ func (o optimisticMsg) matches(text string) bool {
 // optimistic send echo deduplication, collapsible card expansion state, and VT fallback.
 // All NSGo signals are bound strictly to the root app scope passed to NewChatSessionController.
 type ChatSessionController struct {
-	cx         *core.Scope
-	key        TermKey
-	backend    TranscriptBackend
-	resolver   *TranscriptResolver
-	snapshots  *SnapshotStore
-	vtFallback func() string
-	scrollHook func(animated bool)
+	cx           *core.Scope
+	key          TermKey
+	backend      TranscriptBackend
+	resolver     *TranscriptResolver
+	snapshots    *SnapshotStore
+	vtFallback   func() string
+	noTranscript string // one-line reason while source is SourceVTFallback
+	scrollHook   func(animated bool)
 
 	syncMu     sync.Mutex
 	loopCtx    context.Context
@@ -916,6 +1083,7 @@ type ChatSessionController struct {
 	format             TranscriptFormat
 	onMachine          string
 	knownLines         int
+	verifyOnOpen       bool // resumed from a snapshot: confirm the pane's session while tailing
 	firstLine          int
 	lastLine           int
 	totalLines         int
@@ -933,12 +1101,17 @@ type ChatSessionController struct {
 	deliveryModes      map[string]string
 	optimistic         []optimisticMsg
 	entered            map[string]bool // optimistic message IDs whose arrival already played
-	mergedItems        []ChatTurnItem
-	expanded           map[string]bool
-	loadingOlder       bool
-	staleWorkingPolls  int
-	lastStaleRecheck   time.Time
-	lastFallbackRetry  time.Time
+	// Entrances of transcript turns (chat_entrance.go): turns shown so far, those still to rise and
+	// after how long, and whether the first turns have shown.
+	entranceSeen      map[string]bool
+	entrancePlan      map[string]time.Duration
+	entranceStarted   bool
+	mergedItems       []ChatTurnItem
+	expanded          map[string]bool
+	loadingOlder      bool
+	staleWorkingPolls int
+	lastStaleRecheck  time.Time
+	lastFallbackRetry time.Time
 
 	// Root-scope reactive signals (non-nil when cx != nil).
 	rev         *core.Signal[uint64]
@@ -1001,8 +1174,8 @@ func (c *ChatSessionController) SeedFromSnapshot(store *SnapshotStore, live *Ter
 		c.mu.Unlock()
 		return false
 	}
-	// Always let live Resolve verify the active JSONL path on open so `/clear` or `/resume`
-	// in the same terminal pane never stays pinned to an old session file!
+	// Let the next sync verify which session the pane runs (so `/resume` in the same pane never
+	// stays pinned to an old file); it does so alongside reading the new lines.
 	c.resolver.Invalidate(c.key)
 	src := snap.Source
 	// A live turn or a newer status means this snapshot can open the reader
@@ -1016,7 +1189,22 @@ func (c *ChatSessionController) SeedFromSnapshot(store *SnapshotStore, live *Ter
 	}
 	c.source = src
 	c.cachedSnapshot = true
-	c.parsedItems = append([]ChatTurnItem(nil), snap.Items...)
+	resumable := src == SourceJSONL && snap.ResolvedPath != "" && len(snap.RawLines) > 0 &&
+		snap.FirstLine > 0 && snap.LastLine == snap.FirstLine+len(snap.RawLines)-1
+	if resumable {
+		// Resume the reader's window: the next sync reads only lines after LastLine.
+		c.resolvedPath = snap.ResolvedPath
+		c.format = snap.Format
+		c.onMachine = snap.OnMachine
+		c.firstLine = snap.FirstLine
+		c.lastLine = snap.LastLine
+		c.totalLines = snap.TotalLines
+		c.rawLines = append([]string(nil), snap.RawLines...)
+		c.parsedItems = c.parseLinesLocked(snap.Format, c.rawLines, c.firstLine)
+		c.verifyOnOpen = true
+	} else {
+		c.parsedItems = append([]ChatTurnItem(nil), snap.Items...)
+	}
 	if snap.ContextUsage.Valid() {
 		c.contextUsage = snap.ContextUsage
 	}
@@ -1377,15 +1565,30 @@ func (c *ChatSessionController) SetScrollHook(fn func(animated bool)) {
 }
 
 func (c *ChatSessionController) persistSnapshotLocked() {
-	if c.snapshots == nil || len(c.parsedItems) == 0 {
+	if c.snapshots == nil || len(c.parsedItems) == 0 || c.source == SourceVTFallback {
 		return
 	}
+	// Keep the newest lines within both bounds; they stay contiguous up to lastLine.
+	raw := c.rawLines
+	keep, size := 0, 0
+	for i := len(raw) - 1; i >= 0 && keep < chatSnapshotRawLines; i-- {
+		if size+len(raw[i]) > chatSnapshotRawBytes {
+			break
+		}
+		size += len(raw[i])
+		keep++
+	}
+	first := c.firstLine + len(raw) - keep
+	raw = raw[len(raw)-keep:]
 	snap := ChatSnapshot{
 		Source:       c.source,
 		Format:       c.format,
 		ResolvedPath: c.resolvedPath,
 		OnMachine:    c.onMachine,
 		LastLine:     c.lastLine,
+		FirstLine:    first,
+		TotalLines:   c.totalLines,
+		RawLines:     append([]string(nil), raw...),
 		Items:        append([]ChatTurnItem(nil), c.parsedItems...),
 		ContextUsage: c.contextUsage,
 		UpdatedMS:    time.Now().UnixMilli(),
@@ -1566,6 +1769,13 @@ func (c *ChatSessionController) Items() []ChatTurnItem {
 	out := make([]ChatTurnItem, len(c.mergedItems))
 	copy(out, c.mergedItems)
 	return out
+}
+
+// itemCount is how many turns the conversation holds now (not reactive).
+func (c *ChatSessionController) itemCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.mergedItems)
 }
 
 // Source returns the current transcript source (JSONL, VT fallback, or loading).
@@ -1761,6 +1971,7 @@ func (c *ChatSessionController) rebuildMergedLocked() {
 		})
 	}
 	c.mergedItems = merged
+	c.planEntrancesLocked()
 }
 
 // RefreshAsync triggers a non-overlapping background refresh tied to the controller's lifecycle context.
@@ -1845,7 +2056,44 @@ func (c *ChatSessionController) RefreshSync(ctx context.Context) error {
 	if lastLine <= 0 {
 		return c.loadInitialJSONLWindow(ctx, curPath, curFmt, curOn)
 	}
-	return c.tailJSONLFromLastLine(ctx, curPath, curFmt, curOn, lastLine)
+	c.mu.Lock()
+	verify := c.verifyOnOpen
+	c.verifyOnOpen = false
+	c.mu.Unlock()
+	if !verify {
+		return c.tailJSONLFromLastLine(ctx, curPath, curFmt, curOn, lastLine)
+	}
+	// Resumed from a snapshot: read the new lines and confirm the pane's session at the same time,
+	// so a reopen costs one round trip; a pane that now runs another session reloads from it.
+	type verified struct {
+		res ResolvedTranscript
+		ok  bool
+	}
+	check := make(chan verified, 1)
+	key := c.currentKey()
+	go func() {
+		at, found := c.backend.FindTerminal(key)
+		if !found {
+			check <- verified{}
+			return
+		}
+		res, ok := c.resolver.Resolve(ctx, key, at.Terminal, c.backend)
+		check <- verified{res, ok}
+	}()
+	err := c.tailJSONLFromLastLine(ctx, curPath, curFmt, curOn, lastLine)
+	v := <-check
+	if !v.ok || v.res.Path == "" || v.res.Path == curPath && v.res.On == curOn {
+		return err
+	}
+	c.mu.Lock()
+	c.resolvedPath, c.format, c.onMachine = v.res.Path, v.res.Format, v.res.On
+	c.knownLines = v.res.KnownLines
+	c.firstLine, c.lastLine, c.totalLines = 0, 0, 0
+	c.rawLines = nil
+	c.parsedItems = nil
+	c.rebuildMergedLocked()
+	c.mu.Unlock()
+	return c.loadInitialJSONLWindow(ctx, v.res.Path, v.res.Format, v.res.On)
 }
 
 // readWindowAdaptive halves Limit if oversized lines hit herdr-core's 8 MiB file.read response cap.
@@ -1974,45 +2222,50 @@ func (c *ChatSessionController) loadInitialJSONLWindow(ctx context.Context, path
 		return err
 	}
 
-	chunkLines := splitJSONLLines(win.Text)
-	parsed := ParseTranscriptLinesAt(format, chunkLines, win.First)
-	if format == FormatPi && on != "" && win.First > 1 && len(parsed) == 0 {
-		// Long runs of metadata can fill the small first read without a displayable turn.
-		if wider, err := c.readWindowAdaptive(ctx, path, on, total, chatFastInitialTailLines); err == nil {
+	var chunkLines []string
+	var skills []slashEntry
+	// commit shows a window: the first one at once (it holds the newest turns), and a wider one
+	// after it when the first held too few turns, so the extra read never delays the first paint.
+	commit := func(w FileReadResult) []ChatTurnItem {
+		chunkLines = splitJSONLLines(w.Text)
+		usage := ParseTranscriptUsage(format, chunkLines)
+		skills = nil
+		if format == FormatPi {
+			skills = piSkillManifest(chunkLines)
+		}
+		c.mu.Lock()
+		if w.First <= 1 {
+			c.seedEffort = ""
+			c.seedModel = ""
+		}
+		c.piSkills = skills
+		c.resolvedPath = path
+		c.format = format
+		c.onMachine = on
+		c.source = SourceJSONL
+		c.cachedSnapshot = false
+		c.firstLine = w.First
+		c.lastLine = w.Last
+		c.totalLines = w.Lines
+		c.rawLines = chunkLines
+		c.parsedItems = c.parseLinesLocked(format, chunkLines, w.First)
+		if usage.Valid() {
+			c.contextUsage = usage
+		}
+		c.rebuildMergedLocked()
+		c.persistSnapshotLocked()
+		items := c.parsedItems
+		c.mu.Unlock()
+		c.bumpRev(true)
+		return items
+	}
+	if shown := commit(win); win.First > 1 && len(shown) < chatMinInitialItems && !c.isClosed() {
+		// Long runs of metadata can fill the small first read with too few displayable turns.
+		if wider, err := c.readWindowAdaptive(ctx, path, on, total, 3*initialTailWindowLines(format, on)); err == nil && !c.isClosed() {
 			win = wider
-			chunkLines = splitJSONLLines(win.Text)
-			parsed = ParseTranscriptLinesAt(format, chunkLines, win.First)
+			commit(win)
 		}
 	}
-	usage := ParseTranscriptUsage(format, chunkLines)
-	var skills []slashEntry
-	if format == FormatPi {
-		skills = piSkillManifest(chunkLines)
-	}
-
-	c.mu.Lock()
-	if win.First <= 1 {
-		c.seedEffort = ""
-		c.seedModel = ""
-	}
-	c.piSkills = skills
-	c.resolvedPath = path
-	c.format = format
-	c.onMachine = on
-	c.source = SourceJSONL
-	c.cachedSnapshot = false
-	c.firstLine = win.First
-	c.lastLine = win.Last
-	c.totalLines = win.Lines
-	c.rawLines = chunkLines
-	c.parsedItems = c.parseLinesLocked(format, chunkLines, win.First)
-	if usage.Valid() {
-		c.contextUsage = usage
-	}
-	c.rebuildMergedLocked()
-	c.persistSnapshotLocked()
-	c.mu.Unlock()
-	c.bumpRev(true)
 	// Read Pi/OMP session header when tail window skipped lines 1..N so initial
 	// thinking_level_change (e.g. high), model_change, and skill manifest are never missed.
 	if (format == FormatPi || format == FormatPiOmp) && win.First > 1 {
@@ -2268,45 +2521,70 @@ func (c *ChatSessionController) applyVTFallback() {
 	if c.isClosed() {
 		return
 	}
+	reason := c.noTranscriptReasonFor()
 	c.mu.Lock()
-	if c.source == SourceJSONL && len(c.parsedItems) > 0 {
+	if c.closed || c.source == SourceJSONL && len(c.parsedItems) > 0 {
 		c.mu.Unlock()
 		return
 	}
-	c.mu.Unlock()
-	raw := ""
-	if c.vtFallback != nil {
-		raw = c.vtFallback()
-	}
-	if strings.TrimSpace(raw) == "" && c.backend != nil && !c.isClosed() {
-		c.mu.Lock()
-		parentCtx := c.loopCtx
-		c.mu.Unlock()
-		if parentCtx == nil {
-			parentCtx = context.Background()
-		}
-		rctx, cancel := context.WithTimeout(parentCtx, 4*time.Second)
-		if rr, err := c.backend.ReadTerminal(rctx, c.currentKey(), 400); err == nil {
-			raw = rr.Text
-		}
-		cancel()
-	}
-	if c.isClosed() {
-		return
-	}
-	parsed := ParseVTTranscript(raw)
-	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
-		return
-	}
+	// No transcript: the session screen shows the real terminal instead. Terminal text is never
+	// re-parsed into chat bubbles, and this state is never saved as a chat snapshot.
+	changed := c.source != SourceVTFallback || c.noTranscript != reason || len(c.parsedItems) > 0
 	c.source = SourceVTFallback
 	c.cachedSnapshot = false
-	c.parsedItems = parsed
+	c.parsedItems = nil
+	c.noTranscript = reason
 	c.rebuildMergedLocked()
-	c.persistSnapshotLocked()
 	c.mu.Unlock()
-	c.bumpRev(false)
+	if changed {
+		c.bumpRev(false)
+	}
+}
+
+// noTranscriptReasonFor explains, in one line, why this pane definitely has no readable transcript:
+// the resolver found several candidates or none started since the pane opened. Anything else
+// (terminal metadata not here yet, a read that failed) is not definite and yields "".
+func (c *ChatSessionController) noTranscriptReasonFor() string {
+	key := c.currentKey()
+	if c.resolver == nil {
+		return ""
+	}
+	miss, ok := c.resolver.Miss(key)
+	if !ok {
+		return ""
+	}
+	name := "agent"
+	if c.backend != nil {
+		if at, found := c.backend.FindTerminal(key); found {
+			if label := harnessDisplayName(DetectHarnessKind(at.Terminal)); label != "" {
+				name = label
+			}
+		}
+	}
+	switch miss.Kind {
+	case MissAmbiguous:
+		if miss.Candidates > 1 {
+			return fmt.Sprintf("这个目录里有 %d 个 %s 会话，认不出是哪一个，先显示终端；在这个窗格发一条消息后就能认出来", miss.Candidates, name)
+		}
+		return fmt.Sprintf("认不出这个窗格是哪个 %s 会话，先显示终端", name)
+	case MissNotStarted:
+		return fmt.Sprintf("还没找到这个窗格的 %s 对话记录，先显示终端", name)
+	}
+	return ""
+}
+
+// NoTranscriptReason is the one-line reason the pane has no transcript, or "" when it has one.
+func (c *ChatSessionController) NoTranscriptReason() string {
+	if c.rev != nil {
+		_ = c.rev.Get()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// A message the user just sent stays in view until its transcript shows up.
+	if c.source != SourceVTFallback || len(c.optimistic) > 0 || c.pendingReply.id != "" {
+		return ""
+	}
+	return c.noTranscript
 }
 
 func splitJSONLLines(text string) []string {

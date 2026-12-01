@@ -1119,7 +1119,11 @@ func TestStaleClaudeClearRotationSelfHealsAndClearsSpinner(t *testing.T) {
 		t.Fatal("expected sameTail to clear cachedSnapshot so header spinner never gets stuck")
 	}
 
-	// 2nd stale poll while working -> self-heals via ResolveLatestForStale and switches to new #664 JSONL!
+	// /clear or /resume in this pane: Claude rewrites ~/.claude/sessions/<pid>.json with the
+	// new id, so the 2nd stale poll while working re-resolves through it to the #664 JSONL.
+	fb.mu.Lock()
+	fb.files["::/Users/dev/.claude/sessions/4200.json"] = []string{`{"pid":4200,"sessionId":"new-664","cwd":"/repo"}`}
+	fb.mu.Unlock()
 	if err := ctrl.RefreshSync(t.Context()); err != nil {
 		t.Fatalf("stale recheck RefreshSync: %v", err)
 	}

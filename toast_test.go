@@ -18,7 +18,7 @@ func TestClassifyToastKind(t *testing.T) {
 		{"已复制链接：https://example.com", toastSuccess},
 		{"已切换模型：Claude Opus 4.7", toastSuccess},
 		{"已发送拒绝", toastWarn},
-		{"状态已变化，已取消直操，请进终端确认。", toastWarn},
+		{"电脑上的请求已经变了，这次什么都没发送；请进终端确认。", toastWarn},
 		{"实例离线，附件和文字已保留在草稿中。", toastWarn},
 		{"插队失败：connection reset", toastError},
 		{"无法拍照：permission denied", toastError},
@@ -132,6 +132,10 @@ func TestSettingsShowsNotificationPermissionPromptWhenNotGranted(t *testing.T) {
 	var app *App
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a, root := testSeededApp(cx)
+		// Startup asks for the permission on a real 600 ms timer, which the harness grants: once
+		// the launch's frames take that long (under -race they do), the prompt this test looks
+		// for is gone. Marked as asked already, that request returns without asking.
+		a.notifPrompted = true
 		app = a
 		return root
 	}, nsgotest.Size(390, 844))

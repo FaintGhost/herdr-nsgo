@@ -10,6 +10,13 @@ updates:
   channel: direct
   automatic: true
 
+# The app's first frame repeats this screen and plays its exit (launch.go): keep them in step.
+launch_screen:
+  background: "#F5F5F7"
+  image: assets/Launch.png
+  dark:
+    background: "#0D0D0F"
+
 android:
   loopback_cleartext: true
   permissions: [CAMERA, RECORD_AUDIO, POST_NOTIFICATIONS]

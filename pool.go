@@ -218,7 +218,14 @@ func isExplicitCompletionTerminal(t Terminal) bool {
 	if t.Status != nil && t.Status.State == "done" {
 		return true
 	}
-	return t.Finished() && IsAgentTerminal(t)
+	return t.Finished() && ranAsAgent(t) && (t.Reason == nil || *t.Reason != "killed")
+}
+
+// ranAsAgent reports whether the terminal's own program was an agent, by its template or argv.
+// A shell an agent once ran in keeps that agent's labels after it leaves; its ending is the
+// shell's, not a report.
+func ranAsAgent(t Terminal) bool {
+	return IsAgentTerminal(Terminal{Argv: t.Argv, Template: t.Template})
 }
 
 // completionSignature uniquely identifies one completion event so reading/acknowledging it stays dismissed
@@ -976,9 +983,20 @@ func (w *coreWorker) run(ctx context.Context) {
 		}
 
 		latency := time.Since(start).Milliseconds()
+		// machine.list goes out together with events.subscribe: they are independent, and on a
+		// long link the first home list then costs one round trip after hello, not two. Machines
+		// (short 3s budget) still arrive before the first emit so cross-core dedup has MachineView.ID.
+		machinesCh := make(chan []MachineView, 1)
+		go func() {
+			mctx, mcancel := context.WithTimeout(ctx, 3*time.Second)
+			defer mcancel()
+			ms, _ := c.Machines(mctx)
+			machinesCh <- ms
+		}()
 		sctx, scancel := context.WithTimeout(ctx, 15*time.Second)
 		sub, subErr := c.Subscribe(sctx)
 		scancel()
+		initMachines := <-machinesCh
 		if subErr != nil {
 			_ = c.Close()
 			w.setState(stateFailed, explain(subErr))
@@ -988,11 +1006,6 @@ func (w *coreWorker) run(ctx context.Context) {
 			attempt++
 			continue
 		}
-
-		// Fetch initial machines (short 3s budget) before first emit so cross-core dedup has MachineView.ID immediately.
-		mctx, mcancel := context.WithTimeout(ctx, 3*time.Second)
-		initMachines, _ := c.Machines(mctx)
-		mcancel()
 
 		// Connected & subscribed!
 		attempt = 0

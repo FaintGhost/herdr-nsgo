@@ -57,3 +57,41 @@ func TestChildCompletionsStayOutOfInbox(t *testing.T) {
 		t.Fatalf("a finishing sub-session must not notify, got %+v", alerts)
 	}
 }
+
+// A shell pane an agent once ran in keeps the agent's alma.session label after the agent leaves.
+// When that shell later exits or is closed, nothing reported: only a terminal whose own program
+// was the agent, and that exited on its own, brings a completion to the inbox.
+func TestClosedShellsStayOutOfInbox(t *testing.T) {
+	exited, killed := "exited", "killed"
+	zero, sigterm := 0, 143
+	finished := uint64(1)
+	claudeTpl := "claude"
+	snaps := []InstanceSnapshot{{
+		InstanceID: "mac", InstanceName: "mac", CoreID: "core-mac", Online: true,
+		Terminals: []Terminal{
+			{Address: "t43", State: "finished", Argv: []string{"/bin/zsh", "-l"}, Reason: &exited, ExitCode: &zero, FinishedMS: &finished,
+				Labels: map[string]string{"alma.session": "claude:id:17b9f474"}},
+			{Address: "t42", State: "finished", Argv: []string{"/bin/zsh", "-l"}, Reason: &exited, ExitCode: &sigterm, FinishedMS: &finished,
+				Labels: map[string]string{"alma.session": "claude:id:4a53248e"}},
+			{Address: "t14", State: "finished", Argv: []string{"/bin/bash"}, Reason: &killed, FinishedMS: &finished,
+				Labels: map[string]string{"alma.session": "pi:id:01a21fda"}},
+			{Address: "t60", State: "finished", Argv: []string{"claude", "-p", "fix it"}, Template: &claudeTpl, Reason: &exited, ExitCode: &zero, FinishedMS: &finished},
+			{Address: "t61", State: "finished", Argv: []string{"codex", "exec", "review"}, Reason: &killed, FinishedMS: &finished},
+		},
+	}}
+
+	var a *App
+	nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a = NewApp(cx)
+		a.SeedSnapshots(snaps)
+		return core.View{}
+	}, nsgotest.Size(390, 844))
+
+	var done []string
+	for _, it := range a.AggregatedCompleted() {
+		done = append(done, it.Key.Addr)
+	}
+	if len(done) != 1 || done[0] != "t60" {
+		t.Fatalf("only the agent run that exited on its own reports, got %v", done)
+	}
+}

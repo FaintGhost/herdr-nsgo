@@ -148,6 +148,13 @@ func TestUIMoshiGlassComposerDiffSheetQuickSwitcherAndSubagents(t *testing.T) {
 				"::/Users/dev/.claude/sessions/34488.json": {
 					`{"pid":34488,"sessionId":"sess-moshi","cwd":"/Volumes/ExternalSSD/workspace/herdr-nsgo"}`,
 				},
+				// The child pane runs in the parent's folder; its own pid file names its session.
+				"::/Users/dev/.claude/sessions/34499.json": {
+					`{"pid":34499,"sessionId":"sess-moshi-child","cwd":"/Volumes/ExternalSSD/workspace/herdr-nsgo"}`,
+				},
+				"::/Users/dev/.claude/projects/-Volumes-ExternalSSD-workspace-herdr-nsgo/sess-moshi-child.jsonl": {
+					`{"type":"assistant","uuid":"c1","message":{"id":"cm1","model":"claude-opus-4-7","role":"assistant","content":[{"type":"text","text":"正在审阅 diff"}]}}`,
+				},
 				"::" + claudePath: {
 					`{"type":"user","uuid":"u1","message":{"role":"user","content":"重构聊天界面"}}`,
 					`{"type":"assistant","uuid":"a1","message":{"id":"m1","model":"claude-opus-4-7","role":"assistant","content":[{"type":"tool_use","id":"tu1","name":"Edit","input":{"file_path":"/repo/screen_chat.go","old_string":"oldUI()","new_string":"moshiGlassUI()"}}]}}`,

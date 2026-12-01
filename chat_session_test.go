@@ -165,37 +165,38 @@ func TestChatSessionResolverPaginationTailAndOptimisticDedup(t *testing.T) {
 		t.Fatalf("expected SourceJSONL, got %v", ctrl.Source())
 	}
 	items := ctrl.Items()
-	if len(items) != 250 {
-		t.Fatalf("expected initial tail window of 250 items, got %d", len(items))
+	// A first open reads about a screenful (24 lines), not a 250-line window.
+	if len(items) != 24 {
+		t.Fatalf("expected initial tail window of 24 items, got %d", len(items))
 	}
-	if !strings.Contains(items[0].Text, "351") || !strings.Contains(items[len(items)-1].Text, "600") {
-		t.Fatalf("expected tail window lines 351..600, got first=%q last=%q", items[0].Text, items[len(items)-1].Text)
+	if !strings.Contains(items[0].Text, "577") || !strings.Contains(items[len(items)-1].Text, "600") {
+		t.Fatalf("expected tail window lines 577..600, got first=%q last=%q", items[0].Text, items[len(items)-1].Text)
 	}
-	if !ctrl.HasOlder() || ctrl.OlderRemaining() != 350 {
-		t.Fatalf("expected HasOlder=true remaining=350, got %v / %d", ctrl.HasOlder(), ctrl.OlderRemaining())
+	if !ctrl.HasOlder() || ctrl.OlderRemaining() != 576 {
+		t.Fatalf("expected HasOlder=true remaining=576, got %v / %d", ctrl.HasOlder(), ctrl.OlderRemaining())
 	}
 
-	// 2. LoadOlder prepends 250 earlier lines (lines 101..350 -> total 500 items).
+	// 2. LoadOlder prepends 250 earlier lines (lines 327..576 -> total 274 items).
 	if err := ctrl.LoadOlderSync(ctx); err != nil {
 		t.Fatalf("LoadOlderSync: %v", err)
 	}
 	items = ctrl.Items()
-	if len(items) != 500 || !strings.Contains(items[0].Text, "101") || ctrl.OlderRemaining() != 100 {
-		t.Fatalf("expected 500 items starting at 101 with 100 remaining, got len=%d first=%q rem=%d", len(items), items[0].Text, ctrl.OlderRemaining())
+	if len(items) != 274 || !strings.Contains(items[0].Text, "327") || ctrl.OlderRemaining() != 326 {
+		t.Fatalf("expected 274 items starting at 327 with 326 remaining, got len=%d first=%q rem=%d", len(items), items[0].Text, ctrl.OlderRemaining())
 	}
 
 	// 3. Idle EOF tailing MUST query offset=600 (never offset=601 > lines!) and NOT fail or drop to VT fallback.
 	if err := ctrl.RefreshSync(ctx); err != nil {
 		t.Fatalf("EOF RefreshSync failed: %v", err)
 	}
-	if ctrl.Source() != SourceJSONL || len(ctrl.Items()) != 500 {
+	if ctrl.Source() != SourceJSONL || len(ctrl.Items()) != 274 {
 		t.Fatalf("EOF RefreshSync corrupted state: source=%v len=%d", ctrl.Source(), len(ctrl.Items()))
 	}
 
 	// 4. Optimistic echo & automatic deduplication once JSONL appends the user turn + reply!
 	ctrl.AddOptimisticUser("fix bug now")
 	items = ctrl.Items()
-	if len(items) != 501 || !items[len(items)-1].Optimistic || items[len(items)-1].Text != "fix bug now" {
+	if len(items) != 275 || !items[len(items)-1].Optimistic || items[len(items)-1].Text != "fix bug now" {
 		t.Fatalf("expected optimistic user message at tail, got %+v", items[len(items)-1])
 	}
 
@@ -210,8 +211,8 @@ func TestChatSessionResolverPaginationTailAndOptimisticDedup(t *testing.T) {
 		t.Fatalf("tail RefreshSync after append: %v", err)
 	}
 	items = ctrl.Items()
-	// 500 + 1 deduplicated user + 1 assistant = 502 (optimistic echo merged cleanly!).
-	if len(items) != 502 || items[len(items)-2].Optimistic || items[len(items)-1].Text != "bug fixed!" {
+	// 274 + 1 deduplicated user + 1 assistant = 276 (optimistic echo merged cleanly!).
+	if len(items) != 276 || items[len(items)-2].Optimistic || items[len(items)-1].Text != "bug fixed!" {
 		t.Fatalf("expected optimistic echo deduplicated into 502 items, got len=%d tail=%+v", len(items), items[len(items)-2:])
 	}
 
@@ -230,7 +231,8 @@ func TestChatSessionResolverPaginationTailAndOptimisticDedup(t *testing.T) {
 		t.Fatalf("expected cached transcript path (0 extra MachineExec), got %d", backend.execCalls)
 	}
 
-	// 6. Missing JSONL seamlessly falls back to VT transcript parser!
+	// 6. No JSONL: the controller reports it and never turns the screen text into chat items;
+	// the session screen shows the real terminal instead.
 	vtCtrl := NewChatSessionController(nil, shellKey, backend, resolver, func() string {
 		return "❯ ls -la\n● total 8"
 	})
@@ -238,8 +240,8 @@ func TestChatSessionResolverPaginationTailAndOptimisticDedup(t *testing.T) {
 	if err := vtCtrl.RefreshSync(ctx); err != nil {
 		t.Fatalf("vt fallback RefreshSync: %v", err)
 	}
-	if vtCtrl.Source() != SourceVTFallback || len(vtCtrl.Items()) != 2 {
-		t.Fatalf("expected SourceVTFallback with 2 items, got source=%v items=%+v", vtCtrl.Source(), vtCtrl.Items())
+	if vtCtrl.Source() != SourceVTFallback || len(vtCtrl.Items()) != 0 {
+		t.Fatalf("expected SourceVTFallback with no items, got source=%v items=%+v", vtCtrl.Source(), vtCtrl.Items())
 	}
 }
 

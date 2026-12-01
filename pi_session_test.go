@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPiTranscriptMatchesExactWorkspace(t *testing.T) {
@@ -29,7 +30,7 @@ func TestPiTranscriptMatchesExactWorkspace(t *testing.T) {
 		return ExecResult{Stdout: base64.StdEncoding.EncodeToString(out)}, err
 	}}
 	for _, tc := range []struct{ cwd, id, want string }{{"/repo/my app.v2", "", path}, {"/repo/my app.v2", "absent-123", ""}, {"/repo/other", "", ""}} {
-		term := Terminal{Cwd: tc.cwd, Argv: []string{"pi"}}
+		term := Terminal{Cwd: tc.cwd, Argv: []string{"pi"}, CreatedMS: uint64(time.Now().Add(-time.Minute).UnixMilli())}
 		if tc.id != "" {
 			term.Argv = append(term.Argv, "--session", tc.id)
 		}

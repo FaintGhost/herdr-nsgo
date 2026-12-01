@@ -13,6 +13,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/ui"
 )
 
 func main() { nsgo.Run(Root) }
@@ -26,12 +27,20 @@ const (
 // uiController owns reactive navigation, modal state, and the active SessionTerminal / ChatSessionController lifecycle.
 type uiController struct {
 	app             *App
+	rootCx          *core.Scope // the root scope: layout animations go to its tree
+	// sessionMountKey is the session the mounted session page was built for: its MatchID names it,
+	// and switching sessions inside the page keeps the page. openedFromRow asks that page to fade
+	// its content in once it has opened out of the row.
+	sessionMountKey TermKey
+	openedFromRow   bool
+	launch          launchRise // the home screen's rise at launch, spent by the first one
 	activeTab       *core.Signal[string] // home, inbox, instances
 	activeSession   *core.Signal[TermKey]
 	activeTerm      *core.Signal[*SessionTerminal]
 	activeChat      *core.Signal[*ChatSessionController]
 	sessionMode     *core.Signal[string] // "chat" or "vt"
 	sessionModes    map[TermKey]string   // per-session remembered mode during app session
+	autoTerminal    map[TermKey]string   // sessions shown as terminal because they have no transcript -> reason
 	subPage         *core.Signal[string] // "", settings, tokens
 	showNewSession  *core.Signal[bool]
 	failoverToastAt map[string]time.Time // CanonicalID -> last relay-fallback notice
@@ -62,16 +71,22 @@ func RootWithApp(cx *core.Scope, app *App) core.Node {
 	return node
 }
 
+// vtInitialHistory is how many history lines a terminal attach asks for first: a few screens,
+// about 30 KB, so a long link shows the terminal quickly. Scrolling up loads more (doubling).
+const vtInitialHistory = 300
+
 func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 	registerAppFonts(cx)
 	u := &uiController{
 		app:             app,
+		rootCx:          cx,
 		activeTab:       core.NewSignal(cx, "home"),
 		activeSession:   core.NewSignal(cx, TermKey{}),
 		activeTerm:      core.NewSignal[*SessionTerminal](cx, nil),
 		activeChat:      core.NewSignal[*ChatSessionController](cx, nil),
 		sessionMode:     core.NewSignal(cx, "chat"),
 		sessionModes:    make(map[TermKey]string),
+		autoTerminal:    make(map[TermKey]string),
 		subPage:         core.NewSignal(cx, ""),
 		showNewSession:  core.NewSignal(cx, false),
 		showAddInstance: core.NewSignal(cx, false),
@@ -81,6 +96,8 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		warmPrefetch:    make(map[TermKey]prefetchedTranscript),
 		prefetchInFly:   make(map[TermKey]bool),
 	}
+
+	u.followTranscriptAvailability(cx)
 
 	app.OnPoolSync(func() {
 		cur := u.activeSession.Get()
@@ -130,7 +147,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		// If a session auto-opened in VT before terminal metadata arrived (e.g. cold reconnect
 		// or freshly spawned agent) and the user never manually chose VT, upgrade to Chat mode.
 		if u.sessionMode.Get() == "vt" {
-			if _, explicit := u.sessionModes[cur]; !explicit {
+			if _, explicit := u.sessionModes[cur]; !explicit && u.autoTerminal[cur] == "" {
 				if at, ok := app.FindTerminal(cur); ok && IsAgentTerminal(at.Terminal) {
 					u.sessionMode.Set("chat")
 				}
@@ -297,6 +314,11 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		return len(app.instances.Get()) > 0 || len(app.Hosts()) > 0
 	}
 
+	// A phone opens from its launch screen: cover the first frame with it and let it go (launch.go).
+	launches := !ui.ReduceMotion(cx) && !isWide()
+	launchCovering := core.NewSignal(cx, launches)
+	u.launch.active = launches
+
 	return core.View{
 		StyleFunc: func() core.Style {
 			pal := app.paletteOf(cx)
@@ -402,8 +424,46 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 			},
 			// Root-level floating toast overlay (zero layout shift across all screens & sheets)
 			FloatingToastOverlay(cx, app),
+			// The launch screen's hand-over to the app (launch.go), over everything, once.
+			core.Show{
+				When: launchCovering.Get,
+				Then: func(cx *core.Scope) core.Node { return launchCover(cx, func() { launchCovering.Set(false) }) },
+			},
 		},
 	}, u
+}
+
+// followTranscriptAvailability shows the real terminal while an agent pane has no readable
+// transcript, with a one-line reason, and returns to chat once the transcript is found. These
+// automatic switches never pin a mode; a mode the user picked always wins.
+func (u *uiController) followTranscriptAvailability(cx *core.Scope) {
+	cx.Effect(func() {
+		chat := u.activeChat.Get()
+		if chat == nil {
+			return
+		}
+		reason := chat.NoTranscriptReason()
+		src := chat.Source()
+		key := u.activeSession.GetUntracked()
+		if key == (TermKey{}) {
+			return
+		}
+		if _, explicit := u.sessionModes[key]; explicit {
+			return
+		}
+		mode := u.sessionMode.GetUntracked()
+		switch {
+		case reason != "" && mode == "chat":
+			if u.autoTerminal[key] != reason {
+				u.app.notifyToast(reason)
+			}
+			u.autoTerminal[key] = reason
+			u.showMode("vt")
+		case reason == "" && src == SourceJSONL && mode == "vt" && u.autoTerminal[key] != "":
+			delete(u.autoTerminal, key)
+			u.showMode("chat")
+		}
+	})
 }
 
 func (u *uiController) setSessionMode(mode string) {
@@ -417,6 +477,15 @@ func (u *uiController) setSessionMode(mode string) {
 	cur := u.activeSession.Get()
 	if cur != (TermKey{}) {
 		u.sessionModes[cur] = mode
+		delete(u.autoTerminal, cur)
+	}
+	u.showMode(mode)
+}
+
+// showMode switches the session body between chat and terminal without recording a choice.
+func (u *uiController) showMode(mode string) {
+	if u.sessionMode.GetUntracked() == mode {
+		return
 	}
 	u.sessionMode.Set(mode)
 	if mode == "vt" {
@@ -629,6 +698,12 @@ func (u *uiController) migrateActiveSession(oldKey, nextKey TermKey, nextTerm Ag
 		}
 		delete(u.sessionModes, oldKey)
 	}
+	if reason, ok := u.autoTerminal[oldKey]; ok {
+		if _, exists := u.autoTerminal[nextKey]; !exists {
+			u.autoTerminal[nextKey] = reason
+		}
+		delete(u.autoTerminal, oldKey)
+	}
 	if warm, ok := u.warmChats[oldKey]; ok {
 		delete(u.warmChats, oldKey)
 		if _, exists := u.warmChats[nextKey]; !exists {
@@ -684,6 +759,9 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 		key = nextKey
 	}
 	prevKey := u.activeSession.Get()
+	if prevKey == (TermKey{}) {
+		u.openedFromRow = u.animateSessionSwitch(motionOpen)
+	}
 	u.pendingAttach = nil
 	if prevChat := u.activeChat.Get(); prevChat != nil {
 		if prevKey != (TermKey{}) && prevKey != key {
@@ -794,7 +872,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 			rows = 32
 		}
 		st.SetDiag("正在连接 " + effAddr + "…")
-		initHist := 2000
+		initHist := vtInitialHistory
 		if u.sessionMode.Get() == "chat" {
 			initHist = 250
 		}
@@ -864,7 +942,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 	}
 
 	var historyDepth atomic.Int32
-	historyDepth.Store(2000)
+	historyDepth.Store(vtInitialHistory)
 	st.SetLoadMore(func() {
 		client, effAddr, _ := u.app.ResolveTransport(st.Key())
 		if client == nil {
@@ -952,6 +1030,26 @@ func (u *uiController) closeSession() {
 			}
 		}
 	}
+	if curKey != (TermKey{}) {
+		if curKey == u.sessionMountKey {
+			u.animateSessionSwitch(motionClose)
+		} else {
+			// The page's MatchID names the session it opened with; matching it would close into another row.
+			u.animateSessionSwitch(motionCloseUnmatched)
+		}
+	}
 	u.activeSession.Set(TermKey{})
 	u.app.SetActiveSession(TermKey{})
+}
+
+// animateSessionSwitch animates the commit that swaps the phone's tab shell and session page: the
+// row and the page share sessionMatchID, so one opens out of the other. Side by side both stay on
+// screen, and with reduced motion nothing travels.
+func (u *uiController) animateSessionSwitch(a core.LayoutAnimation) bool {
+	cx := u.rootCx
+	if cx == nil || ui.ReduceMotion(cx) || cx.Env().Window().Width >= Tokens.WideBreakpoint {
+		return false
+	}
+	cx.AnimateLayout(a)
+	return true
 }

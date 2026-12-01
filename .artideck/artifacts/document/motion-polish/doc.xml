@@ -1,0 +1,260 @@
+<doc>
+  <h1 id="q30sAU62">动效打磨：开屏、页面跳转、加载与返回</h1>
+  <p id="N1kLZsQD">给 herdr-nsgo 的手机端补上一套统一的动效：开屏从启动图接到首页，点开会话时会话行展开成聊天页、返回时缩回原行，加载和新消息带有分量感的弹簧。方向和每个时刻都已经在画板上选定，本文写清怎么在 NSGo v0.4.0 上实现。</p>
+  <h2 id="FDtjJ87b">为什么做</h2>
+  <p id="CW277HHJ">手机上测试时，你觉得开屏、闭屏、页面跳转和加载“还不是特别好”，参考的是 <a href="https://guanmo-ai.github.io/ui-moments/">UI Moments</a> 那种有手感的微交互。现在 App 里页面切换全是硬切：代码中没有用过一处退场动画（<code>Presence</code>）或共享元素（<code>MatchID</code>），开屏也没有配置启动图，系统默认启动图会直接跳到首页。</p>
+  <h2 id="DDYqLBvM">已定的方向</h2>
+  <p id="8Q559EaP">动效性格：<ref artboard="motion-direction" to="7Q3b9Z2FinokDpWCBvqzr" board="m-spring" />。东西有来处也有去处，弹簧带一点点过冲、不晃，让人一直知道自己在哪。</p>
+  <ul id="eE8ZCUeY">
+    <li><b>用户与场景：</b>在手机上盯着远程机器上一群 agent 的人，常在通勤和碎片时间里切进切出，常常网络不好。</li>
+    <li><b>性格：</b>有分量、可追溯、克制。动效要说明“这个东西从哪来、回哪去”，而不是装饰。</li>
+    <li><b>世界：</b>一叠可以拿起、放回的卡片：会话行就是一张卡，打开是把它拿到眼前，返回是放回原位。</li>
+    <li><b>重点时刻：</b>会话行展开成聊天页、返回时缩回原行。其余时刻都给它让路，要短、要轻。</li>
+    <li><b>标志细节：</b>返回时，聊天页缩回的正好是你点开的那一行，那一行落位时有一点点过冲。</li>
+  </ul>
+  <p id="W3Kgqqfw">第 2 轮各时刻的选择（都是推荐项）：</p>
+  <table id="O9d2kUkh">
+    <tr>
+      <th>
+        <p>时刻</p>
+      </th>
+      <th>
+        <p>选定</p>
+      </th>
+      <th>
+        <p>画板</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>开屏</p>
+      </td>
+      <td>
+        <p>启动图标原地放大一点并淡出，首页逐块从下方弹起</p>
+      </td>
+      <td>
+        <p><ref artboard="motion-direction" to="7Q3b9Z2FinokDpWCBvqzr" board="l-scale" /></p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>返回</p>
+      </td>
+      <td>
+        <p>松手触发返回后缩回原行；拖动过程中的跟手效果等 NSGo 支持后再加（见“已决定：返回手势”）</p>
+      </td>
+      <td>
+        <p><ref artboard="motion-direction" to="7Q3b9Z2FinokDpWCBvqzr" board="b-gesture" /></p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>首次打开（没有缓存）</p>
+      </td>
+      <td>
+        <p>先放骨架，最新消息先到，从下往上逐条弹出</p>
+      </td>
+      <td>
+        <p><ref artboard="motion-direction" to="7Q3b9Z2FinokDpWCBvqzr" board="d-rise" /></p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>弹簧力度</p>
+      </td>
+      <td>
+        <p>所有弹簧阻尼比 0.82</p>
+      </td>
+      <td>
+        <p><ref artboard="motion-direction" to="7Q3b9Z2FinokDpWCBvqzr" board="z-082" /></p>
+      </td>
+    </tr>
+  </table>
+  <h2 id="ZyOsoNR1">目标与边界</h2>
+  <p id="iMxlQfa3"><b>目标</b></p>
+  <ul id="2Fstmgm8">
+    <li>手机布局下，上表四个时刻和下文“各时刻规格”全部按规格实现，Android 为主，iOS 同样生效。</li>
+    <li>所有弹簧参数集中在一个文件里，名字说清用途，以后调手感只改这一处。</li>
+    <li>系统开启“减少动态效果”时，所有位移和缩放都退化成 150ms 淡入淡出或直接切换。</li>
+  </ul>
+  <p id="mvTG6B2b"><b>不做</b></p>
+  <ul id="ciAt9gxp">
+    <li>App 关闭（回到桌面）的动画：Android 由系统负责，App 管不了。</li>
+    <li>桌面宽屏布局（左列表右会话）的展开动画：列表和会话同时在屏上，没有“拿起来”的过程，保持现状。</li>
+    <li>按钮、开关这类微交互的重新设计：这次只管页面级的时刻。</li>
+  </ul>
+  <p id="TL03pJ73"><b>反目标</b></p>
+  <ul id="GQkdK9Uj">
+    <li>动画不能拖慢操作：任何时刻在动画没播完时点下一步都要立即响应，弹簧会从当前位置和速度转向新目标。</li>
+    <li>不能让内容位置乱跳：新内容到达时，正在往上翻看的人看到的东西不许移动。</li>
+  </ul>
+  <h2 id="67daN9G7">各时刻规格</h2>
+  <p id="OVxjheIv"><ref artboard="motion-direction" to="7Q3b9Z2FinokDpWCBvqzr" group="vg-launch" /> 实现与此表的差别：开屏时首页按标题栏、筛选条、整个列表三块弹起，不是逐张卡片；切换过会话后再返回，只缩小淡出、不缩回原行。</p>
+  <p id="sCgEmClW">弹簧按 NSGo 的 <code>LayoutSpring{Response, DampingRatio}</code> 写：<code>Response</code> 是无阻尼周期（秒），阻尼比统一 0.82。原型里的数值就是这些参数，可以在画板上放慢 4 倍对照。</p>
+  <table id="y__hXqD-">
+    <tr>
+      <th>
+        <p>时刻</p>
+      </th>
+      <th>
+        <p>动什么</p>
+      </th>
+      <th>
+        <p>参数</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>开屏</p>
+      </td>
+      <td>
+        <p>App 第一帧画出和系统启动图一模一样的画面（同背景色、同位置同大小的图标），然后图标放大到 1.18 倍并淡出；首页的标题、搜索框、分组标题和每张列表卡片从下方 18px、缩放 0.98 弹到原位，依次间隔 40ms，第一块延后 60ms</p>
+      </td>
+      <td>
+        <p>图标 260ms ease-out；首页 Response 0.42</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>按下会话行</p>
+      </td>
+      <td>
+        <p>整行缩到 0.98，松手弹回</p>
+      </td>
+      <td>
+        <p>按下 90ms；回弹 Response 0.30</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>打开会话</p>
+      </td>
+      <td>
+        <p>会话行这张卡片展开成整个聊天页（共享元素）；首页同时下沉到 0.94、透明度 0.5；聊天页内容在展开后 120ms 内淡入</p>
+      </td>
+      <td>
+        <p>Response 0.45</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>首次打开的加载</p>
+      </td>
+      <td>
+        <p>骨架呼吸（透明度 0.45↔1）；内容到了骨架淡出，消息从最新一条开始往上逐条弹入：位移 12px、缩放 0.98，间隔 50ms，最多给最下面 8 条做动画，再往上的直接出现</p>
+      </td>
+      <td>
+        <p>Response 0.38</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>再次打开（有缓存）</p>
+      </td>
+      <td>
+        <p>直接显示上次的画面，不放骨架；同步完成后新消息只在底部弹入</p>
+      </td>
+      <td>
+        <p>Response 0.38</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>新消息到达</p>
+      </td>
+      <td>
+        <p>新的一条从下方 16px 弹入；读者往上翻着时不动画、不移动阅读位置，只更新“N 条新消息”按钮</p>
+      </td>
+      <td>
+        <p>Response 0.38</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>返回</p>
+      </td>
+      <td>
+        <p>聊天页收缩回原来那一行（共享元素反向）；首页从 0.94 回到 1；如果原来那一行已经不在列表里（会话已结束、被过滤），改为聊天页缩小淡出</p>
+      </td>
+      <td>
+        <p>Response 0.42</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>回到前台</p>
+      </td>
+      <td>
+        <p>不做整页动画，先显示上次的画面；标题栏的同步提示淡入，新内容按“新消息到达”出现</p>
+      </td>
+      <td>
+        <p>淡入 160ms</p>
+      </td>
+    </tr>
+  </table>
+  <h2 id="TADZ-kfu">实现方式</h2>
+  <steps id="U5gHCL00">
+    <step id="s_u20dtszl" title="一处集中的动效参数">
+      <p>新建 <code>motion.go</code>，放所有弹簧和时长常量，用途写进名字，例如 <code>motionExpand</code>、<code>motionCollapse</code>、<code>motionRise</code>、<code>motionArrive</code>、<code>motionPress</code>。现有的 <code>MoshiPressSpring</code>、<code>MoshiSheetSpring</code>、<code>MoshiToastSpring</code>（<code>components.go</code>）和 <code>chatArriveSpring</code>（<code>screen_chat.go</code>）改为引用这里的值，阻尼统一成 0.82 的等效值。所有入口都先过 <code>ui.ReduceMotion(cx)</code>。</p>
+    </step>
+    <step id="s_3rrphazs" title="开屏">
+      <p>在 <code>nsgo.yaml</code> 配 <code>launch_screen</code>：浅色背景 <code>#f5f5f7</code>、深色 <code>#0d0d0f</code>（和 Quiet Studio 的 Bg 一致），图片用 App 图标（透明 PNG，最长边 ≥ 512px）。NSGo 没有控制系统启动图退场的接口，所以由 App 的根视图在第一次挂载时叠一层同样的画面，等首页第一次布局完成后播放退场，再移除这一层。图标位置和大小要按文档里的“居中、等比放进 128×128 dp”计算，保证接缝看不出来。</p>
+    </step>
+    <step id="s_2tv32h5o" title="打开与返回：共享元素">
+      <p>手机布局里 <code>main.go</code> 用一个 <code>core.Show</code> 在 <code>phoneTabShell</code> 和 <code>sessionScreen</code> 之间切换，旧的整棵删除、新的整棵创建，发生在同一批更新里，正好满足 <code>MatchID</code> 的条件。给会话行的卡片（<code>SessionRow</code>）和会话页根视图设同一个 <code>MatchID</code>（用会话的 <code>CanonicalID</code>），在切换前调用 <code>cx.AnimateLayout</code>，传入 <code>Update</code> 为 <code>motionExpand</code> 的弹簧、<code>Delete</code> 为缩小加淡出。我的决定：<code>AnimateLayout</code> 的删除只能淡出或从中心缩到消失，做不到原型里“停在 0.94、半透明”的样子，所以首页改为缩小淡出；展开的卡片很快就盖住首页，看起来差别不大。返回时首页是新创建的，用“从中心放大并淡入”，正好对应原型里从 0.94 回到 1。返回时反过来，弹簧用 <code>motionCollapse</code>。点左上角返回、Android 系统返回（<code>cx.OnBackPress</code>）都走这条路。</p>
+    </step>
+    <step id="s_nrm2etnn" title="加载与新消息">
+      <p>首次打开沿用现有的 <code>chat-history-skeleton</code>。第一次拿到内容时，给最下面最多 8 条消息各挂一个入场 <code>AnimatedValue</code>，按从新到旧的顺序依次延后 50ms 启动。之后到达的新消息沿用 <code>screen_chat.go</code> 里已有的入场动画，参数换成 <code>motionArrive</code>。读者不在底部时（<code>scrolledUp</code>）不播放入场动画。</p>
+    </step>
+    <step id="s_eohzd624" title="减少动态效果">
+      <p><code>ui.ReduceMotion(cx)</code> 为真时：开屏直接切换；打开和返回不设 <code>MatchID</code>、不调 <code>AnimateLayout</code>，改为 150ms 淡入淡出；加载和新消息直接出现。</p>
+    </step>
+  </steps>
+  <h2 id="0jURvNKr">已决定：返回手势</h2>
+  <p id="7M7I7e8O">返回手势的“跟手”部分：NSGo v0.4.0 只提供“返回已经触发”这一个事件（<code>OnBackPress</code>），拿不到 Android 预测性返回过程中的手指进度，所以“边拖边缩成卡片”现在做不到。怎么处理？<ask id="back-gesture-follow" recommend="release-then-collapse"><option value="release-then-collapse">先做松手后缩回原行，跟手等 NSGo 支持再加</option><option value="native-bridge">自己写 Android 原生代码接预测性返回进度</option></ask></p>
+  <p id="-unwPlVh">已定：先做松手后缩回原行，效果就是画板上的 <ref artboard="motion-direction" to="7Q3b9Z2FinokDpWCBvqzr" board="b-shrink" />。Android 的边缘返回手势在松手触发 <code>OnBackPress</code> 后，播放和点返回键一样的缩回动画。拖动过程中的跟手效果等 NSGo 提供返回进度后再加；这次不写 Android 原生代码。</p>
+  <h2 id="fRRugtHs">留给实现者</h2>
+  <ul id="QdMEXhGd">
+    <li>各元素的具体视图归属（哪个 <code>View</code> 挂动画值）和 <code>MatchID</code> 的命名格式。</li>
+    <li>开屏图标的导出尺寸和文件名。</li>
+    <li>冷启动且没有缓存时，首页第一帧可能是骨架而不是会话列表：开屏退场照常播放，骨架和列表一样逐块弹起。</li>
+    <li>返回时原来那一行如果滚出了屏幕：可以缩回它在屏幕外的位置，也可以按“行已不在”处理成缩小淡出，以看起来自然为准。</li>
+    <li>弹簧参数从 <code>Response</code>/阻尼比换算到 <code>core.SpringConfig{Damping, Stiffness, Mass}</code> 的具体写法，以手感和画板原型一致为准。</li>
+  </ul>
+  <h2 id="94-1m_RZ">怎么验收</h2>
+  <ul id="jdCT92ez">
+    <li>UI 测试（<code>nsgotest</code>）：打开和返回的那一批更新里，会话行和会话页带同一个 <code>MatchID</code>；减少动态效果时不带；读者往上翻着时新消息不改变滚动位置。</li>
+    <li>在 Android 真机上录屏：开屏接缝、展开和缩回、首次加载、新消息到达各录一段，和画板原型并排放进验证画板，由你给出通过或驳回。</li>
+    <li>动画过程中连续点击（打开后立刻返回、加载中返回）不卡住、不残留半透明层。</li>
+  </ul>
+  <h2 id="DhMDFST5">资料</h2>
+  <ul id="sepyXStq">
+    <li>画板 <code>artboard/motion-direction</code>（<code>.artideck/artifacts/artboard/motion-direction/</code>）：第 1 轮选了 B「有分量的弹性」（<code>m-spring</code>）；第 2 轮选了 <code>l-scale</code>、<code>b-gesture</code>、<code>d-rise</code>、<code>z-082</code>。可播放的原型在 <code>pages/motion/flow.html</code>，数值以本文为准。</li>
+    <li>参考：<a href="https://guanmo-ai.github.io/ui-moments/">UI Moments</a>，你提供的手感参考。</li>
+    <li>NSGo 文档：<code>docs/public/en/animation.md</code>（<code>LayoutSpring</code>、<code>MatchID</code>）、<code>docs/public/en/building.md</code>（<code>launch_screen</code>）、<code>docs/public/en/navigation.md</code>（<code>OnBackPress</code>），都在模块 <code>github.com/nsgo-dev/nsgo@v0.4.0</code> 里。</li>
+  </ul>
+  <h2 id="VXJ9V5lM">实现结论</h2>
+  <p id="9VXdoa8_"><ref artboard="motion-direction" to="7Q3b9Z2FinokDpWCBvqzr" group="vg-launch" /> <ref artboard="motion-direction" to="7Q3b9Z2FinokDpWCBvqzr" group="vg-open" /> <ref artboard="motion-direction" to="7Q3b9Z2FinokDpWCBvqzr" group="vg-close" /> <ref artboard="motion-direction" to="7Q3b9Z2FinokDpWCBvqzr" group="vg-load" /></p>
+  <p id="AQE_zXUR"><b>与规格不同的地方</b></p>
+  <ul id="RE5tlexx">
+    <li>在会话页里切换过会话（或直连/中继切换导致 key 变了）后返回：只缩小淡出，不缩回原行。原因：会话页的 <code>MatchID</code> 在挂载时就定了，切换会话不会重新挂载，配对的话会缩回到最初那个会话的行。如果你常在会话页里切来切去，又希望返回时也缩回原行，这个做法就不对。</li>
+    <li>开屏时首页按三块弹起（标题栏、筛选条、整个列表），不是逐张卡片。原因：列表里的分组是按条件渲染的，给每块套一层包装，会在空分组的位置多出间距。如果你想要卡片逐张错开的层次，这个做法就不对。</li>
+    <li>开屏覆盖层只在手机布局出现。原因：桌面和宽屏没有系统启动图，盖一层只会多闪一下。如果平板横屏启动时也需要接缝过渡，这个做法就不对。</li>
+    <li>启动图直接用 App 图标缩到 512px（不透明的方图）。原因：项目里只有这一张图标。Android 12 起系统可能把启动图标裁成圆形，而覆盖层画的是方图，接缝处形状会对不上，需要真机确认。</li>
+    <li>后到达的用户消息不播入场。原因：自己发出的消息在发送时已经有升起动画，转为正式消息后 ID 会变，再播一次就重复了。代价是：在终端里直接打字发出的消息，出现在聊天里时没有入场动画。</li>
+  </ul>
+  <p id="uYRQoZYP"><b>规格没写、由实现定下的</b></p>
+  <ul id="JL4QCAqe">
+    <li>原来所有“原地布局变化”用的都是 NSGo 自带的预设（阻尼 0.4、淡入淡出 700ms），现在统一换成 0.82 的弹簧加 160～200ms 的淡入淡出。这影响 26 处调用，比如展开卡片、标记已读。</li>
+    <li>开屏退场在覆盖层出现后的第一帧就开始，不等首页数据。没有缓存时，退场后看到的是骨架。</li>
+    <li>文件一下子多出 400 多行、需要整屏重读时，不播入场动画，内容直接出现。</li>
+  </ul>
+  <p id="zb-ZfkHw"><b>途中遇到的坑</b></p>
+  <ul id="lJJgCWo6">
+    <li>测试框架每一步都会把动画跑完，看不到动画的起点。改用 <code>nsgotest.ManualFrames()</code> 手动推进时钟。</li>
+    <li>开屏多跑的那些帧，让设置页的通知权限测试在 <code>-race</code> 下必定失败。根因是启动时有一个真实的 600ms 计时器会请求权限，而测试框架会同意。修法是在测试里先标记“已经问过”，应用代码没改。</li>
+    <li>入场规划原本在后台刷新线程里读取阅读位置，这是数据竞争，用 <code>-race</code> 测试复现了。现在规划时不看阅读位置，挂载时（在 UI 线程上）再判断。</li>
+    <li><code>ManualFrames</code> 只能在无界面的测试里用，macOS 真机目标上会直接跳过，所以拍不到动画过程中的帧。动效只能在真机上判断。</li>
+  </ul>
+</doc>
+

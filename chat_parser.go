@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -17,6 +18,8 @@ const (
 	RoleAssistant ChatRole = "assistant"
 	RoleThinking  ChatRole = "thinking"
 	RoleToolGroup ChatRole = "tool_group"
+	// RoleMarker is a divider in the conversation: it was compacted, or its context was cleared.
+	RoleMarker ChatRole = "marker"
 )
 
 // TranscriptFormat identifies the underlying transcript schema.
@@ -83,6 +86,8 @@ type ChatTurnItem struct {
 	DeliveryMode string `json:",omitempty"`
 	Optimistic   bool
 	SourceLine   int // 1-based file line number where this item originated (0 for VT/optimistic)
+	// DurationMS is how long a thinking block took, when the transcript has timestamps.
+	DurationMS int64 `json:",omitempty"`
 }
 
 const maxSafeJSONLLineBytes = 512 * 1024
@@ -90,6 +95,8 @@ const maxSafeJSONLLineBytes = 512 * 1024
 var (
 	reSystemReminder = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>`)
 	reAddMetadata    = regexp.MustCompile(`(?s)<ADDITIONAL_METADATA>.*?</ADDITIONAL_METADATA>`)
+	// Claude Code's note before a local command (/clear, /model…): bookkeeping, not the user's words.
+	reLocalCmdCaveat = regexp.MustCompile(`(?s)<local-command-caveat>.*?</local-command-caveat>`)
 	reUserRequestTag = regexp.MustCompile(`(?s)^\s*<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>\s*$`)
 	reHCReport       = regexp.MustCompile(`(?s)^\s*<hc\b([^>]*)>(.*?)</hc>\s*$`)
 	reHCFromAttr     = regexp.MustCompile(`from="([^"]+)"`)
@@ -261,6 +268,7 @@ func parseListItem(trimmed string) (string, bool) {
 func cleanUserPrompt(raw string) (text, fromAgent string) {
 	s := reSystemReminder.ReplaceAllString(raw, "")
 	s = reAddMetadata.ReplaceAllString(s, "")
+	s = reLocalCmdCaveat.ReplaceAllString(s, "")
 	s = strings.TrimSpace(s)
 	if m := reUserRequestTag.FindStringSubmatch(s); len(m) == 2 {
 		s = strings.TrimSpace(m[1])
@@ -798,6 +806,7 @@ func ParseClaudeJSONL(lines []string) []ChatTurnItem {
 func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 	var items []ChatTurnItem
 	toolIdx := make(map[string][2]int)
+	var prevTS time.Time
 	seenUUID := make(map[string]bool)
 	lastAsstMsgID := ""
 	curModel := ""
@@ -814,8 +823,13 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 		srcLine := absIdx + 1
 
 		var env struct {
-			Type    string `json:"type"`
-			UUID    string `json:"uuid"`
+			Type      string `json:"type"`
+			UUID      string `json:"uuid"`
+			Timestamp string `json:"timestamp"`
+			Subtype   string `json:"subtype"`
+			// IsMeta marks what Claude Code injects into the conversation (a loaded skill's text,
+			// command caveats): never the user's words.
+			IsMeta  bool `json:"isMeta"`
 			Message struct {
 				ID      string          `json:"id"`
 				Model   string          `json:"model"`
@@ -832,6 +846,11 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 		if json.Unmarshal([]byte(raw), &env) != nil {
 			continue
 		}
+		lineTS, _ := time.Parse(time.RFC3339Nano, env.Timestamp)
+		thoughtSince := prevTS // a thought is written when it ends; it began after the previous line
+		if !lineTS.IsZero() {
+			prevTS = lineTS
+		}
 		if env.UUID != "" {
 			if seenUUID[env.UUID] {
 				continue
@@ -840,6 +859,11 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 		}
 
 		switch env.Type {
+		case "system":
+			if env.Subtype == "compact_boundary" {
+				items = append(items, ChatTurnItem{ID: nonEmpty(env.UUID, fmt.Sprintf("cm-%d", absIdx)), Role: RoleMarker, Text: "对话已压缩", SourceLine: srcLine})
+			}
+			continue
 		case "api-request":
 			if m := strings.TrimSpace(env.Params.Model); m != "" {
 				curModel = m
@@ -851,6 +875,13 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 		case "user":
 			var strContent string
 			if json.Unmarshal(env.Message.Content, &strContent) == nil {
+				if env.IsMeta {
+					continue
+				}
+				if strings.Contains(strContent, "<command-name>/clear</command-name>") {
+					items = append(items, ChatTurnItem{ID: nonEmpty(env.UUID, fmt.Sprintf("cc-%d", absIdx)), Role: RoleMarker, Text: "已清空上下文", SourceLine: srcLine})
+					continue
+				}
 				if eff := extractClaudeEffortCommandArg(strContent); eff != "" {
 					curEffort = eff
 				}
@@ -878,10 +909,15 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 			}
 			var userParts []string
 			for _, b := range blocks {
-				switch b.Type {
-				case "tool_result":
+				if b.Type == "tool_result" {
 					out := extractClaudeToolResultContent(b.Content)
 					attachToolResult(items, toolIdx, b.ToolUseID, out, b.IsError)
+					continue
+				}
+				if env.IsMeta {
+					continue // injected by Claude Code: only its tool results belong in the chat
+				}
+				switch b.Type {
 				case "text":
 					if reImageSourceNote.MatchString(b.Text) {
 						continue // Claude Code's note of where an image came from, not the user's words
@@ -933,6 +969,9 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 					if len(items) > 0 && items[len(items)-1].Role == RoleThinking && lastAsstMsgID == msgID {
 						items[len(items)-1].Text += "\n" + th
 						items[len(items)-1].SourceLine = srcLine
+						if d := thinkingSpan(thoughtSince, lineTS); d > 0 {
+							items[len(items)-1].DurationMS += d
+						}
 					} else {
 						items = append(items, ChatTurnItem{
 							ID:         fmt.Sprintf("%s-th-%d-%d", msgID, absIdx, bi),
@@ -942,6 +981,7 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 							Effort:     curEffort,
 							App:        "claude-code",
 							SourceLine: srcLine,
+							DurationMS: thinkingSpan(thoughtSince, lineTS),
 						})
 					}
 				case "tool_use":
@@ -977,6 +1017,98 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 		}
 	}
 	return items
+}
+
+// thinkingSpan is the time between the line before a thought and the thought, when both are
+// known and plausible (under an hour).
+func thinkingSpan(since, at time.Time) int64 {
+	if since.IsZero() || at.IsZero() || !at.After(since) {
+		return 0
+	}
+	d := at.Sub(since)
+	if d > time.Hour {
+		return 0
+	}
+	return d.Milliseconds()
+}
+
+// thinkingSummary is a thinking block's collapsed label: how long it took, when known.
+func thinkingSummary(it ChatTurnItem) string {
+	if it.DurationMS >= 1000 {
+		return fmt.Sprintf("思考了 %d 秒", it.DurationMS/1000)
+	}
+	return "思考过程"
+}
+
+// stepKinds orders the step categories of a tool group's summary.
+var stepKinds = []struct {
+	kind   string
+	format string
+}{
+	{"command", "执行了 %d 条命令"},
+	{"edit", "编辑了 %d 个文件"},
+	{"read", "读取了 %d 个文件"},
+	{"search", "搜索了 %d 次"},
+	{"web", "查阅了 %d 个网页"},
+	{"agent", "运行了 %d 个子 agent"},
+	{"other", "其他 %d 步"},
+}
+
+// stepKind sorts a tool into a summary category by its name across harnesses.
+func stepKind(name string) string {
+	n := strings.ToLower(strings.TrimSpace(name))
+	switch {
+	case n == "bash" || n == "exec_command" || n == "shell" || n == "run_command" || strings.Contains(n, "terminal") || n == "bashoutput":
+		return "command"
+	case n == "edit" || n == "write" || n == "multiedit" || n == "notebookedit" || n == "apply_patch" || strings.Contains(n, "replace") || strings.Contains(n, "write_file") || strings.Contains(n, "edit_file"):
+		return "edit"
+	case n == "read" || n == "view" || strings.Contains(n, "read_file") || n == "view_file":
+		return "read"
+	case n == "grep" || n == "glob" || n == "ls" || strings.Contains(n, "search") && !strings.Contains(n, "web") || strings.Contains(n, "find"):
+		return "search"
+	case strings.HasPrefix(n, "web") || strings.Contains(n, "fetch") || strings.Contains(n, "browser"):
+		return "web"
+	case n == "task" || n == "agent" || strings.Contains(n, "subagent"):
+		return "agent"
+	}
+	return "other"
+}
+
+// workingSubagents counts subagents (Task/Agent calls) started since the latest prompt that
+// have not answered yet. Unanswered calls from earlier turns were interrupted, not working.
+func workingSubagents(items []ChatTurnItem) int {
+	start := 0
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].Role == RoleUser {
+			start = i + 1
+			break
+		}
+	}
+	n := 0
+	for _, it := range items[start:] {
+		for _, tc := range it.Tools {
+			if stepKind(tc.Name) == "agent" && !tc.HasResult && tc.Output == "" {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// stepSummary condenses a run of tool calls into one line such as
+// "执行了 3 条命令，编辑了 2 个文件".
+func stepSummary(tools []ChatToolCall) string {
+	counts := map[string]int{}
+	for _, tc := range tools {
+		counts[stepKind(tc.Name)]++
+	}
+	var parts []string
+	for _, k := range stepKinds {
+		if n := counts[k.kind]; n > 0 {
+			parts = append(parts, fmt.Sprintf(k.format, n))
+		}
+	}
+	return strings.Join(parts, "，")
 }
 
 func extractClaudeEffortCommandArg(s string) string {

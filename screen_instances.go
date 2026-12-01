@@ -47,8 +47,7 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 			}
 		},
 		Children: []core.Node{
-			TopHeader(cx, a, func() string { return "实例" }, nil, headerRight),
-			SyncStatusBanner(cx, a),
+			TopHeaderSyncing(cx, a, func() string { return "实例" }, headerRight),
 			core.Scroll{
 				EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
 				Style:       core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},

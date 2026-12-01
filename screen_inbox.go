@@ -72,13 +72,13 @@ func (u *uiController) inboxScreen(cx *core.Scope, wide bool) core.Node {
 			}
 		},
 		Children: []core.Node{
-			TopHeader(cx, a, func() string {
+			TopHeaderSyncing(cx, a, func() string {
 				n := totalInbox()
 				if n == 0 {
 					return "待办"
 				}
 				return fmt.Sprintf("待办 · %d", n)
-			}, nil, []core.Node{
+			}, []core.Node{
 				core.Show{
 					When: func() bool { return len(a.AggregatedCompleted()) > 0 },
 					Then: func(cx *core.Scope) core.Node {
@@ -92,7 +92,6 @@ func (u *uiController) inboxScreen(cx *core.Scope, wide bool) core.Node {
 					a.BeginResumeSync()
 				}),
 			}),
-			SyncStatusBanner(cx, a),
 			// Rounded surface search field directly on canvas Bg
 			core.View{
 				Style: core.Style{

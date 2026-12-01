@@ -10,13 +10,6 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 )
 
-// Native 120fps spring presets matching Quiet Studio motion feel.
-var (
-	MoshiPressSpring = core.SpringConfig{Damping: 14, Stiffness: 320, Mass: 0.6}
-	MoshiSheetSpring = core.SpringConfig{Damping: 22, Stiffness: 240, Mass: 0.8}
-	MoshiToastSpring = core.SpringConfig{Damping: 20, Stiffness: 340, Mass: 0.7}
-)
-
 func playSelectionHaptic(cx *core.Scope) {
 	if cx != nil && !cx.Env().Simulated() {
 		cx.PlayHaptic(core.HapticSelection)
@@ -25,7 +18,7 @@ func playSelectionHaptic(cx *core.Scope) {
 
 func animateSpringLayout(cx *core.Scope) {
 	if cx != nil && !ui.ReduceMotion(cx) {
-		cx.AnimateLayout(core.LayoutSpringPreset)
+		cx.AnimateLayout(motionLayout)
 	}
 }
 
@@ -614,8 +607,9 @@ func SessionRowWithDivider(cx *core.Scope, a *App, itemFn func() AggregatedTermi
 
 	row := core.View{
 		TestID:      "session-row-" + initial.Key.String(),
+		MatchID:     sessionMatchID(initial.Key),
 		Role:        core.RoleButton,
-		OnPressDown: func(core.PressEvent) { pressSpringTo(cx, scale, 0.985) },
+		OnPressDown: func(core.PressEvent) { pressSpringTo(cx, scale, 0.98) },
 		OnPressUp:   func(core.PressEvent) { pressSpringTo(cx, scale, 1.0) },
 		OnPress: func(core.PressEvent) {
 			pressSpringTo(cx, scale, 1.0)
@@ -1331,12 +1325,21 @@ func TopHeader(cx *core.Scope, a *App, titleFn func() string, left core.Node, ri
 	return topHeaderStyled(cx, a, titleFn, left, right, false)
 }
 
+// TopHeaderSyncing is TopHeader with the connecting/syncing indicator after the title.
+func TopHeaderSyncing(cx *core.Scope, a *App, titleFn func() string, right []core.Node) core.Node {
+	return topHeaderWith(cx, a, titleFn, nil, right, false, SyncStatusBanner(cx, a))
+}
+
 // TopHeaderBordered renders a 48px header with a crisp 1px bottom hairline (for pushed detail/session views).
 func TopHeaderBordered(cx *core.Scope, a *App, titleFn func() string, left core.Node, right []core.Node) core.Node {
 	return topHeaderStyled(cx, a, titleFn, left, right, true)
 }
 
 func topHeaderStyled(cx *core.Scope, a *App, titleFn func() string, left core.Node, right []core.Node, bordered bool) core.Node {
+	return topHeaderWith(cx, a, titleFn, left, right, bordered, nil)
+}
+
+func topHeaderWith(cx *core.Scope, a *App, titleFn func() string, left core.Node, right []core.Node, bordered bool, afterTitle core.Node) core.Node {
 	var leftChildren []core.Node
 	if left != nil {
 		leftChildren = append(leftChildren, left)
@@ -1345,13 +1348,18 @@ func topHeaderStyled(cx *core.Scope, a *App, titleFn func() string, left core.No
 	if left != nil {
 		titleSize = Tokens.FontSession
 	}
+	// With something after it, the title keeps its width and that item shrinks instead.
+	var titleShrink float32 = 1
+	if afterTitle != nil {
+		titleShrink = 0
+	}
 	leftChildren = append(leftChildren, core.Text{
 		MaxLines:    1,
 		ContentFunc: titleFn,
 		StyleFunc: func() core.Style {
 			pal := a.paletteOf(cx)
 			return core.Style{
-				FlexShrink: 1,
+				FlexShrink: titleShrink,
 				MinWidth:   core.Pt(0),
 				Color:      pal.Text,
 				FontSize:   titleSize,
@@ -1359,6 +1367,9 @@ func topHeaderStyled(cx *core.Scope, a *App, titleFn func() string, left core.No
 			}
 		},
 	})
+	if afterTitle != nil {
+		leftChildren = append(leftChildren, afterTitle)
+	}
 
 	return core.View{
 		StyleFunc: func() core.Style {
@@ -1668,8 +1679,10 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 	}
 }
 
-// SyncStatusBanner renders a quiet, animated connecting/syncing indicator pill during cold start
-// or foreground resume so the app never looks frozen or silently blank while SSH/RPC catches up.
+// SyncStatusBanner is the connecting/syncing indicator shown during cold start or a foreground
+// resume, so the app never looks frozen while SSH/RPC catches up. It lives in the top header,
+// after the title, in the room the header already has: appearing or disappearing moves nothing
+// and covers nothing (it shrinks, its label truncating, before the header's buttons would).
 func SyncStatusBanner(cx *core.Scope, a *App) core.Node {
 	return core.Show{
 		When: func() bool {
@@ -1685,19 +1698,19 @@ func SyncStatusBanner(cx *core.Scope, a *App) core.Node {
 					return core.Style{
 						Direction:    core.Row,
 						AlignItems:   core.AlignCenter,
-						Gap:          Tokens.Space2,
+						Gap:          core.Points(6),
+						FlexShrink:   1,
+						MinWidth:     core.Pt(0),
 						Background:   pal.Surface,
 						BorderWidth:  1,
 						BorderColor:  pal.Border,
 						CornerRadius: Tokens.RadiusPill,
-						AlignSelf:    core.AlignStart,
-						Padding:      core.Symmetric(core.Points(5), Tokens.Space3),
-						Margin:       core.Edges{Top: Tokens.Space1, Bottom: Tokens.Space1, Left: Tokens.PagePadX, Right: Tokens.PagePadX},
+						Padding:      core.Symmetric(core.Points(4), core.Points(10)),
 					}
 				},
 				Children: []core.Node{
 					ui.Spinner{
-						Size:    13,
+						Size:    12,
 						Variant: ui.SpinnerSpokes,
 						Label:   "正在同步",
 						Tint:    func() core.Color { return a.paletteOf(cx).Running },
@@ -1710,6 +1723,8 @@ func SyncStatusBanner(cx *core.Scope, a *App) core.Node {
 						},
 						StyleFunc: func() core.Style {
 							return core.Style{
+								FlexShrink: 1,
+								MinWidth:   core.Pt(0),
 								Color:      a.paletteOf(cx).TextSecondary,
 								FontSize:   Tokens.FontMonoMeta,
 								FontWeight: core.FontWeightMedium,

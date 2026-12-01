@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "threads": [
+    {
+      "id": "UyvfQB3vJp",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "back-gesture-follow"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T07:14:30.492Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "Q_D5KXWnjB",
+          "author": "human",
+          "name": "FaintGhost",
+          "avatar": "/api/avatar/gravatar/0a71a9e22f646972aa749a616750e3639027deb5215bb61739850b8fae3f55e9",
+          "text": "Submitted the answers",
+          "at": "2026-12-01T07:14:30.492Z"
+        }
+      ]
+    },
+    {
+      "id": "wh7Dvsf5ie",
+      "anchor": {
+        "blockId": "7M7I7e8O",
+        "quote": "",
+        "ask": "back-gesture-follow",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T07:14:45.531Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "cjy6GBmXyg",
+          "author": "agent",
+          "name": "Claude Code",
+          "text": "已按你的选择改写：返回时松手触发后缩回原行（同 b-shrink），跟手等 NSGo 提供返回进度再加，这次不写原生代码。规格表“返回”一行和“已决定：返回手势”一节已更新。",
+          "at": "2026-12-01T07:14:45.531Z"
+        }
+      ]
+    }
+  ]
+}

@@ -82,6 +82,9 @@ func TestReviewFixLiveStreamingUpdatesMountedToolGroupAndAssistantCard(t *testin
 	_ = chat.RefreshSync(t.Context())
 	// Drive a benign UI interaction/tick so posted signal updates flush into the tree.
 	h.Press("id:chat-source-pill")
+	// Two steps now: the mounted group shows them as one summary line, which lists both when tapped.
+	h.Find("text:编辑了 1 个文件，读取了 1 个文件")
+	h.Press("id:chat-tool-summary-msg_stream-tg-1")
 	h.Find("text:second.go")
 	h.Find("text:/第二段流式补充/")
 }
@@ -340,15 +343,18 @@ func TestDogfoodFixEmptyStateTransitionsOutOfLoadingWhenZeroItems(t *testing.T) 
 	// The placeholder stays visible until the initial transcript read completes.
 	h.Find("id:chat-history-skeleton")
 
-	// Unblock sync -> resolves 0 items (SourceVTFallback with empty screen).
+	// Unblock sync -> no transcript is found for this pane.
 	close(blockCh)
 	_ = uiRef.activeChat.Get().RefreshSync(t.Context())
-	h.Press("id:chat-source-pill")
+	h.Settle()
 
 	if len(h.Query("id:chat-history-skeleton")) != 0 {
 		t.Fatal("Chat View stayed stuck on '正在同步会话记录…' after Source left SourceLoading with 0 items!")
 	}
-	h.Find("text:当前暂无结构化对话记录")
+	// No transcript: the real terminal is shown with the reason, not an empty chat.
+	if uiRef.sessionMode.Get() != "vt" {
+		t.Fatalf("expected the terminal view for a pane without a transcript, got %q", uiRef.sessionMode.Get())
+	}
 }
 
 // Dogfood Fix 2: Transient timeout during initial relayed/Antigravity window read MUST NOT invalidate
@@ -383,7 +389,8 @@ func TestDogfoodFixRelayTimeoutPreservesResolvedPathAndUsesFastFirstPaint(t *tes
 	fb.execHandler = func(_ string, p ExecParams) (ExecResult, error) {
 		code := int32(0)
 		if p.On == "mac-mini" {
-			return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte(agyPath + "\n"))}, nil
+			// The agent process has this conversation open (lsof), so the script names it.
+			return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte("S\t" + agyPath + "\n"))}, nil
 		}
 		return ExecResult{Code: &code}, nil
 	}
@@ -407,8 +414,8 @@ func TestDogfoodFixRelayTimeoutPreservesResolvedPathAndUsesFastFirstPaint(t *tes
 	if fb.execCalls != 1 {
 		t.Fatalf("timeout wiped resolved path and caused redundant MachineExec (got %d calls, want 1)!", fb.execCalls)
 	}
-	if ctrl.Source() != SourceJSONL || len(ctrl.Items()) != 80 || ctrl.OlderRemaining() != 220 {
-		t.Fatalf("expected SourceJSONL with 80 fast first-paint items and 220 older remaining, got source=%v len=%d older=%d",
+	if ctrl.Source() != SourceJSONL || len(ctrl.Items()) != 24 || ctrl.OlderRemaining() != 276 {
+		t.Fatalf("expected SourceJSONL with 24 fast first-paint items and 276 older remaining, got source=%v len=%d older=%d",
 			ctrl.Source(), len(ctrl.Items()), ctrl.OlderRemaining())
 	}
 }
@@ -459,6 +466,7 @@ func TestDogfoodFixAntigravityResolverSkipsSubagentsAndMatchesLateCwd(t *testing
 		Address:    "t19",
 		Cwd:        tmpHome,
 		State:      "live",
+		CreatedMS:  uint64(time.Now().Add(-time.Minute).UnixMilli()),
 		Foreground: &Foreground{PID: 999999, Name: "agy", Cwd: "/Volumes/ExternalSSD/workspace/herdr-nsgo", Argv: []string{"agy"}},
 		Status:     &Status{App: "antigravity", State: "working"},
 	}
@@ -587,4 +595,3 @@ func TestDogfoodFixAntigravityStringArgsAndHiddenVTCanvas(t *testing.T) {
 	stRef.Feed([]byte(bigCJK.String()))
 	h.Find("id:vt-canvas")
 }
-

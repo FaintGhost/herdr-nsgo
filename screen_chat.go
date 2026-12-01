@@ -63,10 +63,30 @@ func RenderChatSessionWithCallbacks(
 	visibleLimit := core.NewSignal(cx, chatInitialVisibleItems)
 	diffSheet := core.NewSignalFunc(cx, (*activeDiffModal)(nil), func(x, y *activeDiffModal) bool { return x == y })
 
-	followAfterLayout := func(core.Bounds) {
+	// readerOffsetY is where the reader is. The previous layout's content height and window edges
+	// tell whether a change happened above the reader: the last turn is the same but the first
+	// visible turn or the count hidden above changed (older history, its "load earlier" row).
+	// Then the offset moves by the height difference so what they are reading stays put. Changes
+	// at the bottom (new turns) and in place (a card expanding) never move the reader.
+	var readerOffsetY, prevContentH core.Points
+	var prevFirstID, prevLastID string
+	prevHidden := -1
+	var windowEdges func() (first, last string, hidden int)
+	followAfterLayout := func(b core.Bounds) {
+		var first, last string
+		hidden := 0
+		if windowEdges != nil {
+			first, last, hidden = windowEdges()
+		}
 		if chatCtrl.following() {
 			convState.Scroll().ScrollToEnd(false)
+		} else if prevContentH > 0 && last != "" && last == prevLastID && (first != prevFirstID || hidden != prevHidden) {
+			if delta := b.Size.Height - prevContentH; delta != 0 {
+				readerOffsetY += delta
+				convState.Scroll().ScrollTo(core.Point{Y: readerOffsetY}, false)
+			}
 		}
+		prevContentH, prevFirstID, prevLastID, prevHidden = b.Size.Height, first, last, hidden
 	}
 	readerCameToRest := func(ev core.ScrollEvent) {
 		chatCtrl.readerScrolling = false
@@ -132,6 +152,13 @@ func RenderChatSessionWithCallbacks(
 	hiddenLocalCount := func() int {
 		_, hid, _ := computeWindow()
 		return hid
+	}
+	windowEdges = func() (string, string, int) {
+		vis, hid, _ := computeWindow()
+		if len(vis) == 0 {
+			return "", "", hid
+		}
+		return vis[0].ID, vis[len(vis)-1].ID, hid
 	}
 	totalFilteredCount := func() int {
 		_, _, tot := computeWindow()
@@ -203,6 +230,7 @@ func RenderChatSessionWithCallbacks(
 				// The platform also reports offsets the layout moved (the keyboard closing, the composer
 				// shrinking after a send, older turns leaving the window), which must not pause it.
 				OnScroll: func(ev core.ScrollEvent) {
+					readerOffsetY = ev.Offset.Y
 					if !ev.Stale && chatCtrl.scrolledUp != nil && distanceFromLatest(ev) <= 2 {
 						chatCtrl.scrolledUp.Set(false)
 					}
@@ -382,6 +410,8 @@ func RenderChatSessionWithCallbacks(
 													}
 												},
 											},
+											// A fixed 28pt square: the spinner replaces the icon in place while syncing,
+											// so the row never changes width.
 											base.Button{
 												TestID: "chat-source-pill",
 												Label:  "刷新记录",
@@ -390,12 +420,12 @@ func RenderChatSessionWithCallbacks(
 													chatCtrl.ManualRefreshAsync()
 												},
 												Style: core.Style{
-													Direction:    core.Row,
-													AlignItems:   core.AlignCenter,
-													Gap:          core.Points(5),
-													Padding:      core.Symmetric(core.Points(3), core.Points(8)),
-													CornerRadius: Tokens.RadiusPill,
-													MinHeight:    core.Pt(24),
+													Width:          core.Pt(28),
+													Height:         core.Pt(28),
+													FlexShrink:     0,
+													AlignItems:     core.AlignCenter,
+													JustifyContent: core.JustifyCenter,
+													CornerRadius:   Tokens.RadiusPill,
 												},
 												StyleFunc: func() core.Style {
 													pal := a.paletteOf(cx)
@@ -410,33 +440,12 @@ func RenderChatSessionWithCallbacks(
 														Then: func(cx *core.Scope) core.Node {
 															return ui.Spinner{
 																TestID: "chat-source-spinner",
-																Size:   11,
+																Size:   12,
 																Label:  "同步中",
 															}
 														},
 														Else: func(cx *core.Scope) core.Node {
-															return ui.Icon(lucide.RefreshCw, 11, func() core.Color { return a.paletteOf(cx).TextMuted })
-														},
-													},
-													core.Text{
-														MaxLines: 1,
-														ContentFunc: func() string {
-															if chatCtrl.IsActivelySyncing() {
-																return "同步中"
-															}
-															return chatCtrl.Source().Label()
-														},
-														StyleFunc: func() core.Style {
-															pal := a.paletteOf(cx)
-															col := pal.TextMuted
-															if chatCtrl.IsActivelySyncing() {
-																col = pal.Accent
-															}
-															return core.Style{
-																Color:      col,
-																FontSize:   Tokens.FontMonoMeta,
-																FontWeight: core.FontWeightMedium,
-															}
+															return ui.Icon(lucide.RefreshCw, 12, func() core.Color { return a.paletteOf(cx).TextMuted })
 														},
 													},
 												},
@@ -478,11 +487,15 @@ func RenderChatSessionWithCallbacks(
 							core.Show{
 								When: func() bool { return totalFilteredCount() == 0 && chatCtrl.Source() != SourceLoading },
 								Then: func(cx *core.Scope) core.Node {
+									body := "你可以直接在下方悬浮输入框发送指令开启对话，或切回「终端」查看原始屏幕。"
+									if reason := chatCtrl.NoTranscriptReason(); reason != "" {
+										body = reason
+									}
 									return EmptyStateCard(
 										cx,
 										a,
 										"当前暂无结构化对话记录",
-										"你可以直接在下方悬浮输入框发送指令开启对话，或切回「终端」查看原始屏幕。",
+										body,
 										"chat-empty-switch-vt",
 										"切到终端视图",
 										onSwitchToVT,
@@ -496,14 +509,15 @@ func RenderChatSessionWithCallbacks(
 								func(cx *core.Scope, itemFn func() ChatTurnItem, _ func() int) core.Node {
 									it0 := itemFn()
 									isLive := func() bool { return it0.ID == liveItemID() }
+									var turn core.Node
 									switch it0.Role {
 									case RoleUser:
-										return renderChatUserBubble(cx, a, chatCtrl, itemFn)
+										turn = renderChatUserBubble(cx, a, chatCtrl, itemFn)
 									case RoleThinking:
-										return chat.Reasoning{
+										turn = chat.Reasoning{
 											TestID: "chat-thinking-" + it0.ID, Conversation: convState,
 											Text:  func() string { return itemFn().Text },
-											Label: func() string { return "思考中" }, Summary: func() string { return "思考过程" },
+											Label: func() string { return "思考中" }, Summary: func() string { return thinkingSummary(itemFn()) },
 											Status: func() chat.Status {
 												if isLive() {
 													return chat.Running
@@ -511,15 +525,50 @@ func RenderChatSessionWithCallbacks(
 												return chat.Completed
 											},
 										}
+									case RoleMarker:
+										turn = renderChatMarker(cx, a, it0)
 									case RoleToolGroup:
-										return renderChatToolGroup(cx, a, chatCtrl, highlighter, itemFn, isLive, func(title string, tc ChatToolCall) {
+										turn = renderChatToolGroup(cx, a, chatCtrl, highlighter, itemFn, isLive, func(title string, tc ChatToolCall) {
 											diffSheet.Set(&activeDiffModal{Title: title, Tool: tc})
 										})
 									default:
-										return renderChatAssistantCard(cx, a, highlighter, itemFn, termFn, isLive, onQuoteReply)
+										turn = renderChatAssistantCard(cx, a, highlighter, itemFn, termFn, isLive, onQuoteReply)
 									}
+									return chatTurnEntrance(cx, chatCtrl, it0.ID, turn)
 								},
 							),
+							core.Show{
+								When: func() bool {
+									return termFn().Terminal.StateWord() == "working" && workingSubagents(chatCtrl.Items()) > 0
+								},
+								Then: func(cx *core.Scope) core.Node {
+									return core.View{
+										TestID: "chat-subagent-pill",
+										Role:   core.RoleStatus,
+										StyleFunc: func() core.Style {
+											pal := a.paletteOf(cx)
+											return core.Style{
+												AlignSelf:    core.AlignStart,
+												Direction:    core.Row,
+												AlignItems:   core.AlignCenter,
+												Gap:          core.Points(6),
+												Padding:      core.Symmetric(core.Points(4), core.Points(10)),
+												CornerRadius: Tokens.RadiusPill,
+												Background:   pal.SurfaceRaised,
+											}
+										},
+										Children: []core.Node{
+											ui.Spinner{Size: 11, Variant: ui.SpinnerSpokes, Label: "子 agent 在工作", Tint: func() core.Color { return a.paletteOf(cx).Running }},
+											core.Text{
+												ContentFunc: func() string { return fmt.Sprintf("%d 个子 agent 在工作", workingSubagents(chatCtrl.Items())) },
+												StyleFunc: func() core.Style {
+													return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium}
+												},
+											},
+										},
+									}
+								},
+							},
 							renderChatActivityRow(cx, a, func() string { return chatCtrl.activity(termFn().Terminal) }),
 							// Moshi-inspired Subagent Strip (SessionChatSubagentStrip)
 							core.Show{
@@ -553,6 +602,7 @@ func RenderChatSessionWithCallbacks(
 					return chatCtrl.scrolledUp != nil && chatCtrl.scrolledUp.Get()
 				},
 				Then: func(cx *core.Scope) core.Node {
+					seenWhenScrolledUp := chatCtrl.itemCount()
 					return core.View{
 						StyleFunc: func() core.Style {
 							return core.Style{
@@ -562,7 +612,13 @@ func RenderChatSessionWithCallbacks(
 							}
 						},
 						Children: []core.Node{
-							ActionButton(cx, a, "chat-scroll-bottom-fab", "↓ 最新", ActionPrimary, func() {
+							// Counts turns that arrived since the reader scrolled up.
+							ActionButtonFunc(cx, a, "chat-scroll-bottom-fab", func() string {
+								if n := len(chatCtrl.Items()) - seenWhenScrolledUp; n > 0 {
+									return fmt.Sprintf("↓ %d 条新消息", n)
+								}
+								return "↓ 最新"
+							}, ActionPrimary, func() {
 								chatCtrl.ScrollToBottom()
 							}),
 						},
@@ -594,9 +650,33 @@ func RenderChatSessionWithCallbacks(
 var (
 	chatEaseOut = core.BezierEasing(core.Curve{X1: 0.16, Y1: 1, X2: 0.3, Y2: 1})
 	chatEaseIn  = core.BezierEasing(core.Curve{X1: 0.5, Y1: 0, X2: 0.75, Y2: 0})
-	// chatArriveSpring settles a sent bubble with a slight overshoot.
-	chatArriveSpring = core.SpringConfig{Damping: 17, Stiffness: 260, Mass: 0.8}
 )
+
+// chatTurnEntrance rises a turn into place when the controller planned its entrance (chat_entrance.go):
+// from 12 pt below and 0.98, after its stagger. Every other turn, and all of them under reduced
+// motion, shows as it is.
+func chatTurnEntrance(cx *core.Scope, chatCtrl *ChatSessionController, id string, turn core.Node) core.Node {
+	if chatCtrl == nil {
+		return turn
+	}
+	delay, ok := chatCtrl.claimEntranceDelay(id)
+	if !ok || ui.ReduceMotion(cx) {
+		return turn
+	}
+	op := core.NewAnimatedValue(cx, 0)
+	y := core.NewAnimatedValue(cx, 12)
+	sc := core.NewAnimatedValue(cx, 0.98)
+	cx.StartAnimation(core.Sequence(core.Delay(delay), core.Parallel(
+		core.Timing(op, 1, core.TimingConfig{Duration: 180 * time.Millisecond, Easing: chatEaseOut}),
+		core.Spring(y, 0, chatArriveSpring),
+		core.Spring(sc, 1, chatArriveSpring),
+	)), nil)
+	return core.View{
+		TestID:   "chat-enter-" + id,
+		Style:    core.Style{Animated: &core.AnimatedStyle{Opacity: op, TranslateY: y, Scale: sc}},
+		Children: []core.Node{turn},
+	}
+}
 
 // renderChatActivityRow says what the agent is doing ("正在发送", "正在思考", …) as the conversation's
 // last line, where the reply will appear, rather than in the composer.
@@ -1019,6 +1099,40 @@ func renderToolDiffBlock(_ *core.Scope, tc ChatToolCall, maxH core.Points) core.
 	}
 }
 
+// renderChatMarker draws a divider for a conversation event: compacted, or context cleared.
+func renderChatMarker(cx *core.Scope, a *App, it ChatTurnItem) core.Node {
+	rule := func() core.Node {
+		return core.View{StyleFunc: func() core.Style {
+			return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.paletteOf(cx).Border}
+		}}
+	}
+	return core.View{
+		TestID: "chat-marker-" + it.ID,
+		Role:   core.RoleStatus,
+		Style:  core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: core.Points(10), Padding: core.Symmetric(core.Points(6), 0)},
+		Children: []core.Node{
+			rule(),
+			core.Text{
+				Content: it.Text,
+				StyleFunc: func() core.Style {
+					return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption}
+				},
+			},
+			rule(),
+		},
+	}
+}
+
+// readableToolDetail is a tool's detail line in words: its summary when that is prose, never a
+// raw parameter object, and nothing when it only repeats the target.
+func readableToolDetail(tc ChatToolCall) string {
+	d := strings.TrimSpace(tc.InputSummary)
+	if d == "" || strings.HasPrefix(d, "{") || strings.HasPrefix(d, "[") || d == strings.TrimSpace(tc.Target) {
+		return ""
+	}
+	return d
+}
+
 func renderChatToolGroup(
 	cx *core.Scope,
 	a *App,
@@ -1029,313 +1143,367 @@ func renderChatToolGroup(
 	onOpenDiff func(title string, tc ChatToolCall),
 ) core.Node {
 	groupID := itemFn().ID
+	// Several steps in a row start collapsed to one summary line ("执行了 3 条命令，编辑了 2 个文件");
+	// tapping it lists them. A single step shows as its own card.
+	stepsKey := groupID + "#steps"
+	multi := func() bool { return len(itemFn().Tools) >= 2 }
+	listed := func() bool { return !multi() || chatCtrl.IsExpanded(stepsKey) }
+	summaryScale := newPressScale(cx)
 	return core.View{
 		Style: core.Style{Gap: core.Points(5)},
 		Children: []core.Node{
-			core.Each(
-				func() []indexedChatTool {
-					tools := itemFn().Tools
-					out := make([]indexedChatTool, len(tools))
-					for i, tc := range tools {
-						out[i] = indexedChatTool{
-							Key:   fmt.Sprintf("%s#%d", groupID, i),
-							Index: i,
-							Tool:  tc,
-						}
-					}
-					return out
-				},
-				func(it indexedChatTool) string { return it.Key },
-				func(cx *core.Scope, entryFn func() indexedChatTool, _ func() int) core.Node {
-					initEntry := entryFn()
-					expandKey := initEntry.Key
-					testID := fmt.Sprintf("chat-tool-%s-%d", groupID, initEntry.Index)
-					openDiffID := fmt.Sprintf("chat-open-diff-%s-%d", groupID, initEntry.Index)
-					getTC := func() ChatToolCall { return entryFn().Tool }
-					scale := newPressScale(cx)
-
+			core.Show{
+				When: multi,
+				Then: func(cx *core.Scope) core.Node {
 					return core.View{
-						StyleFunc: func() core.Style {
-							pal := a.paletteOf(cx)
-							return core.Style{
-								Background:   pal.Surface,
-								BorderWidth:  1,
-								BorderColor:  pal.Border,
-								CornerRadius: core.Points(12),
-								Overflow:     core.Hidden,
-							}
+						TestID:      "chat-tool-summary-" + groupID,
+						Role:        core.RoleButton,
+						OnPressDown: func(core.PressEvent) { pressSpringTo(cx, summaryScale, 0.985) },
+						OnPressUp:   func(core.PressEvent) { pressSpringTo(cx, summaryScale, 1.0) },
+						OnPress: func(core.PressEvent) {
+							pressSpringTo(cx, summaryScale, 1.0)
+							playSelectionHaptic(cx)
+							animateSpringLayout(cx)
+							chatCtrl.ToggleExpanded(stepsKey)
+						},
+						Style: core.Style{
+							Direction:  core.Row,
+							AlignItems: core.AlignCenter,
+							Gap:        core.Points(6),
+							MinHeight:  core.Pt(28),
+							Padding:    core.Symmetric(core.Points(2), core.Points(2)),
 						},
 						Children: []core.Node{
-							core.View{
-								TestID:      testID,
-								Role:        core.RoleButton,
-								OnPressDown: func(core.PressEvent) { pressSpringTo(cx, scale, 0.985) },
-								OnPressUp:   func(core.PressEvent) { pressSpringTo(cx, scale, 1.0) },
-								OnPress: func(core.PressEvent) {
-									pressSpringTo(cx, scale, 1.0)
-									playSelectionHaptic(cx)
-									animateSpringLayout(cx)
-									chatCtrl.ToggleExpanded(expandKey)
-								},
-								Style: core.Style{
-									Direction:  core.Row,
-									AlignItems: core.AlignCenter,
-									Gap:        Tokens.Space2,
-									MinHeight:  core.Pt(Tokens.SizeTouch),
-									Padding:    core.Symmetric(Tokens.Space2, core.Points(12)),
-									Animated:   pressAnimStyle(scale),
-								},
-								Children: []core.Node{
-									renderToolIndicator(cx, a, getTC, isLive),
-									core.Text{
-										MaxLines:    1,
-										ContentFunc: func() string { return singleLineClip(getTC().Name, 24) },
-										StyleFunc: func() core.Style {
-											pal := a.paletteOf(cx)
-											fg := pal.Text
-											if getTC().IsError {
-												fg = pal.Danger
-											}
-											return core.Style{
-												FlexShrink: 0,
-												Color:      fg,
-												FontSize:   Tokens.FontMonoMeta,
-												FontWeight: core.FontWeightSemibold,
-												FontFamily: core.FontMonospace,
-											}
-										},
-									},
-									core.Text{
-										MaxLines:    1,
-										ContentFunc: func() string { return getTC().Target },
-										StyleFunc: func() core.Style {
-											pal := a.paletteOf(cx)
-											return core.Style{
-												FlexGrow:   1,
-												FlexShrink: 1,
-												MinWidth:   core.Pt(0),
-												Color:      pal.TextSecondary,
-												FontSize:   Tokens.FontMonoMeta,
-												FontFamily: core.FontMonospace,
-											}
-										},
-									},
-									// Quiet Studio DIFF capsule indicator when tool modified code
-									core.Show{
-										When: func() bool { return getTC().HasDiff() },
-										Then: func(cx *core.Scope) core.Node {
-											return core.View{
-												StyleFunc: func() core.Style {
-													pal := a.paletteOf(cx)
-													return core.Style{
-														FlexShrink:   0,
-														Background:   pal.RunningSoft,
-														CornerRadius: core.Points(4),
-														Padding:      core.Symmetric(core.Points(2), core.Points(6)),
-													}
-												},
-												Children: []core.Node{
-													core.Text{
-														Content: "DIFF",
-														StyleFunc: func() core.Style {
-															return core.Style{
-																Color:      a.paletteOf(cx).Running,
-																FontSize:   core.Points(10),
-																FontWeight: core.FontWeightSemibold,
-																FontFamily: core.FontMonospace,
-															}
-														},
-													},
-												},
-											}
-										},
-									},
-									core.Show{
-										When: func() bool { return chatCtrl.IsExpanded(expandKey) },
-										Then: func(cx *core.Scope) core.Node {
-											return core.Icon{
-												SVG: iconChevronD,
-												StyleFunc: func() core.Style {
-													return core.Style{Width: core.Pt(14), Height: core.Pt(14), FlexShrink: 0, Color: a.paletteOf(cx).TextMuted}
-												},
-											}
-										},
-										Else: func(cx *core.Scope) core.Node {
-											return core.Icon{
-												SVG: iconChevronR,
-												StyleFunc: func() core.Style {
-													return core.Style{Width: core.Pt(14), Height: core.Pt(14), FlexShrink: 0, Color: a.paletteOf(cx).TextMuted}
-												},
-											}
-										},
-									},
-								},
-							},
-							core.Show{
-								When: func() bool { return chatCtrl.IsExpanded(expandKey) },
-								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										StyleFunc: func() core.Style {
-											pal := a.paletteOf(cx)
-											return core.Style{
-												Padding:     core.All(core.Points(12)),
-												Borders:     core.Edges{Top: 1},
-												BorderColor: pal.Separator,
-												Gap:         core.Points(6),
-											}
-										},
-										Children: []core.Node{
-											// Inline syntax-highlighted Unified Diff + Fullscreen Diff Sheet launcher!
-											core.Show{
-												When: func() bool { return getTC().HasDiff() },
-												Then: func(cx *core.Scope) core.Node {
-													tc := getTC()
-													return core.View{
-														Style: core.Style{Gap: core.Points(6)},
-														Children: []core.Node{
-															core.View{
-																Style: core.Style{
-																	Direction:      core.Row,
-																	AlignItems:     core.AlignCenter,
-																	JustifyContent: core.JustifySpaceBetween,
-																},
-																Children: []core.Node{
-																	core.Text{
-																		MaxLines: 1,
-																		ContentFunc: func() string {
-																			t := getTC()
-																			if t.DiffFile != "" {
-																				return shortPath(t.DiffFile)
-																			}
-																			return t.Target
-																		},
-																		StyleFunc: func() core.Style {
-																			return core.Style{
-																				FlexGrow:   1,
-																				FlexShrink: 1,
-																				MinWidth:   core.Pt(0),
-																				Color:      a.paletteOf(cx).TextSecondary,
-																				FontSize:   Tokens.FontMonoMeta,
-																				FontFamily: core.FontMonospace,
-																			}
-																		},
-																	},
-																	FilterPill(cx, a, openDiffID, func() string { return "全屏 Diff" }, func() bool { return true }, nil, func() {
-																		if onOpenDiff != nil {
-																			t := getTC()
-																			title := t.Target
-																			if t.DiffFile != "" {
-																				title = shortPath(t.DiffFile)
-																			}
-																			if title == "" {
-																				title = t.Name + " Diff"
-																			}
-																			onOpenDiff(title, t)
-																		}
-																	}),
-																},
-															},
-															renderToolDiffBlock(cx, tc, 240),
-														},
-													}
-												},
-											},
-											core.Show{
-												When: func() bool { return !getTC().HasDiff() && getTC().InputSummary != "" },
-												Then: func(cx *core.Scope) core.Node {
-													return core.Text{
-														ContentFunc: func() string { return "参数: " + getTC().InputSummary },
-														StyleFunc: func() core.Style {
-															pal := a.paletteOf(cx)
-															return core.Style{
-																Color:      pal.TextMuted,
-																FontSize:   Tokens.FontMonoMeta,
-																FontFamily: core.FontMonospace,
-															}
-														},
-													}
-												},
-											},
-											core.Show{
-												When: func() bool { return !getTC().HasDiff() || getTC().Output != "" },
-												Then: func(cx *core.Scope) core.Node {
-													return core.Dynamic(func(cx *core.Scope) core.Node {
-														tc := getTC()
-														out := tc.Output
-														if !tc.IsError && out != "" && len(out) <= 16*1024 {
-															if lang := toolOutputLanguage(tc); lang != "" {
-																return core.Scroll{
-																	Style: core.Style{MaxHeight: core.Pt(240), FlexShrink: 1},
-																	Children: []core.Node{
-																		ui.TextView{
-																			MarkdownFunc: func() string { return fencedCodeMarkdown(lang, getTC().Output) },
-																			Highlighter:  highlighter,
-																			Selectable:   true,
-																			Options:      textview.Options{NoMath: true, NoHTML: true},
-																			StyleOf: func(part textview.Part) core.Style {
-																				pal := a.paletteOf(cx)
-																				switch part {
-																				case textview.PartRoot:
-																					return core.Style{Gap: 0}
-																				case textview.PartCodeBlock:
-																					return core.Style{Background: pal.Bg, BorderColor: pal.Separator, CornerRadius: Tokens.RadiusKey}
-																				case textview.PartCodeBlockScroll:
-																					return core.Style{Padding: core.Symmetric(8, 10)}
-																				case textview.PartCodeBlockCode:
-																					return core.Style{FontSize: Tokens.FontMonoMeta, LineHeight: 18}
-																				}
-																				return core.Style{}
-																			},
-																			CodeBlockActions: []textview.CodeAction{
-																				{ID: textview.CopyAction, Label: "复制"},
-																			},
-																		},
-																	},
-																}
-															}
-														}
-														return core.View{
-															Selectable: true,
-															Children: []core.Node{
-																core.Text{
-																	Selectable: core.SelectableOn,
-																	ContentFunc: func() string {
-																		curOut := getTC().Output
-																		if curOut == "" {
-																			if getTC().HasResult {
-																				return "无输出"
-																			}
-																			return "尚无输出"
-																		}
-																		return curOut
-																	},
-																	StyleFunc: func() core.Style {
-																		pal := a.paletteOf(cx)
-																		fg := pal.TextSecondary
-																		if getTC().IsError {
-																			fg = pal.Danger
-																		}
-																		return core.Style{
-																			Color:          fg,
-																			SelectionColor: pal.AccentSoft,
-																			FontSize:       Tokens.FontMonoMeta,
-																			FontFamily:     core.FontMonospace,
-																		}
-																	},
-																},
-															},
-														}
-													})
-												},
-											},
-										},
+							core.Dynamic(func(cx *core.Scope) core.Node {
+								icon := lucide.ChevronRight
+								if chatCtrl.IsExpanded(stepsKey) {
+									icon = lucide.ChevronDown
+								}
+								return ui.Icon(icon, 12, func() core.Color { return a.paletteOf(cx).TextMuted })
+							}),
+							core.Text{
+								MaxLines:    1,
+								ContentFunc: func() string { return stepSummary(itemFn().Tools) },
+								StyleFunc: func() core.Style {
+									pal := a.paletteOf(cx)
+									col := pal.TextSecondary
+									if isLive() {
+										col = pal.Accent
 									}
+									return core.Style{Color: col, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium, FlexShrink: 1, MinWidth: core.Pt(0)}
 								},
 							},
 						},
 					}
 				},
-			),
+			},
+			core.Show{When: listed, Then: func(cx *core.Scope) core.Node {
+				return core.View{Style: core.Style{Gap: core.Points(5)}, Children: []core.Node{core.Each(
+					func() []indexedChatTool {
+						tools := itemFn().Tools
+						out := make([]indexedChatTool, len(tools))
+						for i, tc := range tools {
+							out[i] = indexedChatTool{
+								Key:   fmt.Sprintf("%s#%d", groupID, i),
+								Index: i,
+								Tool:  tc,
+							}
+						}
+						return out
+					},
+					func(it indexedChatTool) string { return it.Key },
+					func(cx *core.Scope, entryFn func() indexedChatTool, _ func() int) core.Node {
+						initEntry := entryFn()
+						expandKey := initEntry.Key
+						testID := fmt.Sprintf("chat-tool-%s-%d", groupID, initEntry.Index)
+						openDiffID := fmt.Sprintf("chat-open-diff-%s-%d", groupID, initEntry.Index)
+						getTC := func() ChatToolCall { return entryFn().Tool }
+						scale := newPressScale(cx)
+
+						return core.View{
+							StyleFunc: func() core.Style {
+								pal := a.paletteOf(cx)
+								return core.Style{
+									Background:   pal.Surface,
+									BorderWidth:  1,
+									BorderColor:  pal.Border,
+									CornerRadius: core.Points(12),
+									Overflow:     core.Hidden,
+								}
+							},
+							Children: []core.Node{
+								core.View{
+									TestID:      testID,
+									Role:        core.RoleButton,
+									OnPressDown: func(core.PressEvent) { pressSpringTo(cx, scale, 0.985) },
+									OnPressUp:   func(core.PressEvent) { pressSpringTo(cx, scale, 1.0) },
+									OnPress: func(core.PressEvent) {
+										pressSpringTo(cx, scale, 1.0)
+										playSelectionHaptic(cx)
+										animateSpringLayout(cx)
+										chatCtrl.ToggleExpanded(expandKey)
+									},
+									Style: core.Style{
+										Direction:  core.Row,
+										AlignItems: core.AlignCenter,
+										Gap:        Tokens.Space2,
+										MinHeight:  core.Pt(Tokens.SizeTouch),
+										Padding:    core.Symmetric(Tokens.Space2, core.Points(12)),
+										Animated:   pressAnimStyle(scale),
+									},
+									Children: []core.Node{
+										renderToolIndicator(cx, a, getTC, isLive),
+										core.Text{
+											MaxLines:    1,
+											ContentFunc: func() string { return singleLineClip(getTC().Name, 24) },
+											StyleFunc: func() core.Style {
+												pal := a.paletteOf(cx)
+												fg := pal.Text
+												if getTC().IsError {
+													fg = pal.Danger
+												}
+												return core.Style{
+													FlexShrink: 0,
+													Color:      fg,
+													FontSize:   Tokens.FontMonoMeta,
+													FontWeight: core.FontWeightSemibold,
+													FontFamily: core.FontMonospace,
+												}
+											},
+										},
+										core.Text{
+											MaxLines:    1,
+											ContentFunc: func() string { return getTC().Target },
+											StyleFunc: func() core.Style {
+												pal := a.paletteOf(cx)
+												return core.Style{
+													FlexGrow:   1,
+													FlexShrink: 1,
+													MinWidth:   core.Pt(0),
+													Color:      pal.TextSecondary,
+													FontSize:   Tokens.FontMonoMeta,
+													FontFamily: core.FontMonospace,
+												}
+											},
+										},
+										// Quiet Studio DIFF capsule indicator when tool modified code
+										core.Show{
+											When: func() bool { return getTC().HasDiff() },
+											Then: func(cx *core.Scope) core.Node {
+												return core.View{
+													StyleFunc: func() core.Style {
+														pal := a.paletteOf(cx)
+														return core.Style{
+															FlexShrink:   0,
+															Background:   pal.RunningSoft,
+															CornerRadius: core.Points(4),
+															Padding:      core.Symmetric(core.Points(2), core.Points(6)),
+														}
+													},
+													Children: []core.Node{
+														core.Text{
+															Content: "DIFF",
+															StyleFunc: func() core.Style {
+																return core.Style{
+																	Color:      a.paletteOf(cx).Running,
+																	FontSize:   core.Points(10),
+																	FontWeight: core.FontWeightSemibold,
+																	FontFamily: core.FontMonospace,
+																}
+															},
+														},
+													},
+												}
+											},
+										},
+										core.Show{
+											When: func() bool { return chatCtrl.IsExpanded(expandKey) },
+											Then: func(cx *core.Scope) core.Node {
+												return core.Icon{
+													SVG: iconChevronD,
+													StyleFunc: func() core.Style {
+														return core.Style{Width: core.Pt(14), Height: core.Pt(14), FlexShrink: 0, Color: a.paletteOf(cx).TextMuted}
+													},
+												}
+											},
+											Else: func(cx *core.Scope) core.Node {
+												return core.Icon{
+													SVG: iconChevronR,
+													StyleFunc: func() core.Style {
+														return core.Style{Width: core.Pt(14), Height: core.Pt(14), FlexShrink: 0, Color: a.paletteOf(cx).TextMuted}
+													},
+												}
+											},
+										},
+									},
+								},
+								core.Show{
+									When: func() bool { return chatCtrl.IsExpanded(expandKey) },
+									Then: func(cx *core.Scope) core.Node {
+										return core.View{
+											StyleFunc: func() core.Style {
+												pal := a.paletteOf(cx)
+												return core.Style{
+													Padding:     core.All(core.Points(12)),
+													Borders:     core.Edges{Top: 1},
+													BorderColor: pal.Separator,
+													Gap:         core.Points(6),
+												}
+											},
+											Children: []core.Node{
+												// Inline syntax-highlighted Unified Diff + Fullscreen Diff Sheet launcher!
+												core.Show{
+													When: func() bool { return getTC().HasDiff() },
+													Then: func(cx *core.Scope) core.Node {
+														tc := getTC()
+														return core.View{
+															Style: core.Style{Gap: core.Points(6)},
+															Children: []core.Node{
+																core.View{
+																	Style: core.Style{
+																		Direction:      core.Row,
+																		AlignItems:     core.AlignCenter,
+																		JustifyContent: core.JustifySpaceBetween,
+																	},
+																	Children: []core.Node{
+																		core.Text{
+																			MaxLines: 1,
+																			ContentFunc: func() string {
+																				t := getTC()
+																				if t.DiffFile != "" {
+																					return shortPath(t.DiffFile)
+																				}
+																				return t.Target
+																			},
+																			StyleFunc: func() core.Style {
+																				return core.Style{
+																					FlexGrow:   1,
+																					FlexShrink: 1,
+																					MinWidth:   core.Pt(0),
+																					Color:      a.paletteOf(cx).TextSecondary,
+																					FontSize:   Tokens.FontMonoMeta,
+																					FontFamily: core.FontMonospace,
+																				}
+																			},
+																		},
+																		FilterPill(cx, a, openDiffID, func() string { return "全屏 Diff" }, func() bool { return true }, nil, func() {
+																			if onOpenDiff != nil {
+																				t := getTC()
+																				title := t.Target
+																				if t.DiffFile != "" {
+																					title = shortPath(t.DiffFile)
+																				}
+																				if title == "" {
+																					title = t.Name + " Diff"
+																				}
+																				onOpenDiff(title, t)
+																			}
+																		}),
+																	},
+																},
+																renderToolDiffBlock(cx, tc, 240),
+															},
+														}
+													},
+												},
+												core.Show{
+													When: func() bool { return !getTC().HasDiff() && readableToolDetail(getTC()) != "" },
+													Then: func(cx *core.Scope) core.Node {
+														return core.Text{
+															ContentFunc: func() string { return readableToolDetail(getTC()) },
+															StyleFunc: func() core.Style {
+																pal := a.paletteOf(cx)
+																return core.Style{
+																	Color:      pal.TextMuted,
+																	FontSize:   Tokens.FontMonoMeta,
+																	FontFamily: core.FontMonospace,
+																}
+															},
+														}
+													},
+												},
+												core.Show{
+													When: func() bool { return !getTC().HasDiff() || getTC().Output != "" },
+													Then: func(cx *core.Scope) core.Node {
+														return core.Dynamic(func(cx *core.Scope) core.Node {
+															tc := getTC()
+															out := tc.Output
+															if !tc.IsError && out != "" && len(out) <= 16*1024 {
+																if lang := toolOutputLanguage(tc); lang != "" {
+																	return core.Scroll{
+																		Style: core.Style{MaxHeight: core.Pt(240), FlexShrink: 1},
+																		Children: []core.Node{
+																			ui.TextView{
+																				MarkdownFunc: func() string { return fencedCodeMarkdown(lang, getTC().Output) },
+																				Highlighter:  highlighter,
+																				Selectable:   true,
+																				Options:      textview.Options{NoMath: true, NoHTML: true},
+																				StyleOf: func(part textview.Part) core.Style {
+																					pal := a.paletteOf(cx)
+																					switch part {
+																					case textview.PartRoot:
+																						return core.Style{Gap: 0}
+																					case textview.PartCodeBlock:
+																						return core.Style{Background: pal.Bg, BorderColor: pal.Separator, CornerRadius: Tokens.RadiusKey}
+																					case textview.PartCodeBlockScroll:
+																						return core.Style{Padding: core.Symmetric(8, 10)}
+																					case textview.PartCodeBlockCode:
+																						return core.Style{FontSize: Tokens.FontMonoMeta, LineHeight: 18}
+																					}
+																					return core.Style{}
+																				},
+																				CodeBlockActions: []textview.CodeAction{
+																					{ID: textview.CopyAction, Label: "复制"},
+																				},
+																			},
+																		},
+																	}
+																}
+															}
+															return core.View{
+																Selectable: true,
+																Children: []core.Node{
+																	core.Text{
+																		Selectable: core.SelectableOn,
+																		ContentFunc: func() string {
+																			curOut := getTC().Output
+																			if curOut == "" {
+																				if getTC().HasResult {
+																					return "无输出"
+																				}
+																				return "尚无输出"
+																			}
+																			return curOut
+																		},
+																		StyleFunc: func() core.Style {
+																			pal := a.paletteOf(cx)
+																			fg := pal.TextSecondary
+																			if getTC().IsError {
+																				fg = pal.Danger
+																			}
+																			return core.Style{
+																				Color:          fg,
+																				SelectionColor: pal.AccentSoft,
+																				FontSize:       Tokens.FontMonoMeta,
+																				FontFamily:     core.FontMonospace,
+																			}
+																		},
+																	},
+																},
+															}
+														})
+													},
+												},
+											},
+										}
+									},
+								},
+							},
+						}
+					},
+				),
+				}}
+			}},
 		},
 	}
 }

@@ -26,14 +26,14 @@ type SessionTerminal struct {
 
 	observe atomic.Bool
 
-	mu           sync.Mutex
-	stream       *AttachStream
-	screen       *VTScreen
-	ghostty      *terminal.Terminal
-	ghosttyIO    *sessionGhosttyBridge
-	reattachFn   func(observe bool, cols, rows int)
-	loadMoreFn   func()
-	pendingInput [][]byte
+	mu                sync.Mutex
+	stream            *AttachStream
+	screen            *VTScreen
+	ghostty           *terminal.Terminal
+	ghosttyIO         *sessionGhosttyBridge
+	reattachFn        func(observe bool, cols, rows int)
+	loadMoreFn        func()
+	pendingInput      [][]byte
 	closed            bool
 	rawRing           bytes.Buffer
 	dirtyCache        bool
@@ -890,8 +890,10 @@ func RenderSessionTerminalConfigured(
 	padY := float32(8)
 
 	return core.Scroll{
-		Ref:           &st.scrollRef,
-		TestID:        "vt-surface",
+		Ref:    &st.scrollRef,
+		TestID: "vt-surface",
+		// Dragging the terminal (reading history, or past its bottom) puts the keyboard away.
+		Behavior:      core.ScrollBehavior{KeyboardDismissMode: core.KeyboardDismissInteractive},
 		MinZoomScale:  0.6,
 		MaxZoomScale:  2.2,
 		HideIndicator: false,

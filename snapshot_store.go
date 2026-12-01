@@ -50,9 +50,14 @@ type ChatSnapshot struct {
 	ResolvedPath string           `json:"resolved_path,omitempty"`
 	OnMachine    string           `json:"on_machine,omitempty"`
 	LastLine     int              `json:"last_line,omitempty"`
-	Items        []ChatTurnItem   `json:"items"`
-	ContextUsage ContextUsage     `json:"context_usage,omitempty"`
-	UpdatedMS    int64            `json:"updated_ms"`
+	// FirstLine, TotalLines and RawLines restore the reader's window so a reopen reads only the
+	// lines written since (RawLines are the newest transcript lines, FirstLine..LastLine).
+	FirstLine    int            `json:"first_line,omitempty"`
+	TotalLines   int            `json:"total_lines,omitempty"`
+	RawLines     []string       `json:"raw_lines,omitempty"`
+	Items        []ChatTurnItem `json:"items"`
+	ContextUsage ContextUsage   `json:"context_usage,omitempty"`
+	UpdatedMS    int64          `json:"updated_ms"`
 }
 
 // SnapshotStore persists bounded LRU per-session Chat and VT snapshots in NSGo local storage
@@ -206,7 +211,7 @@ func (s *SnapshotStore) LoadChat(key TermKey) (ChatSnapshot, bool) {
 	ks := key.String()
 
 	s.mu.Lock()
-	if hit, ok := s.chatMem[ks]; ok && len(hit.Items) > 0 {
+	if hit, ok := s.chatMem[ks]; ok && len(hit.Items) > 0 && hit.Source != SourceVTFallback {
 		s.mu.Unlock()
 		return hit, true
 	}
@@ -220,7 +225,8 @@ func (s *SnapshotStore) LoadChat(key TermKey) (ChatSnapshot, bool) {
 		return ChatSnapshot{}, false
 	}
 	var snap ChatSnapshot
-	if json.Unmarshal([]byte(raw), &snap) != nil || len(snap.Items) == 0 {
+	// Terminal-fallback snapshots held screen text split into bubbles; never show them again.
+	if json.Unmarshal([]byte(raw), &snap) != nil || len(snap.Items) == 0 || snap.Source == SourceVTFallback {
 		return ChatSnapshot{}, false
 	}
 	s.mu.Lock()

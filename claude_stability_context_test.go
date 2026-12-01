@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -117,9 +118,10 @@ func TestClaudeNeverRegressesToVTFallbackOnTransientErrOrFileRotation(t *testing
 		term: AggregatedTerminal{
 			Key: key,
 			Terminal: Terminal{
-				Address: "t1",
-				Cwd:     "/repo",
-				Argv:    []string{"claude"},
+				Address:   "t1",
+				Cwd:       "/repo",
+				Argv:      []string{"claude"},
+				CreatedMS: 1796090000 * 1000,
 				Foreground: &Foreground{
 					PID:  501,
 					Name: "bash",
@@ -142,14 +144,17 @@ func TestClaudeNeverRegressesToVTFallbackOnTransientErrOrFileRotation(t *testing
 		if p.Env["HC_LAUNCH_SLUG"] != "-repo" {
 			t.Errorf("expected HC_LAUNCH_SLUG=-repo, got %+v", p.Env)
 		}
+		// No pid file matches (the foreground is a bash wrapper), so the resolver lists the
+		// folder; only transcripts present now are listed, each changed after the pane opened.
 		fb.mu.Lock()
-		_, hasNew := fb.files[newPath]
-		fb.mu.Unlock()
-		chosen := oldPath
-		if hasNew {
-			chosen = newPath
+		var listing strings.Builder
+		for _, p := range []string{oldPath, newPath} {
+			if _, ok := fb.files[p]; ok {
+				fmt.Fprintf(&listing, "M\t%d\t%s\n", 1796090100, p)
+			}
 		}
-		return ExecResult{Stdout: base64.StdEncoding.EncodeToString([]byte(chosen + "\n"))}, nil
+		fb.mu.Unlock()
+		return ExecResult{Stdout: base64.StdEncoding.EncodeToString([]byte(listing.String()))}, nil
 	}
 
 	resolver := NewTranscriptResolver()

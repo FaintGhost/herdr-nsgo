@@ -1,0 +1,261 @@
+<doc>
+  <h1 id="C7Qlr1RI">借鉴 Rex / Alma / Moshi 打磨 herdr-nsgo</h1>
+  <p id="7z6nnO25">这是 Chat 视图、终端视图和弱网加载的打磨设计。前两轮的回答都已并入；你批准后我按它实现。</p>
+  <h2 id="C-uVGJLt">意图与原因</h2>
+  <p id="YYK3GLL7">herdr-nsgo 能用，但还算不上打磨过的产品。你最在意的是：跨国线路连国外 VPS 开发机时，首页、聊天、终端三屏都慢；会话偶尔加载错（显示成别的会话、旧缓存很久才更新、聊天视图变成终端纯文本）；输入框、滚动、加载这些细节粗糙。</p>
+  <p id="CqEdVm1H">Rex、Alma、Moshi 在这些地方做得好，原因可以归成三条：<b>读得少</b>（Alma 按游标增量读，图片单独存放，工具输出截断后再传）；<b>不猜</b>（Alma 只认自己启动或打开过的会话，认不准就直说）；<b>状态不晃</b>（状态放在固定位置，内容原地替换）。我们不在电脑端放服务，所以第一条只能在客户端、在 herdr-core 现有协议内尽量做到；后两条完全可以照做。</p>
+  <h2 id="dxQOaeN7">目标、非目标、反目标</h2>
+  <ul id="8l_lUcVQ">
+    <li><b>目标</b>：有缓存时打开聊天 100 ms 内出内容；在模拟的 A 档跨国线路（往返 250 ms、2 Mbps、丢包 1%）上，1.5 秒内换成最新内容。B 档（400 ms、1 Mbps、3%）只记录数字，不设门槛（我的判断）。</li>
+    <li><b>目标</b>：三种加载错误不再出现——不显示别的会话；旧缓存有明确但不占位的提示；不再出现终端纯文本气泡。</li>
+    <li><b>目标</b>：聊天阅读、输入框、滚动、终端视图的细节，按第 6、7 部分做到参考软件的水平。</li>
+    <li><b>非目标</b>：首页会话列表重做、主题、通知、键帽栏自定义、手势设置页。这些留到下一期。</li>
+    <li><b>非目标</b>：在电脑端放辅助程序，或改 herdr-core。（你，第 1 轮）</li>
+    <li><b>反目标</b>：任何会改变布局的加载状态（你，第 2 轮）；为了&quot;总能显示点什么&quot;而猜会话；把终端文字伪装成聊天。</li>
+  </ul>
+  <h2 id="X_1fyXlt">约束</h2>
+  <ul id="Rj9f4kR8">
+    <li>纯 Go + NSGo；只用 herdr-core 公开协议（<code>file.read</code>、<code>machine.exec</code>、<code>terminal.*</code>）。<code>machine.exec</code> 只跑现在已经在用的 POSIX 命令（<code>ls</code>、<code>printf</code> 这类），不往远端装东西。</li>
+    <li><code>file.read</code> 按行读，不能截断单行。一条带 base64 图片的超长行只能整行拉回来，这是协议限制。如果测量表明它仍是瓶颈，再回来讨论给 herdr-core 提改动。</li>
+    <li>现有 TestID 保持兼容；<code>go test -race ./...</code> 全绿；视觉保持 Quiet Studio（我的判断）。</li>
+    <li>只借鉴交互和信息设计，不搬参考软件的素材和原文文案，文案用我们自己的中文。</li>
+  </ul>
+  <h2 id="vk4jxFuQ">已定</h2>
+  <ul id="2lQIYSOO">
+    <li>这次的重点：Chat 视图、终端视图、弱网首屏、会话加载错误、输入框 / 滚动 / 加载细节。（你）</li>
+    <li>先在 herdr-core 现有协议内优化，不在电脑端放东西。（你，第 1 轮）</li>
+    <li>首页、聊天、终端三屏都慢，三屏都要量。（你，第 1 轮）</li>
+    <li>弱网指跨国线路，比如连国外的 VPS 开发机。（你，第 1 轮）</li>
+    <li>没有手机环境，改为在测试里模拟线路；两档都测。（你，第 1、2 轮）</li>
+    <li>目标：有缓存 100 ms 内出内容，A 档线路 1.5 秒内换成最新。（你，第 2 轮，接受推荐）</li>
+    <li>认不准会话时不猜，显示终端视图并说明原因。（你，第 2 轮，接受推荐）</li>
+    <li>加载状态不能让布局变形，比如现在挤进来的加载条。（你，第 2 轮）</li>
+    <li>读不到记录时切到真正的终端视图，不拆成纯文本气泡，不写进快照。（你，第 2 轮，接受推荐）</li>
+    <li>REA 深挖：Alma 安卓端被 R8 混淆，证据改从它电脑端的 Go 服务里取。（你同意深挖；改取证据来源是我的判断）</li>
+  </ul>
+  <h2 id="_UwwQiYd">设计</h2>
+  <h3 id="P9ldnNTN">1. 先量：弱网模拟与分段计时</h3>
+  <ul id="hvtG2DSn">
+    <li>在传输层包一层 <code>net.Conn</code>，按档位注入单向延迟（往返的一半）、令牌桶限速，以及按概率附加的一次重传等待（模拟 TCP 丢包后的表现）。只在测试和开发构建里启用。</li>
+    <li>给三屏的每一段加计时：首页（连接、握手、首份会话列表）、聊天（快照上屏、定位、读取、解析、首帧）、终端（首屏内容）。&quot;最新内容&quot;指打开那一刻 JSONL 最后一行被渲染出来。（我的判断）</li>
+    <li>测试里跑一个假的 herdr-core，喂真实尺寸的 JSONL（含长工具输出和图片行），两档线路各出一张耗时表。每做完一部分重跑一次，数字写进提交说明。</li>
+  </ul>
+  <h3 id="Kxslwiq_">2. 会话识别：只认确定的</h3>
+  <p id="g0e1doXL"><ref verify="reference-apps-polish" to="UBlOg99xfZCCf4Z5y4BaA" /> 第 ③ 条（新建 Claude 会话时用 --session-id 启动）没有做：新建页只能选你在核心上配置的模板，往模板里加参数可能破坏 herdr 的&quot;模板名 + 任务&quot;语义；实测 /clear 后 pid 文件会同步更新，靠它已经能认准。&quot;恰好一个&quot;规则的参考时间改为窗格创建与当前 agent 进程启动中较晚的一个。</p>
+  <ul id="Jgl-3uhs">
+    <li>只接受三种确定的匹配：① 窗格进程的 <code>~/.claude/sessions/&lt;pid&gt;.json</code> 里的 <code>sessionId</code>。这个文件一直在被改写（有 <code>updatedAt</code>），每次打开时重读，就能跟上 <code>/clear</code> 和 <code>/resume</code>。② 命令行里显式的 <code>--resume</code> / <code>--session-id</code>。③ 我们自己新建 Claude 会话时，用 <code>--session-id &lt;新 uuid&gt;</code> 启动，并记住窗格和会话的对应关系（照 Alma 的 <code>readSpawned</code> 思路）。</li>
+    <li>去掉&quot;取目录里最近修改的 .jsonl&quot;这个兜底（<code>chat_session.go:639</code>），也去掉 <code>ResolveLatestForStale</code> 里同样的逻辑（<code>chat_session.go:497</code>）。唯一保留的推断：自窗格进程启动（pid 文件的 <code>startedAt</code>）以来，这个目录里只新建了<b>恰好一个</b>记录文件时才接受；多于一个就判为&quot;认不准&quot;。</li>
+    <li>Codex、Pi/OMP、Antigravity 用同样的规则：先找各自的确定来源，找不到时只用&quot;恰好一个&quot;规则，不猜。</li>
+    <li>认不准时显示终端视图，并用一句话说明原因和出路，比如&quot;这个目录里有两个 Claude 会话，在这个窗格发一条消息后就能认出来&quot;。</li>
+    <li>打开聊天时不再无条件让解析缓存失效（<code>chat_session.go:1006</code>），改为重读 pid 文件来验证，并和尾部读取同时发出（见第 5 部分）。</li>
+  </ul>
+  <h3 id="W2sO8TFL">3. 读不到记录时：真终端，不写快照</h3>
+  <ul id="B1q-LOlg">
+    <li>去掉&quot;读终端文字、拆成气泡&quot;的退化（<code>chat_session.go:2297</code>）。确定没有记录时（不支持的 agent、认不准、文件不存在），会话页切到已有的终端视图（带颜色和光标），在固定位置写一句原因。</li>
+    <li>瞬时错误（超时、断线、中继切换）不算&quot;没有记录&quot;：保留当前内容，后台重试，状态只在标题栏的固定状态位上体现。</li>
+    <li>退化结果永不写进快照。启动时丢弃 <code>source</code> 为 <code>vt-fallback</code> 的旧快照，这样已经存下的纯文本不会再出现。</li>
+  </ul>
+  <h3 id="Rgc9XW2W">4. 加载状态：不改变布局</h3>
+  <p id="3yOcWP0y"><ref verify="reference-apps-polish" to="UBlOg99xfZCCf4Z5y4BaA" /> 同步指示最后放进了标题栏标题右侧（浮层会盖住筛选按钮）；聊天顶部的来源胶囊没有删除，改成固定大小、只有图标的刷新按钮。</p>
+  <ul id="89vfc7cK">
+    <li>通用规则：任何加载、同步、重连状态都不能改变布局。只允许两种做法：在已有的固定位置里替换（标题栏状态点换成转圈，尺寸不变），或者不占位的覆盖层。</li>
+    <li>首页的同步条（<code>components.go:1672</code>）改成不占位：放进标题栏的固定槽位，或者浮在内容上方。</li>
+    <li>聊天打开先显示快照。&quot;同步中&quot;只出现在标题栏的状态位。新内容到了原地替换：在底部时继续贴底；往上翻看时保持阅读位置不动。</li>
+    <li>骨架屏和空态的高度与真实内容一致，内容到来时不跳动。&quot;加载更早对话&quot;插入历史时保持当前阅读锚点。</li>
+    <li>聊天顶部的来源胶囊（显示&quot;JSONL&quot;和同步状态，<code>screen_chat.go:395</code>）去掉，它的同步状态并入标题栏状态位，来源信息挪到诊断里。（我的判断）</li>
+  </ul>
+  <h3 id="DUVzQ7c5">5. 传输：少往返、少字节</h3>
+  <ul id="FjfCtQ3-">
+    <li>往返：已知路径和行数时，直接按偏移读新增行，不先探测；pid 验证和尾部读取并行发出（客户端已经支持多个请求同时在途，<code>client.go:392</code>）。目标是有缓存时最多一次往返拿到最新内容，冷打开最多两次。</li>
+    <li>字节：初始窗口按字节预算取，而不是固定 250 行。先读一小段（比如 24 行），够填满一屏就停；更早的历史等滚动时按需加载（已有&quot;加载更早对话&quot;）。解析后丢掉图片数据和超长工具输出的大字段，不进快照、不进内存里的条目。</li>
+    <li>轮询：同一会话同时只允许一个刷新在途，高往返下不堆积；工作中轮询只读新增行。</li>
+    <li>首页和终端：先拿第 1 部分的数字定位瓶颈再改。候选做法：多实例并行连接；终端先显示上次的屏幕快照，再接实时流。</li>
+  </ul>
+  <h3 id="VD7zFwgW">6. 聊天阅读与输入框</h3>
+  <p id="lJfWqn-T"><ref verify="reference-apps-polish" to="UBlOg99xfZCCf4Z5y4BaA" /> 排队消息&quot;显示条数、可以撤回&quot;没有做：herdr 协议没有删除排队消息的操作。下滑收键盘和回车发送原本就有。</p>
+  <ul id="DfzXq56d">
+    <li>连续的工具调用合并成一行步骤摘要，比如&quot;执行了 3 条命令，编辑了 2 个文件&quot;，点开看明细。明细显示人能读的目标（文件路径、命令），不再显示原始参数 JSON（<code>screen_chat.go:1247</code>）。</li>
+    <li>思考块显示耗时，比如&quot;思考了 12 秒&quot;，用相邻记录的时间戳算。</li>
+    <li>子 agent 工作中显示一个胶囊，比如&quot;2 个子 agent 在工作&quot;；对话被压缩时插一条标记。</li>
+    <li>回到底部按钮带新消息数；你往上翻看时，新内容不强拉到底。</li>
+    <li>输入框：上一条还在发送时，发送按钮显示进行中，不允许重复发送并说明；在输入框上下滑收起键盘；硬件键盘 ⌘↩ 发送；排队消息显示条数，可以撤回。</li>
+    <li>审批时如果电脑上的问题已经变了，不发送并说明原因（现在已有二次校验，补上说明）。</li>
+  </ul>
+  <h3 id="pfx1LLfs">7. 终端视图</h3>
+  <ul id="iAn79yk8">
+    <li>滚过底部收起键盘；可设置&quot;点终端不弹键盘&quot;。</li>
+    <li>粘贴含换行或控制字符的文本前先确认。</li>
+    <li>窗口尺寸变化时先在本地重排显示，不等服务器（照 Rex 的做法）。</li>
+    <li>NSGo 支持的话，滚动改为按像素平滑；不支持就保持按行，并记下原因。</li>
+  </ul>
+  <h2 id="QgzPXP5M">交付顺序与验收</h2>
+  <ol id="UOpA_hJZ">
+    <li>第 1 部分：模拟器和计时，出两档基线表。</li>
+    <li>第 2、3 部分（正确性）：每种错误各有一个先失败、再通过的测试，覆盖同目录两个会话、子会话、<code>/clear</code> 之后、瞬时超时、旧的纯文本快照。</li>
+    <li>第 4 部分：每个加载状态都有测试断言状态出现前后布局尺寸不变。</li>
+    <li>第 5 部分：A 档达标，B 档记录数字。</li>
+    <li>第 6、7 部分：逐项做，每项带 UI 测试。</li>
+  </ol>
+  <p id="qUPZEgW0">每一部分单独提交。没有真机，所以交付时会写明：哪些在模拟线路和桌面预览里验证过，哪些要等你在真机上确认。</p>
+  <h2 id="1Q2k3g0t">留给实现者</h2>
+  <ul id="FtjcU5Mx">
+    <li>模拟器的具体实现、各处超时的取值、轮询间隔。</li>
+    <li>在&quot;不改变布局&quot;规则下，各状态和说明文字放在哪个固定位置。</li>
+    <li>各 agent 的确定来源具体是什么（Codex、Pi/OMP、Antigravity 各自的会话元数据），按第 2 部分的规则实现。</li>
+    <li>中文文案的具体措辞。</li>
+  </ul>
+  <h2 id="amAxdvSs">对照：和你重点相关的参考做法</h2>
+  <table id="JovutCCB">
+    <tr>
+      <th>
+        <p>方面</p>
+      </th>
+      <th>
+        <p>参考做法（来源）</p>
+      </th>
+      <th>
+        <p>我们现在</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>首屏与传输</p>
+      </td>
+      <td>
+        <p>电脑端服务先把记录处理好再发（Alma <code>alma-server</code>、Rex server）；&quot;加载更早的消息&quot;按需分页（Alma）；终端本地先重排，不等服务器（Rex &quot;Reflow text without waiting for the server&quot;）</p>
+      </td>
+      <td>
+        <p>手机直接读原始 JSONL 尾部，按行不按字节；有 0ms 快照，但快照之后的首次刷新仍然要拉整段窗口</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>加载出错</p>
+      </td>
+      <td>
+        <p>每种失败都有一句解释和出路：&quot;这个会话还没写任何内容&quot;&quot;在这台电脑上找不到记录，先用终端视图，它会继续找&quot;&quot;同目录另一个标签也可能是这个会话，发一条消息就能认出来&quot;（Alma）；&quot;重试加载标签页&quot;（Rex）</p>
+      </td>
+      <td>
+        <p>失败时退回 VT 视图，每 6 秒自愈重试；用户不知道发生了什么</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>聊天阅读</p>
+      </td>
+      <td>
+        <p>一串工具调用压成一行&quot;执行了 3 条命令，编辑了 2 个文件&quot;；&quot;思考了 12 秒&quot;；&quot;2 个子 agent 在工作&quot;胶囊；&quot;对话已压缩&quot;标记；聊天内查找；回到底部（Alma、Moshi）</p>
+      </td>
+      <td>
+        <p>每个工具一张卡片，露出原始参数 JSON（<code>screen_chat.go:1247</code>）；思考没有耗时；标题栏有开发用的&quot;JSONL&quot;按钮</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>输入框</p>
+      </td>
+      <td>
+        <p>&quot;上一条还在发送，等它发完再发这条&quot;；&quot;电脑上的问题已经变了，没有发送&quot;；在 composer 上下滑收起键盘；硬件键盘 ⌘↩ 发送；&quot;N 条排队&quot;并可撤回（Alma、Moshi）</p>
+      </td>
+      <td>
+        <p>有忙时等待/插队，发送前会二次校验审批；没有发送中锁定提示和下滑收键盘</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>终端视图</p>
+      </td>
+      <td>
+        <p>像素级平滑滚动；滚过底部收起键盘；点终端可设成不弹键盘；可编辑键帽栏；单指滑切标签、双击粘贴、捏合改字号；粘贴不安全文本前确认；跳到上/下一个提示符（Rex、Moshi）</p>
+      </td>
+      <td>
+        <p>固定键帽栏；有双击和左右滑，不可配置；滚动按行</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>连接状态</p>
+      </td>
+      <td>
+        <p>常驻路由胶囊：局域网 / 经中继 / 重连中 / 离线；&quot;连接不稳定&quot;；网络诊断折叠在胶囊里，点按重检（Rex、Alma）</p>
+      </td>
+      <td>
+        <p>主机名后缀&quot; · 中继&quot;</p>
+      </td>
+    </tr>
+  </table>
+  <details id="ODCU0hsv" summary="第 1 轮（已回答）" open="false">
+    <ul>
+      <li>为了弱网首屏，能不能在电脑端放东西？ <ask id="server-side" recommend="client-first"><option value="client-first">先不放，在 herdr-core 现有协议内优化；量完不够再说</option><option value="helper">可以通过 machine.exec 跑一个小脚本，在电脑端先裁剪 JSONL 再传</option><option value="upstream">愿意给 herdr-core 提改动（比如 file.read 支持字节上限或压缩）</option></ask></li>
+      <li>弱网下最慢的是哪一屏？ <ask id="slow-screen" recommend="open-chat"><option value="cold-home">冷启动后的首页会话列表</option><option value="open-chat">点进会话后，聊天内容出来之前</option><option value="terminal">切到终端视图后</option><option value="all">都慢</option></ask></li>
+      <li>你说的弱网是哪种？ <ask id="network-kind" placeholder="比如：手机 4G 经中继连家里的 mac-mini；或者国内直连韩国的 kr-prod" /></li>
+      <li>会话加载错误，你看到的是什么样子？ <ask id="load-error" placeholder="出错时屏幕上显示什么、在哪个 agent（Claude / Codex / Pi…）、大概什么操作之后" /></li>
+      <li>允许我用 Pinky 在你手机上实际操作当前版本吗？ <ask id="use-phone" recommend="yes"><option value="yes">可以，我在旁边看</option><option value="no">不用，我自己测了告诉你</option></ask></li>
+      <li>要不要装 JADX / Ghidra，让 REA 深挖？ <ask id="deep-re" recommend="later"><option value="later">先不装，测完基线、有具体问题再说</option><option value="now">现在就装</option></ask></li>
+    </ul>
+  </details>
+  <details id="JCLysxL2" summary="第 2 轮（已回答）" open="false">
+    <h3 id="GOwx536K">1. 模拟的跨国线路取什么参数？</h3>
+    <p id="bdNaxcqk"><ask id="sim-link" recommend="cross-border"><option value="cross-border">往返 250 ms、带宽 2 Mbps、丢包 1%</option><option value="harsh">更差：往返 400 ms、1 Mbps、丢包 3%</option><option value="both">两档都测</option></ask></p>
+    <p id="PB3Ij5VS">为什么：这大致是国内连美西或欧洲 VPS 晚高峰的常见水平。如果你有一台能从这台 Mac 连上的国外 VPS，在下面评论告诉我，我会再拿真实线路核对一次。</p>
+    <h3 id="qc0TVGLr">2. 目标定多少？</h3>
+    <p id="zYtdbxtZ"><ask id="target" recommend="fast"><option value="fast">有缓存时 100 ms 内出内容；在第 1 题的线路上 1.5 秒内换成最新</option><option value="relaxed">有缓存时 100 ms 内出内容；最新内容 3 秒内</option></ask></p>
+    <p id="iuUmrURm">为什么：缓存那一半现在已经接近做到；最新内容的 1.5 秒大约是 250 ms 往返下三四次往返加传输，要把往返压到两次、尾部限到几十 KB 才够。</p>
+    <h3 id="V5tNdfii">3. 认不准是哪个会话时怎么办？</h3>
+    <p id="y8UJrVLm"><ask id="ambiguous-session" recommend="dont-guess"><option value="dont-guess">不猜：显示终端视图，加一句说明原因和怎么让它认出来</option><option value="guess">照旧猜最近改过的文件</option></ask></p>
+    <p id="S66NEmRx">为什么：显示错的会话比晚一点显示更糟，你可能会在错误的上下文里回复。</p>
+    <h3 id="NxEgQehX">4. 打开时先显示缓存，怎么告诉你它是旧的？</h3>
+    <p id="4xBA-P06"><ask id="stale-marker" recommend="quiet"><option value="quiet">顶部一条细的&quot;同步中&quot;，新内容到了原地替换，不跳动滚动位置</option><option value="none">不提示，直接替换</option><option value="hold">不显示缓存，等最新内容到了再显示</option></ask></p>
+    <p id="vpUM6SGP">为什么：你说&quot;要等一会才拉到最新&quot;，问题在于不知道自己看到的是旧的。第三个选项在跨国线路上会让每次打开都白屏一两秒。</p>
+    <h3 id="iJ8XWu35">5. 读不到聊天记录时，退到什么？</h3>
+    <p id="esCJqscL"><ask id="fallback-view" recommend="real-terminal"><option value="real-terminal">直接切到真正的终端视图（带颜色和光标），加一句原因；不再把终端文字拆成气泡，也不写进快照</option><option value="plaintext">保持现在的纯文本气泡</option></ask></p>
+    <p id="pidsCp7P">为什么：纯文本气泡丢掉了颜色和排版，看起来像坏了；我们已经有完整的终端渲染，直接用它更清楚。</p>
+    <h3 id="sP0qB8ol">6. JADX 的运行权限怎么处理？</h3>
+    <p id="-BQFd3-G"><ask id="jadx-permission" recommend="rule"><option value="rule">我在 Claude Code 设置里加一条权限规则，放行 REA 的命令</option><option value="self">我自己在终端用 ! 运行，结果给你</option><option value="skip">跳过，不深挖了</option></ask></p>
+    <p id="4_fiJNpz">为什么：你在对话里的批准不会写进权限设置，自动模式的分类器看不到，所以又拦了一次。第 3 到 5 题不依赖它，可以先做。</p>
+  </details>
+  <h2 id="g6CuFlqz">证据与局限</h2>
+  <details id="-Da8eQR8" summary="REA 证据 ID 与读取方式" open="false">
+    <ul>
+      <li>Rex 主二进制 Go 构建信息：<code>ev_a0532c023daaef93f3f6eabafcc3dd14bd5797aecb988bbb97e82df3bd8f144c</code>。内嵌 <code>go.superlogical.com/rex-tailnet/node</code>（go1.27.3），即 Rex 用自带的 tailnet 节点组网。</li>
+      <li>Alma 桌面端渲染层 JS 应用图：<code>ev_6240f959a2c04e57b3c2eaa82b91098076f2ee7e21b733ccf5263be29dc5925f</code>。只选了 2 个源文件，覆盖不完整。上面引用的文案来自同一文件里的 i18n 对象（herdr、chat、composer、screen、route 等命名空间），表格里是我的转述，不是原文。</li>
+      <li>Rex 设计 token：<code>SuperUI_SuperDesignTokens.bundle/themes.json</code>，41 套主题，每套 256 色调色板 + 73 个语义色。</li>
+      <li>Rex UI 类型名、Alma 安卓类名和文案：用 <code>strings</code> 直接读二进制和 dex 字符串池，不是 REA 的输出。</li>
+      <li>Moshi：getmoshi.app/docs 下 14 页（首页被抓取策略拦截）。</li>
+      <li>本机 JSONL 尺寸：<code>~/.claude/projects/</code> 下 5 个最大会话，统计最后 24 / 40 / 80 行的字节数。</li>
+      <li>Alma 安卓端类清单（JADX）：<code>ev_b7c02b323dea074353126ae96e4af8fae578741202c567b813b52467d5b8e551</code>。只有 8 个类保留原名，其余被 R8 混淆。</li>
+      <li>Alma 电脑端服务 Go 构建信息：<code>ev_2b171e0b3002605b7e7332e804b4379b34234cf371305011ca14a8c50203f15c</code>（<code>github.com/yetone/alma/server-go</code>）。<code>internal/herdrtranscript</code> 和 <code>internal/herdr</code> 的函数名（<code>ReadSince</code>、<code>ReadBefore</code>、<code>ImageStore.Put</code>、<code>truncate</code>、<code>readSpawned</code>、<code>unsure</code> 等）是用 <code>strings</code> 从二进制里读的，具体行为是按函数名推断的，没有反编译。</li>
+    </ul>
+  </details>
+  <alert id="TjYJgrY5" type="note">
+    <p>以上都是静态证据。参考软件的行为是从类型名和文案推断的，没有观察过它们实际运行。我们这边弱网瓶颈的判断也还没测，第 5 题通过后先测。</p>
+  </alert>
+  <h2 id="rLpukPnL">批准</h2>
+  <p id="62mEqn38">按这份设计开始实现吗？ <ask id="approve"><option value="approve">批准</option><option value="revise">需要修改（在上面评论）</option></ask></p>
+  <h2 id="LU8uwakb">实现结论</h2>
+  <p id="ZpZNo3H2"><ref verify="reference-apps-polish" to="UBlOg99xfZCCf4Z5y4BaA" /></p>
+  <p id="kyivMWEs">和设计不一样的地方：</p>
+  <ul id="GnRS7cOf">
+    <li>没有用 --session-id 启动新会话：模板命令对客户端不透明，加参数有风险；pid 文件已经够用。如果你的主机上有不写 pid 文件的旧版 Claude，这样做就不够了。</li>
+    <li>首屏只读 24 行，消息不足 10 条时先显示、再在后台补读 72 行：控制跨境线路上的字节数。如果你常常一打开就要看很长的历史，这样会多一次加载。</li>
+    <li>终端首次只拉 300 行历史（原来是 2000 行）：首屏从 1.13 秒降到 0.38 秒（A 档）。往上翻到 300 行以前时，要点一次&quot;加载更早历史&quot;。</li>
+    <li>认不出会话时切到终端，原因只用浮动提示说一次：提示是覆盖层，不改变布局。如果你希望原因一直留在屏幕上，这样就不够。</li>
+    <li>排队消息不能撤回：协议没有对应操作。</li>
+  </ul>
+  <p id="Tv-xuNrv">设计留给实现者、实现时这样定的：</p>
+  <ul id="919yatGg">
+    <li>弱网模拟分两层：聊天在 TranscriptBackend 层，首页和终端在连接层（io.ReadWriteCloser）。丢包用&quot;每丢一个包多一个往返&quot;来近似，SSH 握手不建模。</li>
+    <li>&quot;冷打开&quot;按&quot;这台机器连过、这个会话没有快照&quot;来衡量；第一次连新机器多一次查 $HOME 的往返，单独记录。</li>
+    <li>快照多存最近最多 120 行、256 KB 的原始记录，用来续读；重开时并行确认 pid 文件，换了会话就重新加载。</li>
+    <li>两步及以上的工具调用默认折叠，进行中的也折叠；思考耗时只对 Claude 计算。</li>
+    <li>终端模式下多行或含控制字符的文字，要在 4 秒内再按一次才发送。</li>
+  </ul>
+  <p id="Omp70Ni6">踩到的坑：</p>
+  <ul id="SMRFzJ4U">
+    <li>用 hc send 发送的 &quot;/clear&quot; 会被包成 &lt;hc from=&quot;…&quot;&gt; 消息，命令根本没有执行，导致第一次得出了&quot;/clear 不换会话&quot;的错误结论。改用 hc keys 逐键输入重测后才确认：Claude 2.1.333 的 /clear 会换新文件，并同步更新 pid 文件。</li>
+    <li>测试用的假 framed 服务器在两个 goroutine 里分开写帧头和帧体，弱网延迟一拉长就交错写坏，测试偶发失败。改为加锁，一帧一次写入。</li>
+    <li>同步胶囊改成浮层后，在无头测试里&quot;布局不变&quot;是通过的，但在 macOS 真实渲染下盖住了筛选按钮，标题也被压成了&quot;he…&quot;。改为放进标题栏，并把这两项加进测试，在真实渲染目标上跑。</li>
+    <li>&quot;先读宽窗口再显示&quot;在模拟线路上看不出问题，但在真实海外 VPS 的小会话上，冷打开比改动前多了一次跨境往返。改为先显示、后放宽。</li>
+  </ul>
+</doc>
+

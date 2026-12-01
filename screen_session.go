@@ -123,6 +123,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			})
 		})
 	}
+	var vtSendGuard terminalSendGuard
 	sendComposerText := func() {
 		k := curKey()
 		term := curTerm().Terminal
@@ -132,6 +133,11 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		raw := strings.TrimSpace(draft)
 		if strings.HasPrefix(raw, "/") {
 			mode = chatNormal
+		}
+		if isChatMode() && a.chatSendInFlight(k) {
+			// The previous message is still on its way: keep this draft rather than race it in.
+			a.notifyToast(errChatSendInFlight.Error())
+			return
 		}
 		if isChatMode() && a.chatImages.Get()[k].name != "" {
 			chatCtrl := curChat()
@@ -199,6 +205,12 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					chatCtrl.RefreshAsync()
 				}
 			})
+			return
+		}
+		// Several lines would each run as a command: ask for a second press first.
+		if !vtSendGuard.allow(text, time.Now().UnixMilli()) {
+			playSelectionHaptic(cx)
+			a.notifyToast(vtSendGuard.notice(text))
 			return
 		}
 		st := curST()
@@ -307,7 +319,12 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				},
 				Children: []core.Node{
 					core.Show{
+						// The header's fixed 12pt slot: the state dot, or a spinner while this chat syncs
+						// or the app reconnects (which used to be a banner pushing the page down).
 						When: func() bool {
+							if active, _ := a.SyncStatus(); active {
+								return true
+							}
 							ch := curChat()
 							return isChatMode() && ch != nil && ch.IsActivelySyncing()
 						},
@@ -809,8 +826,22 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		}}
 	}
 
+	mountKey := u.activeSession.GetUntracked()
+	u.sessionMountKey = mountKey
+	var contentFade *core.AnimatedStyle
+	if u.openedFromRow {
+		u.openedFromRow = false
+		op := core.NewAnimatedValue(cx, 0)
+		cx.StartAnimation(core.Sequence(
+			core.Delay(motionContentDelay),
+			core.Timing(op, 1, core.TimingConfig{Duration: motionContentFade, Easing: chatEaseOut}),
+		), nil)
+		contentFade = &core.AnimatedStyle{Opacity: op}
+	}
+
 	return core.View{
-		TestID: "screen-session",
+		TestID:  "screen-session",
+		MatchID: sessionMatchID(mountKey),
 		StyleFunc: func() core.Style {
 			pal := a.paletteOf(cx)
 			return core.Style{
@@ -828,6 +859,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					PaddingEnv: core.EnvEdges{Top: core.EnvSafeArea},
 					Padding:    core.Symmetric(Tokens.Space1, Tokens.Space2),
 					Borders:    core.Edges{Bottom: 1},
+					Animated:   contentFade,
 				},
 				StyleFunc: func() core.Style {
 					p := a.paletteOf(cx)
@@ -848,7 +880,6 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					},
 				},
 			},
-			SyncStatusBanner(cx, a),
 			// Collapsible in-session search bar (mode-aware)
 			core.Show{
 				When: showSearch.Get,
@@ -961,7 +992,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			// (Absolute full-bleed + VisibilityHidden), so toggling 聊天 <-> 终端 runs ZERO Yoga re-layout
 			// and ZERO view remount — flipping native View visibility in <1ms!
 			core.View{
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Position: core.Relative, Overflow: core.Hidden},
+				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Position: core.Relative, Overflow: core.Hidden, Animated: contentFade},
 				Children: []core.Node{
 					// Layer 1: Chat View (uses DisplayNone when in VT mode so Android View.GONE never blocks VT touches)
 					core.View{

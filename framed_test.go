@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net"
+	"sync"
 	"testing"
 	"time"
 )
@@ -51,15 +52,18 @@ func fakeFramedServer(t *testing.T, srv net.Conn, onRPC func(method string, para
 		})
 		_, _ = srv.Write(append(helloResp, '\n'))
 
+		// Handlers may write from their own goroutines; one locked Write per frame
+		// keeps a header and its body together.
+		var writeMu sync.Mutex
 		writeFrame := func(ch uint32, kind FrameKind, body []byte) {
-			var hdr [9]byte
-			binary.LittleEndian.PutUint32(hdr[0:4], ch)
-			hdr[4] = byte(kind)
-			binary.LittleEndian.PutUint32(hdr[5:9], uint32(len(body)))
-			_, _ = srv.Write(hdr[:])
-			if len(body) > 0 {
-				_, _ = srv.Write(body)
-			}
+			frame := make([]byte, 9+len(body))
+			binary.LittleEndian.PutUint32(frame[0:4], ch)
+			frame[4] = byte(kind)
+			binary.LittleEndian.PutUint32(frame[5:9], uint32(len(body)))
+			copy(frame[9:], body)
+			writeMu.Lock()
+			_, _ = srv.Write(frame)
+			writeMu.Unlock()
 		}
 
 		// 2. Read framed requests.

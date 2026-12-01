@@ -406,6 +406,8 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 		bottomPad = Tokens.Space6
 	}
 
+	rising := u.launch.take()
+
 	return core.View{
 		TestID: "screen-home",
 		StyleFunc: func() core.Style {
@@ -418,10 +420,12 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 			}
 		},
 		Children: []core.Node{
-			TopHeader(cx, a, func() string { return "herdr" }, nil, headerRight),
-			SyncStatusBanner(cx, a),
+			core.View{
+				Style:    core.Style{Animated: homeRise(cx, rising, 0)},
+				Children: []core.Node{TopHeaderSyncing(cx, a, func() string { return "herdr" }, headerRight)},
+			},
 			// Borderless horizontal instance filter pills directly on canvas Bg
-			core.Scroll{
+			core.View{Style: core.Style{Animated: homeRise(cx, rising, 1)}, Children: []core.Node{core.Scroll{
 				Horizontal:    true,
 				NoShrink:      true,
 				HideIndicator: true,
@@ -478,7 +482,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 						},
 					},
 				},
-			},
+			}}},
 			// Collapsible live search box on canvas Bg
 			core.Show{
 				When: showSearch.Get,
@@ -511,362 +515,362 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 				},
 			},
 			// Main scrollable feed wrapped in dragdrop.Area for long-press drag-to-reorder
-			dragdrop.Area{
+			core.View{TestID: "home-rise-feed", Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Animated: homeRise(cx, rising, 2)}, Children: []core.Node{dragdrop.Area{
 				Children: []core.Node{
 					core.Scroll{
 						EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
 						Style:       core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
 						Children: []core.Node{
-					core.View{
-						Style: core.Style{
-							Padding: core.Edges{
-								Top:    Tokens.Space2,
-								Left:   Tokens.PagePadX,
-								Right:  Tokens.PagePadX,
-								Bottom: bottomPad,
-							},
-							Gap: Tokens.SectionGap,
-						},
-						Children: []core.Node{
-							// Offline/error instance alert banner
-							core.Show{
-								When: func() bool {
-									for _, inst := range a.instances.Get() {
-										if inst.State == stateFailed && inst.Problem != "" {
-											return true
-										}
-									}
-									return false
+							core.View{
+								Style: core.Style{
+									Padding: core.Edges{
+										Top:    Tokens.Space2,
+										Left:   Tokens.PagePadX,
+										Right:  Tokens.PagePadX,
+										Bottom: bottomPad,
+									},
+									Gap: Tokens.SectionGap,
 								},
-								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										StyleFunc: func() core.Style {
-											pal := a.paletteOf(cx)
-											return core.Style{
-												Background:   pal.Surface,
-												BorderColor:  pal.DangerSoft,
-												BorderWidth:  1,
-												CornerRadius: Tokens.RadiusCard,
-												Padding:      core.All(core.Points(14)),
-												Gap:          Tokens.Space2,
+								Children: []core.Node{
+									// Offline/error instance alert banner
+									core.Show{
+										When: func() bool {
+											for _, inst := range a.instances.Get() {
+												if inst.State == stateFailed && inst.Problem != "" {
+													return true
+												}
 											}
+											return false
 										},
-										Children: []core.Node{
-											core.Text{
-												ContentFunc: func() string {
-													for _, inst := range a.instances.Get() {
-														if inst.State == stateFailed && inst.Problem != "" {
-															return fmt.Sprintf("%s 连接异常：%s", inst.InstanceName, inst.Problem)
-														}
-													}
-													return ""
-												},
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
 												StyleFunc: func() core.Style {
 													pal := a.paletteOf(cx)
 													return core.Style{
-														Color:    pal.Danger,
-														FontSize: Tokens.FontCaption,
+														Background:   pal.Surface,
+														BorderColor:  pal.DangerSoft,
+														BorderWidth:  1,
+														CornerRadius: Tokens.RadiusCard,
+														Padding:      core.All(core.Points(14)),
+														Gap:          Tokens.Space2,
 													}
-												},
-											},
-											ActionButton(cx, a, "home-reconnect-btn", "全部重连", ActionSecondary, func() {
-												a.Reconnect()
-											}),
-										},
-									}
-								},
-							},
-							// Section 1: "需要你" (top-priority waiting / approval cards)
-							core.Show{
-								When: func() bool {
-									for _, it := range a.FilteredTerminals() {
-										if it.Terminal.NeedsYou() {
-											return true
-										}
-									}
-									return false
-								},
-								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										Style: core.Style{Gap: Tokens.Space2},
-										Children: []core.Node{
-											SectionHeaderTinted(cx, a, func() string {
-												n := 0
-												for _, it := range a.FilteredTerminals() {
-													if it.Terminal.NeedsYou() {
-														n++
-													}
-												}
-												return fmt.Sprintf("需要你 · %d", n)
-											}, func(p Palette) core.Color { return p.Warn }, nil),
-											core.Each(
-												func() []AggregatedTerminal {
-													var out []AggregatedTerminal
-													for _, it := range a.FilteredTerminals() {
-														if it.Terminal.NeedsYou() {
-															out = append(out, it)
-														}
-													}
-													return out
-												},
-												func(it AggregatedTerminal) string { return it.Key.String() },
-												func(cx *core.Scope, item func() AggregatedTerminal, _ func() int) core.Node {
-													return InlineApprovalCard(cx, a, item, func(k TermKey) {
-														u.openSession(cx, k)
-													})
-												},
-											),
-										},
-									}
-								},
-							},
-							// Cold-start connecting skeleton (shown while dialing with no cached sessions yet)
-							core.Show{
-								When: func() bool {
-									w, r, _ := filteredBuckets()
-									syncing, _ := a.SyncStatus()
-									return len(w) == 0 && len(r) == 0 && syncing && a.searchQuery.Get() == ""
-								},
-								Then: func(cx *core.Scope) core.Node {
-									return HomeSkeletonFeed(cx, a, "home-connecting-skeleton")
-								},
-							},
-							// Empty state when neither working nor idle sessions match current filter (and not initial dialing)
-							core.Show{
-								When: func() bool {
-									w, r, _ := filteredBuckets()
-									syncing, _ := a.SyncStatus()
-									if syncing && a.searchQuery.Get() == "" {
-										return false
-									}
-									return len(w) == 0 && len(r) == 0
-								},
-								Then: func(cx *core.Scope) core.Node {
-									return EmptyStateCard(cx, a,
-										"当前筛选下没有活跃会话",
-										"点击右上角「+」在已连上的实例里启动一个 Claude / Codex 或 Shell 终端。",
-										"home-empty-new-btn", "新建会话", func() {
-											u.showNewSession.Set(true)
-										},
-									)
-								},
-							},
-							// Section 2: "运行中" (or unified "活跃会话" when in manual drag-reorder mode)
-							core.Show{
-								When: func() bool {
-									w, _, _ := filteredBuckets()
-									return len(w) > 0
-								},
-								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										Style: core.Style{Gap: Tokens.Space2},
-										Children: []core.Node{
-											SectionHeader(cx, a, func() string {
-												w, _, _ := filteredBuckets()
-												if a.SessionSort() == SortManual {
-													return fmt.Sprintf("活跃会话 · %d", len(w))
-												}
-												return fmt.Sprintf("运行中 · %d", len(w))
-											}, nil),
-											GroupCard(cx, a, "home-group-working", []core.Node{
-												core.Each(
-													func() []SessionGroup {
-														w, _, _ := filteredBuckets()
-														return w
-													},
-													func(g SessionGroup) string { return g.Primary.CanonicalID() },
-													renderSessionGroupItem,
-												),
-											}),
-										},
-									}
-								},
-							},
-							// Section 3: "就绪与空闲" (Grouped inset card with subtle right collapse text+chevron)
-							core.Show{
-								When: func() bool {
-									_, r, _ := filteredBuckets()
-									return len(r) > 0
-								},
-								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										Style: core.Style{Gap: Tokens.Space2},
-										Children: []core.Node{
-											SectionHeader(cx, a, func() string {
-												_, r, _ := filteredBuckets()
-												return fmt.Sprintf("就绪与空闲 · %d", len(r))
-											}, core.View{
-												TestID: "home-idle-toggle",
-												Role:   core.RoleButton,
-												OnPress: func(core.PressEvent) {
-													animateSpringLayout(cx)
-													playSelectionHaptic(cx)
-													showIdle.Set(!showIdle.Get())
-												},
-												Style: core.Style{
-													Direction:  core.Row,
-													AlignItems: core.AlignCenter,
-													Gap:        core.Points(3),
-													Padding:    core.Symmetric(core.Points(4), core.Points(4)),
 												},
 												Children: []core.Node{
 													core.Text{
 														ContentFunc: func() string {
-															if showIdle.Get() {
-																return "收起"
+															for _, inst := range a.instances.Get() {
+																if inst.State == stateFailed && inst.Problem != "" {
+																	return fmt.Sprintf("%s 连接异常：%s", inst.InstanceName, inst.Problem)
+																}
 															}
-															return "展开"
+															return ""
 														},
 														StyleFunc: func() core.Style {
+															pal := a.paletteOf(cx)
 															return core.Style{
-																Color:      a.paletteOf(cx).TextMuted,
-																FontSize:   Tokens.FontSection,
-																FontWeight: core.FontWeightMedium,
+																Color:    pal.Danger,
+																FontSize: Tokens.FontCaption,
 															}
 														},
 													},
-													core.Show{
-														When: showIdle.Get,
-														Then: func(cx *core.Scope) core.Node {
-															return core.Icon{
-																SVG: iconChevronU,
-																StyleFunc: func() core.Style {
-																	return core.Style{Width: core.Pt(13), Height: core.Pt(13), Color: a.paletteOf(cx).TextMuted}
-																},
-															}
-														},
-														Else: func(cx *core.Scope) core.Node {
-															return core.Icon{
-																SVG: iconChevronD,
-																StyleFunc: func() core.Style {
-																	return core.Style{Width: core.Pt(13), Height: core.Pt(13), Color: a.paletteOf(cx).TextMuted}
-																},
-															}
-														},
-													},
+													ActionButton(cx, a, "home-reconnect-btn", "全部重连", ActionSecondary, func() {
+														a.Reconnect()
+													}),
 												},
-											}),
-											core.Show{
-												When: showIdle.Get,
-												Then: func(cx *core.Scope) core.Node {
-													return GroupCard(cx, a, "home-group-idle", []core.Node{
+											}
+										},
+									},
+									// Section 1: "需要你" (top-priority waiting / approval cards)
+									core.Show{
+										When: func() bool {
+											for _, it := range a.FilteredTerminals() {
+												if it.Terminal.NeedsYou() {
+													return true
+												}
+											}
+											return false
+										},
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
+												Style: core.Style{Gap: Tokens.Space2},
+												Children: []core.Node{
+													SectionHeaderTinted(cx, a, func() string {
+														n := 0
+														for _, it := range a.FilteredTerminals() {
+															if it.Terminal.NeedsYou() {
+																n++
+															}
+														}
+														return fmt.Sprintf("需要你 · %d", n)
+													}, func(p Palette) core.Color { return p.Warn }, nil),
+													core.Each(
+														func() []AggregatedTerminal {
+															var out []AggregatedTerminal
+															for _, it := range a.FilteredTerminals() {
+																if it.Terminal.NeedsYou() {
+																	out = append(out, it)
+																}
+															}
+															return out
+														},
+														func(it AggregatedTerminal) string { return it.Key.String() },
+														func(cx *core.Scope, item func() AggregatedTerminal, _ func() int) core.Node {
+															return InlineApprovalCard(cx, a, item, func(k TermKey) {
+																u.openSession(cx, k)
+															})
+														},
+													),
+												},
+											}
+										},
+									},
+									// Cold-start connecting skeleton (shown while dialing with no cached sessions yet)
+									core.Show{
+										When: func() bool {
+											w, r, _ := filteredBuckets()
+											syncing, _ := a.SyncStatus()
+											return len(w) == 0 && len(r) == 0 && syncing && a.searchQuery.Get() == ""
+										},
+										Then: func(cx *core.Scope) core.Node {
+											return HomeSkeletonFeed(cx, a, "home-connecting-skeleton")
+										},
+									},
+									// Empty state when neither working nor idle sessions match current filter (and not initial dialing)
+									core.Show{
+										When: func() bool {
+											w, r, _ := filteredBuckets()
+											syncing, _ := a.SyncStatus()
+											if syncing && a.searchQuery.Get() == "" {
+												return false
+											}
+											return len(w) == 0 && len(r) == 0
+										},
+										Then: func(cx *core.Scope) core.Node {
+											return EmptyStateCard(cx, a,
+												"当前筛选下没有活跃会话",
+												"点击右上角「+」在已连上的实例里启动一个 Claude / Codex 或 Shell 终端。",
+												"home-empty-new-btn", "新建会话", func() {
+													u.showNewSession.Set(true)
+												},
+											)
+										},
+									},
+									// Section 2: "运行中" (or unified "活跃会话" when in manual drag-reorder mode)
+									core.Show{
+										When: func() bool {
+											w, _, _ := filteredBuckets()
+											return len(w) > 0
+										},
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
+												Style: core.Style{Gap: Tokens.Space2},
+												Children: []core.Node{
+													SectionHeader(cx, a, func() string {
+														w, _, _ := filteredBuckets()
+														if a.SessionSort() == SortManual {
+															return fmt.Sprintf("活跃会话 · %d", len(w))
+														}
+														return fmt.Sprintf("运行中 · %d", len(w))
+													}, nil),
+													GroupCard(cx, a, "home-group-working", []core.Node{
 														core.Each(
 															func() []SessionGroup {
-																_, r, _ := filteredBuckets()
-																return r
+																w, _, _ := filteredBuckets()
+																return w
 															},
 															func(g SessionGroup) string { return g.Primary.CanonicalID() },
 															renderSessionGroupItem,
 														),
-													})
+													}),
 												},
-											},
+											}
 										},
-									}
-								},
-							},
-							// Section 4: Subtle collapsible finished sessions disclosure
-							core.Show{
-								When: func() bool {
-									_, _, fin := filteredBuckets()
-									return len(fin) > 0
-								},
-								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										Style: core.Style{Gap: Tokens.Space2},
-										Children: []core.Node{
-											core.View{
-												TestID: "home-finished-toggle",
-												Role:   core.RoleButton,
-												OnPress: func(core.PressEvent) {
-													animateSpringLayout(cx)
-													playSelectionHaptic(cx)
-													showFinished.Set(!showFinished.Get())
-												},
-												Style: core.Style{
-													Direction:  core.Row,
-													AlignItems: core.AlignCenter,
-													AlignSelf:  core.AlignStart,
-													Gap:        core.Points(4),
-													Padding:    core.Symmetric(core.Points(4), Tokens.Space1),
-												},
+									},
+									// Section 3: "就绪与空闲" (Grouped inset card with subtle right collapse text+chevron)
+									core.Show{
+										When: func() bool {
+											_, r, _ := filteredBuckets()
+											return len(r) > 0
+										},
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
+												Style: core.Style{Gap: Tokens.Space2},
 												Children: []core.Node{
-													core.Text{
-														ContentFunc: func() string {
-															_, _, fin := filteredBuckets()
-															if showFinished.Get() {
-																return fmt.Sprintf("收起已结束会话 · %d", len(fin))
-															}
-															return fmt.Sprintf("已结束会话 · %d", len(fin))
+													SectionHeader(cx, a, func() string {
+														_, r, _ := filteredBuckets()
+														return fmt.Sprintf("就绪与空闲 · %d", len(r))
+													}, core.View{
+														TestID: "home-idle-toggle",
+														Role:   core.RoleButton,
+														OnPress: func(core.PressEvent) {
+															animateSpringLayout(cx)
+															playSelectionHaptic(cx)
+															showIdle.Set(!showIdle.Get())
 														},
-														StyleFunc: func() core.Style {
-															return core.Style{
-																Color:      a.paletteOf(cx).TextMuted,
-																FontSize:   Tokens.FontSection,
-																FontWeight: core.FontWeightMedium,
-															}
+														Style: core.Style{
+															Direction:  core.Row,
+															AlignItems: core.AlignCenter,
+															Gap:        core.Points(3),
+															Padding:    core.Symmetric(core.Points(4), core.Points(4)),
+														},
+														Children: []core.Node{
+															core.Text{
+																ContentFunc: func() string {
+																	if showIdle.Get() {
+																		return "收起"
+																	}
+																	return "展开"
+																},
+																StyleFunc: func() core.Style {
+																	return core.Style{
+																		Color:      a.paletteOf(cx).TextMuted,
+																		FontSize:   Tokens.FontSection,
+																		FontWeight: core.FontWeightMedium,
+																	}
+																},
+															},
+															core.Show{
+																When: showIdle.Get,
+																Then: func(cx *core.Scope) core.Node {
+																	return core.Icon{
+																		SVG: iconChevronU,
+																		StyleFunc: func() core.Style {
+																			return core.Style{Width: core.Pt(13), Height: core.Pt(13), Color: a.paletteOf(cx).TextMuted}
+																		},
+																	}
+																},
+																Else: func(cx *core.Scope) core.Node {
+																	return core.Icon{
+																		SVG: iconChevronD,
+																		StyleFunc: func() core.Style {
+																			return core.Style{Width: core.Pt(13), Height: core.Pt(13), Color: a.paletteOf(cx).TextMuted}
+																		},
+																	}
+																},
+															},
+														},
+													}),
+													core.Show{
+														When: showIdle.Get,
+														Then: func(cx *core.Scope) core.Node {
+															return GroupCard(cx, a, "home-group-idle", []core.Node{
+																core.Each(
+																	func() []SessionGroup {
+																		_, r, _ := filteredBuckets()
+																		return r
+																	},
+																	func(g SessionGroup) string { return g.Primary.CanonicalID() },
+																	renderSessionGroupItem,
+																),
+															})
+														},
+													},
+												},
+											}
+										},
+									},
+									// Section 4: Subtle collapsible finished sessions disclosure
+									core.Show{
+										When: func() bool {
+											_, _, fin := filteredBuckets()
+											return len(fin) > 0
+										},
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
+												Style: core.Style{Gap: Tokens.Space2},
+												Children: []core.Node{
+													core.View{
+														TestID: "home-finished-toggle",
+														Role:   core.RoleButton,
+														OnPress: func(core.PressEvent) {
+															animateSpringLayout(cx)
+															playSelectionHaptic(cx)
+															showFinished.Set(!showFinished.Get())
+														},
+														Style: core.Style{
+															Direction:  core.Row,
+															AlignItems: core.AlignCenter,
+															AlignSelf:  core.AlignStart,
+															Gap:        core.Points(4),
+															Padding:    core.Symmetric(core.Points(4), Tokens.Space1),
+														},
+														Children: []core.Node{
+															core.Text{
+																ContentFunc: func() string {
+																	_, _, fin := filteredBuckets()
+																	if showFinished.Get() {
+																		return fmt.Sprintf("收起已结束会话 · %d", len(fin))
+																	}
+																	return fmt.Sprintf("已结束会话 · %d", len(fin))
+																},
+																StyleFunc: func() core.Style {
+																	return core.Style{
+																		Color:      a.paletteOf(cx).TextMuted,
+																		FontSize:   Tokens.FontSection,
+																		FontWeight: core.FontWeightMedium,
+																	}
+																},
+															},
+															core.Show{
+																When: showFinished.Get,
+																Then: func(cx *core.Scope) core.Node {
+																	return core.Icon{
+																		SVG: iconChevronU,
+																		StyleFunc: func() core.Style {
+																			return core.Style{Width: core.Pt(13), Height: core.Pt(13), Color: a.paletteOf(cx).TextMuted}
+																		},
+																	}
+																},
+																Else: func(cx *core.Scope) core.Node {
+																	return core.Icon{
+																		SVG: iconChevronD,
+																		StyleFunc: func() core.Style {
+																			return core.Style{Width: core.Pt(13), Height: core.Pt(13), Color: a.paletteOf(cx).TextMuted}
+																		},
+																	}
+																},
+															},
 														},
 													},
 													core.Show{
 														When: showFinished.Get,
 														Then: func(cx *core.Scope) core.Node {
-															return core.Icon{
-																SVG: iconChevronU,
-																StyleFunc: func() core.Style {
-																	return core.Style{Width: core.Pt(13), Height: core.Pt(13), Color: a.paletteOf(cx).TextMuted}
-																},
-															}
-														},
-														Else: func(cx *core.Scope) core.Node {
-															return core.Icon{
-																SVG: iconChevronD,
-																StyleFunc: func() core.Style {
-																	return core.Style{Width: core.Pt(13), Height: core.Pt(13), Color: a.paletteOf(cx).TextMuted}
-																},
-															}
+															return GroupCard(cx, a, "home-group-finished", []core.Node{
+																core.Each(
+																	func() []AggregatedTerminal {
+																		_, _, fin := filteredBuckets()
+																		return fin
+																	},
+																	func(it AggregatedTerminal) string { return it.CanonicalID() },
+																	func(cx *core.Scope, item func() AggregatedTerminal, idx func() int) core.Node {
+																		return core.View{
+																			Children: []core.Node{
+																				core.Show{
+																					When: func() bool { return idx() > 0 },
+																					Then: func(cx *core.Scope) core.Node { return InsetDivider(cx, a, 34) },
+																				},
+																				SessionRow(cx, a, item, func() bool {
+																					return u.activeSession.Get() == item().Key
+																				}, func(k TermKey) {
+																					u.openSession(cx, k)
+																				}),
+																			},
+																		}
+																	},
+																),
+															})
 														},
 													},
 												},
-											},
-											core.Show{
-												When: showFinished.Get,
-												Then: func(cx *core.Scope) core.Node {
-													return GroupCard(cx, a, "home-group-finished", []core.Node{
-														core.Each(
-															func() []AggregatedTerminal {
-																_, _, fin := filteredBuckets()
-																return fin
-															},
-															func(it AggregatedTerminal) string { return it.CanonicalID() },
-															func(cx *core.Scope, item func() AggregatedTerminal, idx func() int) core.Node {
-																return core.View{
-																	Children: []core.Node{
-																		core.Show{
-																			When: func() bool { return idx() > 0 },
-																			Then: func(cx *core.Scope) core.Node { return InsetDivider(cx, a, 34) },
-																		},
-																		SessionRow(cx, a, item, func() bool {
-																			return u.activeSession.Get() == item().Key
-																		}, func(k TermKey) {
-																			u.openSession(cx, k)
-																		}),
-																	},
-																}
-															},
-														),
-													})
-												},
-											},
+											}
 										},
-									}
+									},
 								},
 							},
 						},
 					},
 				},
-			},
-				},
-			},
+			}}},
 			// Sort Mode Bottom Sheet
 			core.Show{
 				When: showSortSheet.Get,
