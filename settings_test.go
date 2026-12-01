@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -298,7 +299,7 @@ func TestSettingsCodeReadsInAppMono(t *testing.T) {
 		}
 	}
 	h, a := openSettingsPage(t, "key")
-	mono(t, h, a, "text:/^mkdir -p/", false)
+	mono(t, h, a, "text:/^echo \"ssh-ed25519 /", false)
 	h.Press("id:key-show-public")
 	mono(t, h, a, "text:/^ssh-ed25519 /", false)
 
@@ -342,5 +343,45 @@ func TestSheetRisesAboveKeyboard(t *testing.T) {
 		if bottom := f.Origin.Y + f.Size.Height; bottom > 844-300 {
 			t.Errorf("%s ends at %v, under the keyboard that starts at %v", id, bottom, 844-300)
 		}
+	}
+}
+
+// The snippet sheet's fields sit in no scroll: on Android a focused field inside the sheet's
+// scroll was scrolled out of sight as the keyboard rose. Each field is a labelled, touch-tall box,
+// what it sends in monospace, and deleting is a quiet red link, as snip-a draws it.
+func TestSnippetSheetFieldsAsDrawn(t *testing.T) {
+	h, a := openSettingsPage(t, "snippets")
+	h.Press("id:snippet-row-" + a.snippets.Get()[0].ID)
+	sheet := h.Find("id:snippet-sheet")
+	for _, id := range []string{"snippet-label-input", "snippet-text-input"} {
+		v := h.Find("id:" + id)
+		for p := v.Parent; p != nil && p != sheet; p = p.Parent {
+			if p.Kind == nsgotest.KindScroll {
+				t.Errorf("%s is inside the sheet's scroll", id)
+				break
+			}
+		}
+		if f := v.WindowFrame(); f.Size.Height < 24 {
+			t.Errorf("%s is %v tall", id, f.Size.Height)
+		}
+	}
+	h.Find("text:名称")
+	h.Find("text:/^发送的内容/")
+	if fam := h.Find("id:snippet-text-input").Input.Style.Font.Family; fam != a.MonoFontFamily() {
+		t.Errorf("what a snippet sends is typed in %q, want the app's mono", fam)
+	}
+	h.Find("id:snippet-delete-btn")
+	h.Find("id:snippet-text-field")
+}
+
+// The key page opens with the key tile above its one sentence, as key-b draws it, and previews the
+// command short: the line that adds the key, the key cut in its middle.
+func TestKeyPageAsDrawn(t *testing.T) {
+	h, a := openSettingsPage(t, "key")
+	h.Find("id:key-icon")
+	pub := a.localPubKey.Get()
+	v := h.Find("text:/^echo \"ssh-ed25519 .*…/")
+	if !strings.HasSuffix(v.Text, ">> ~/.ssh/authorized_keys") || len(v.Text) >= len(AuthorizedKeysCommand(pub)) {
+		t.Fatalf("the preview %q is no shorter than the command", v.Text)
 	}
 }
