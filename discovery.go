@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -217,4 +218,42 @@ func (a *App) DiscoverHost(via string, m MachineView) (Host, error) {
 		return Host{}, err
 	}
 	return hostFromFacts(m, f), nil
+}
+
+// authorizeLine adds the public key it reads on stdin to the account's authorized_keys, once: a key
+// already there is left as it is. The key never passes through the shell's quoting.
+const authorizeLine = `k=$(cat) && mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && { grep -qxF "$k" ~/.ssh/authorized_keys || printf '%s\n' "$k" >> ~/.ssh/authorized_keys; }`
+
+// AuthorizeViaRelay adds this phone's public key to machine's authorized_keys through the instance
+// via that relays it. The caller asks the person first.
+func (a *App) AuthorizeViaRelay(via, machine string) error {
+	pub := strings.TrimSpace(a.localPubKey.GetUntracked())
+	if pub == "" {
+		return errors.New("这台手机还没有密钥")
+	}
+	p := ExecParams{On: machine, Line: authorizeLine, Input: base64.StdEncoding.EncodeToString([]byte(pub + "\n")), Timeout: 15}
+	exec := a.relayExec
+	if exec == nil {
+		exec = func(via string, p ExecParams) (ExecResult, error) {
+			c := a.pool.ClientFor(via)
+			if c == nil {
+				return ExecResult{}, errors.New("中转的那台机器没连着")
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			return c.MachineExec(ctx, p)
+		}
+	}
+	res, err := exec(via, p)
+	if err != nil {
+		return err
+	}
+	if res.Code == nil || *res.Code != 0 {
+		msg := strings.TrimSpace(res.StderrText())
+		if msg == "" {
+			msg = "命令没有成功退出"
+		}
+		return fmt.Errorf("在 %s 上写授权失败：%s", machine, msg)
+	}
+	return nil
 }

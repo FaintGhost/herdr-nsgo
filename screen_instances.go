@@ -469,6 +469,54 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 		}
 		return h
 	}
+	runTest := func() {
+		h := buildHost()
+		if h.Target == "" {
+			testStatus.Set("失败：请先填写主机地址。")
+			return
+		}
+		testingConn.Set(true)
+		testStatus.Set("正在通过 SSH 连接并校验 herdr-core…")
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+			defer cancel()
+			hello, ms, err := a.TestConnection(ctx, h)
+			a.post(func() {
+				testingConn.Set(false)
+				if err != nil {
+					testStatus.Set("失败：" + explain(err))
+					return
+				}
+				name := hello.Core.Name
+				if name == "" {
+					name = h.Target
+				}
+				testStatus.Set(fmt.Sprintf("成功：已连上 %s（%s，%dms）", name, hello.Version, ms))
+			})
+		}()
+	}
+	// The relay this form's machine was suggested from, which can authorize this phone on it.
+	via := u.suggestedFrom.Get()
+	if via.Machine.ID == "" || via.Machine.ID != initial.CoreID {
+		via = Suggestion{}
+	}
+	confirmAuthorize := core.NewSignal(cx, false)
+	authorize := func() {
+		confirmAuthorize.Set(false)
+		testingConn.Set(true)
+		testStatus.Set("正在经 " + via.ViaName + " 授权这台手机…")
+		go func() {
+			err := a.AuthorizeViaRelay(via.Via, via.Machine.Name)
+			a.post(func() {
+				testingConn.Set(false)
+				if err != nil {
+					testStatus.Set("失败：" + err.Error())
+					return
+				}
+				runTest()
+			})
+		}()
+	}
 
 	field := func(testID, title, placeholder string, val func() string, onChange func(string), secure bool) core.Node {
 		return core.View{
@@ -564,6 +612,26 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 				}
 			},
 		},
+		core.Show{
+			When: func() bool { return via.Via != "" && strings.Contains(testStatus.Get(), "认证失败") },
+			Then: func(cx *core.Scope) core.Node {
+				return ActionButton(cx, a, "form-authorize-btn", "在 "+via.Machine.Name+" 上授权这台手机", ActionPrimary, func() {
+					confirmAuthorize.Set(true)
+				})
+			},
+		},
+		core.Show{
+			When: confirmAuthorize.Get,
+			Then: func(cx *core.Scope) core.Node {
+				return SheetModal(cx, a, "authorize-confirm", "授权这台手机？", "authorize-close", func() { confirmAuthorize.Set(false) }, []core.Node{
+					core.Text{Content: "会在 " + via.Machine.Name + " 的 ~/.ssh/authorized_keys 里加一行这台手机的公钥（已经有了就不重复加），借 " + via.ViaName + " 的连接执行。", StyleFunc: func() core.Style {
+						return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption + 0.5}
+					}},
+					ActionButton(cx, a, "authorize-confirm-btn", "授权", ActionPrimary, authorize),
+					ActionButton(cx, a, "authorize-cancel", "取消", ActionSecondary, func() { confirmAuthorize.Set(false) }),
+				})
+			},
+		},
 		core.View{
 			Style: core.Style{Direction: core.Row, Gap: Tokens.Space2},
 			Children: []core.Node{
@@ -575,32 +643,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 								return "测试中…"
 							}
 							return "测试连接"
-						}, ActionSecondary, func() {
-							h := buildHost()
-							if h.Target == "" {
-								testStatus.Set("失败：请先填写主机地址。")
-								return
-							}
-							testingConn.Set(true)
-							testStatus.Set("正在通过 SSH 连接并校验 herdr-core…")
-							go func() {
-								ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-								defer cancel()
-								hello, ms, err := a.TestConnection(ctx, h)
-								a.post(func() {
-									testingConn.Set(false)
-									if err != nil {
-										testStatus.Set("失败：" + explain(err))
-										return
-									}
-									name := hello.Core.Name
-									if name == "" {
-										name = h.Target
-									}
-									testStatus.Set(fmt.Sprintf("成功：已连上 %s（%s，%dms）", name, hello.Version, ms))
-								})
-							}()
-						}),
+						}, ActionSecondary, runTest),
 					},
 				},
 				core.View{
@@ -662,6 +705,7 @@ func (u *uiController) suggestionRow(cx *core.Scope, sg func() Suggestion) core.
 			}
 			looking.Set(true)
 			s := sg()
+			u.suggestedFrom.Set(s)
 			go func() {
 				h, err := a.DiscoverHost(s.Via, s.Machine)
 				a.post(func() {

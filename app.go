@@ -173,6 +173,8 @@ type App struct {
 	pausedHosts          *core.Signal[[]Host] // machines turned off for now (Host.Enabled false)
 	routeViews           *core.Signal[map[string][]RouteView] // each machine's routes by CoreID, refreshed every probe
 	discover             func(via string, m MachineView) (Host, error) // tests stand in for the relay lookup
+	testConn             func(Host) (HelloResult, int64, error)         // tests stand in for TestConnection's dial
+	relayExec            func(via string, p ExecParams) (ExecResult, error)
 	localPubKey          *core.Signal[string]
 	toastMsg             *core.Signal[string]
 	toast                *core.Signal[toastNotice]
@@ -924,6 +926,9 @@ func (a *App) Host() Host {
 
 // TestConnection dials h once, verifies hello + TOFU (without mutating persistent TOFU store), and returns core info + latency.
 func (a *App) TestConnection(ctx context.Context, h Host) (HelloResult, int64, error) {
+	if a.testConn != nil {
+		return a.testConn(h)
+	}
 	start := time.Now()
 	resolved := a.resolveCredentials(h)
 	rw, err := DialWithTOFU(resolved, a.tofu.CloneTemporary())

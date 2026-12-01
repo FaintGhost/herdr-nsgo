@@ -46,6 +46,7 @@ type uiController struct {
 	failoverToastAt map[string]time.Time // CanonicalID -> last relay-fallback notice
 	showAddInstance *core.Signal[bool]
 	editingHost     *core.Signal[Host]
+	suggestedFrom   *core.Signal[Suggestion] // the relay suggestion the add form was opened from
 	attachGen       atomic.Uint64
 
 	// Warm in-memory ChatSessionController LRU for 0ms parent<->child & recent session switching.
@@ -90,6 +91,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		showNewSession:  core.NewSignal(cx, false),
 		showAddInstance: core.NewSignal(cx, false),
 		editingHost:     core.NewSignal(cx, Host{UseLocalKey: true}),
+		suggestedFrom:   core.NewSignal(cx, Suggestion{}),
 		warmChats:       make(map[TermKey]*ChatSessionController),
 		warmPrefetch:    make(map[TermKey]prefetchedTranscript),
 		prefetchInFly:   make(map[TermKey]bool),

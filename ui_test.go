@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -1250,5 +1251,72 @@ func TestSuggestPrefillsForm(t *testing.T) {
 	}
 	if n := len(app.Query("text:/没查到指纹/")); n != 0 {
 		t.Error("says no fingerprint was found, though two were")
+	}
+}
+
+// When the first direct try is refused for the phone's key, the form offers to authorize it through
+// the relay: it asks first, says which file on which machine changes, and adds the key only once.
+func TestAuthorizeViaRelayAsksFirst(t *testing.T) {
+	var a *App
+	var execs []ExecParams
+	authorized := false
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		var node core.Node
+		a, node = testSeededApp(cx)
+		snaps := a.instances.Get()
+		for i := range snaps {
+			if snaps[i].InstanceID == "mac" {
+				snaps[i].Machines = []MachineView{{Name: "us-contabo", ID: "core-us", Target: "us-contabo"}}
+			}
+		}
+		a.instances.Set(snaps)
+		a.discover = func(via string, m MachineView) (Host, error) {
+			return hostFromFacts(m, machineFacts{User: "root", Port: 22, Addresses: []string{"100.70.1.2:22"}}), nil
+		}
+		a.testConn = func(Host) (HelloResult, int64, error) {
+			if !authorized {
+				return HelloResult{}, 0, errors.New("ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey]")
+			}
+			return HelloResult{Version: "0.1.21", Core: CoreInfo{Name: "us-contabo"}}, 40, nil
+		}
+		a.relayExec = func(via string, p ExecParams) (ExecResult, error) {
+			if via != "mac" {
+				t.Errorf("ran through %q", via)
+			}
+			execs = append(execs, p)
+			authorized = true
+			code := int32(0)
+			return ExecResult{Code: &code}, nil
+		}
+		return node
+	}, nsgotest.Size(390, 844))
+	app.Press("id:tab-instances")
+	app.ScrollIntoView("id:suggest-mac-us-contabo")
+	app.Press("id:suggest-mac-us-contabo")
+	app.WaitFor("id:instance-form", 3*time.Second)
+	if n := len(app.Query("id:form-authorize-btn")); n != 0 {
+		t.Fatal("offers to authorize before anything was refused")
+	}
+	app.ScrollIntoView("id:form-test-btn")
+	app.Press("id:form-test-btn")
+	app.WaitFor("id:form-authorize-btn", 3*time.Second)
+	app.ScrollIntoView("id:form-authorize-btn")
+	app.Press("id:form-authorize-btn")
+	app.Find("id:authorize-confirm")
+	app.Find("text:/us-contabo.*~\\/\\.ssh\\/authorized_keys/")
+	app.Press("id:authorize-cancel")
+	if len(execs) != 0 {
+		t.Fatal("cancelling still wrote to the machine")
+	}
+	app.Press("id:form-authorize-btn")
+	app.Press("id:authorize-confirm-btn")
+	app.WaitFor("text:/^成功/", 3*time.Second)
+	if len(execs) != 1 {
+		t.Fatalf("%d writes, want one", len(execs))
+	}
+	p := execs[0]
+	key, _ := base64.StdEncoding.DecodeString(p.Input)
+	if p.On != "us-contabo" || !strings.Contains(p.Line, "grep -qxF") || strings.TrimSpace(string(key)) != strings.TrimSpace(a.localPubKey.Get()) {
+		t.Fatalf("authorized with %+v (key %q)", p, key)
 	}
 }
