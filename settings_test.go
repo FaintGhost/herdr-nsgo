@@ -157,3 +157,55 @@ func TestSnippetsAddEditDelete(t *testing.T) {
 		t.Fatal("deleting from the sheet left the snippet")
 	}
 }
+
+func openSettingsPage(t *testing.T, page string) (*nsgotest.App, *App) {
+	t.Helper()
+	h, a := openSettings(t)
+	h.ScrollIntoView("id:settings-open-" + page)
+	h.Press("id:settings-open-" + page)
+	h.Find("id:screen-settings-" + page)
+	return h, a
+}
+
+// The key page has one thing to do: copy the command that authorizes this phone on another machine.
+func TestKeyPageCopiesAuthorizationCommand(t *testing.T) {
+	h, a := openSettingsPage(t, "key")
+	h.Find("text:让其他机器信任这台手机")
+	h.Press("id:key-copy-btn")
+	if want := AuthorizedKeysCommand(a.localPubKey.Get()); h.Clipboard != want {
+		t.Fatalf("copied %q, want %q", h.Clipboard, want)
+	}
+	if n := len(h.Query("id:key-public-text")); n != 0 {
+		t.Fatal("the public key shows before it is asked for")
+	}
+	h.Press("id:key-show-public")
+	h.Find("id:key-public-text")
+	h.Press("id:key-copy-public-btn")
+	if h.Clipboard != a.localPubKey.Get() {
+		t.Fatalf("copied %q, want the public key", h.Clipboard)
+	}
+}
+
+// Making a new key is behind the ⋯ menu and a confirmation that says every machine must authorize it again.
+func TestKeyRegenerateAsksFirst(t *testing.T) {
+	h, a := openSettingsPage(t, "key")
+	before := a.localPubKey.Get()
+	if n := len(h.Query("id:key-regenerate")); n != 0 {
+		t.Fatal("regenerating is on the page, not in the menu")
+	}
+	h.Press("id:key-more-btn")
+	h.Press("id:key-regenerate")
+	h.Find("id:key-regenerate-dialog")
+	h.Find("text:/旧密钥会作废，所有机器都要重新授权/")
+	h.Press("id:key-regenerate-cancel")
+	if n := len(h.Query("id:key-regenerate-dialog")); n != 0 || a.localPubKey.Get() != before {
+		t.Fatal("cancelling left the dialog or changed the key")
+	}
+	h.Press("id:key-more-btn")
+	h.Press("id:key-regenerate")
+	h.Press("id:key-regenerate-confirm")
+	h.Settle()
+	if a.localPubKey.Get() == before || a.localPubKey.Get() == "" {
+		t.Fatal("confirming did not make a new key")
+	}
+}
