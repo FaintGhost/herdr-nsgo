@@ -115,3 +115,42 @@ func TestPoolProbesRoutesAndPicksFaster(t *testing.T) {
 	connsMu.Unlock()
 	waitFor(t, func() bool { return keysOf(pool.Terminals()) == "kr::t7" })
 }
+
+// A machine turned off for now is gone from the phone: no other machine relays it either.
+func TestPausedMachineNotRelayed(t *testing.T) {
+	dialer := func(h Host) (io.ReadWriteCloser, error) {
+		cli, srv := net.Pipe()
+		fakeFramedServerAs(t, srv, "core-"+h.ID, func(method string, _ json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
+			switch method {
+			case "events.subscribe":
+				ch := uint32(1)
+				return SubscribeResult{Channel: &ch, Seq: 1, Terminals: []Terminal{{Address: "t1", Name: "own", State: "idle"}, {Address: "mac-mini/t44", Name: "gemini", State: "idle"}}}, nil
+			case "machine.list":
+				return MachineListResult{Machines: []MachineView{{Name: "mac-mini", ID: "core-mac", State: "connected"}}}, nil
+			}
+			return map[string]any{}, nil
+		}, nil)
+		return cli, nil
+	}
+	pool := NewCorePool(dialer, func() {})
+	pool.probeLoopOff = true
+	defer pool.Close()
+	off := false
+	pool.SetHosts([]Host{{ID: "kr", Target: "kr:22"}, {ID: "mac", CoreID: "core-mac", Target: "mac:22", Enabled: &off}})
+	waitFor(t, func() bool {
+		for _, s := range pool.Snapshots() {
+			if s.InstanceID == "kr" && s.Online {
+				return true
+			}
+		}
+		return false
+	})
+	if got := keysOf(pool.Terminals()); got != "kr::t1" {
+		t.Fatalf("terminals %s, want kr's own only", got)
+	}
+	for _, s := range pool.Snapshots() {
+		if len(s.Machines) != 0 {
+			t.Fatalf("%s still lists the turned-off machine: %+v", s.InstanceID, s.Machines)
+		}
+	}
+}

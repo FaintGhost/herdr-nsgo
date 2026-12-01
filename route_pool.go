@@ -117,8 +117,11 @@ func (p *CorePool) probeOnce(at time.Time) {
 				add(&misses, pr)
 			}
 		}
+		p.mu.Lock()
+		paused := p.pausedCores
+		p.mu.Unlock()
 		for _, m := range machines {
-			if m.ID == "" || m.Name == "" {
+			if m.ID == "" || m.Name == "" || paused[m.ID] {
 				continue
 			}
 			pr := routeProbe{core: m.ID, route: relayRoute(id)}
@@ -324,4 +327,32 @@ func (p *CorePool) RoutesFor(core string) []RouteView {
 		return out[i].MedianMS < out[j].MedianMS
 	})
 	return out
+}
+
+// withoutPaused drops from s the machines turned off for now and the terminals it relays from them.
+func withoutPaused(s InstanceSnapshot, paused map[string]bool) InstanceSnapshot {
+	if len(paused) == 0 || len(s.Machines) == 0 {
+		return s
+	}
+	gone := map[string]bool{}
+	var machines []MachineView
+	for _, m := range s.Machines {
+		if paused[m.ID] {
+			gone[m.Name] = true
+			continue
+		}
+		machines = append(machines, m)
+	}
+	if len(gone) == 0 {
+		return s
+	}
+	var terms []Terminal
+	for _, t := range s.Terminals {
+		if prefix, _, relayed := strings.Cut(t.Address, "/"); relayed && gone[prefix] {
+			continue
+		}
+		terms = append(terms, t)
+	}
+	s.Machines, s.Terminals = machines, terms
+	return s
 }

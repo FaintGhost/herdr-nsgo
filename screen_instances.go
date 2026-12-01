@@ -389,7 +389,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 			},
 		},
 		InsetDivider(cx, a, 14),
-		settingsToggleRow(cx, a, "inst-keep-"+id, "保持连接", "关掉后不连它，也不经它中转", func() bool { return true }, func(on bool) {
+		settingsToggleRow(cx, a, "inst-keep-"+id, "保持连接", "关掉后当它不在：不连它、不经它中转，也不经别的机器去连它", func() bool { return true }, func(on bool) {
 			if !on {
 				a.SetHostEnabled(id, false)
 			}

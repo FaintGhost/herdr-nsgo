@@ -671,6 +671,7 @@ type CorePool struct {
 	probing      bool
 	probeLoopOff bool
 	stopProbe    chan struct{}
+	pausedCores  map[string]bool // machines turned off for now: not relayed by anyone either
 	onRoutes     func(map[string][]RouteView)
 }
 
@@ -732,7 +733,11 @@ func (p *CorePool) SetHosts(hosts []Host) {
 	}
 	desired := make(map[string]Host, len(hosts))
 	nextOrder := make([]string, 0, len(hosts))
+	p.pausedCores = make(map[string]bool)
 	for _, h := range hosts {
+		if !h.IsEnabled() && h.CoreID != "" {
+			p.pausedCores[h.CoreID] = true
+		}
 		id := h.EffectiveID()
 		desired[id] = h
 		nextOrder = append(nextOrder, id)
@@ -758,18 +763,18 @@ func (p *CorePool) SetHosts(hosts []Host) {
 		if _, exists := p.workers[id]; !exists {
 			ctx, cancel := context.WithCancel(context.Background())
 			w := &coreWorker{
-				pool:      p,
-				host:      h,
-				cancel:    cancel,
-				done:      make(chan struct{}),
-				wakeCh:    make(chan struct{}, 1),
-				resyncCh:  make(chan struct{}, 1),
+				pool:       p,
+				host:       h,
+				cancel:     cancel,
+				done:       make(chan struct{}),
+				wakeCh:     make(chan struct{}, 1),
+				resyncCh:   make(chan struct{}, 1),
 				state:      stateDialing,
 				alts:       make(map[string]*Client),
 				altDialing: make(map[string]bool),
 				moveCh:     make(chan string, 1),
 				terminals:  make(map[string]Terminal),
-				notified:  make(map[string]string),
+				notified:   make(map[string]string),
 			}
 			p.workers[id] = w
 			toStart = append(toStart, w)
@@ -881,9 +886,12 @@ func (p *CorePool) Snapshots() []InstanceSnapshot {
 	}
 	p.mu.Unlock()
 
+	p.mu.Lock()
+	paused := p.pausedCores
+	p.mu.Unlock()
 	out := make([]InstanceSnapshot, 0, len(workers))
 	for _, w := range workers {
-		out = append(out, w.snapshot())
+		out = append(out, withoutPaused(w.snapshot(), paused))
 	}
 	p.markCarriers(out)
 	return out
