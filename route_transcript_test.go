@@ -111,3 +111,47 @@ func TestTranscriptReadsOverTheListedRoute(t *testing.T) {
 		})
 	}
 }
+
+// Two links to one machine (say its LAN and its tailnet address) are both listed. A pane's transcript
+// is read over the link the pane's terminal uses, whichever the probes chose.
+func TestTranscriptReadsOverThePanesLinkWhenTwoAreListed(t *testing.T) {
+	var a *App
+	nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a = NewApp(cx)
+		return core.View{}
+	}, nsgotest.Size(390, 844))
+	a.pool = NewCorePool(nil, nil)
+	lan, ts := routeCore(t, "lan", "core-mac"), routeCore(t, "ts", "core-mac")
+	done := make(chan struct{})
+	close(done)
+	a.pool.workers = map[string]*coreWorker{
+		"mac-lan": {host: Host{ID: "mac-lan"}, client: lan, cancel: func() {}, done: done},
+		"mac-ts":  {host: Host{ID: "mac-ts"}, client: ts, cancel: func() {}, done: done},
+	}
+	names := map[*Client]string{lan: "lan", ts: "ts"}
+	for _, tc := range []struct {
+		name                  string
+		lanCarries, tsCarries map[string]bool
+	}{
+		{name: "nothing measured"},
+		{name: "second link chosen", lanCarries: map[string]bool{"core-mac": false}, tsCarries: map[string]bool{"core-mac": true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a.SeedSnapshots([]InstanceSnapshot{
+				{InstanceID: "mac-lan", InstanceName: "mac", CoreID: "core-mac", Online: true, Terminals: []Terminal{{Address: "t1", State: "idle"}}, Carries: tc.lanCarries},
+				{InstanceID: "mac-ts", InstanceName: "mac", CoreID: "core-mac", Online: true, Terminals: []Terminal{{Address: "t1", State: "idle"}}, Carries: tc.tsCarries},
+			})
+			backend := &appTranscriptBackend{app: a}
+			for _, key := range []TermKey{{InstanceID: "mac-lan", Addr: "t1"}, {InstanceID: "mac-ts", Addr: "t1"}} {
+				vt, _, _ := a.ResolveTransport(key)
+				want := names[vt] + " on="
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				res, err := backend.FileRead(ctx, key.InstanceID, FileReadParams{Path: "/x.jsonl", Offset: 1, Limit: 1})
+				cancel()
+				if err != nil || res.Text != want {
+					t.Errorf("pane %v: transcript read answered by %q (err %v), terminal goes to %q", key, res.Text, err, want)
+				}
+			}
+		})
+	}
+}
