@@ -74,6 +74,26 @@ func TestInitialWindowWidensWhenTailHasFewTurns(t *testing.T) {
 	}
 }
 
+// Claude writes hundreds of data-flow-records in a row while a subagent works (kr/t5n: 282 of its last
+// 400 lines). The first read keeps widening past such a run until the turns before it show.
+func TestInitialWindowWidensPastLongBookkeepingRun(t *testing.T) {
+	f := newChatOpenFixture(30)
+	for i := 0; i < 300; i++ {
+		f.lines = append(f.lines, fmt.Sprintf(`{"type":"data-flow-records","records":[{"id":"r%d"}]}`, i))
+	}
+	f.backend.files["::"+f.path] = f.lines
+	r := NewTranscriptResolver()
+	r.SetHome("vps", "", "/home/dev")
+	ctrl := NewChatSessionController(nil, f.key, f.backend, r, func() string { return "" })
+	defer ctrl.Close()
+	if err := ctrl.RefreshSync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(ctrl.Items()); n < chatMinInitialItems {
+		t.Fatalf("300 bookkeeping lines at the tail left %d items on screen, want at least %d", n, chatMinInitialItems)
+	}
+}
+
 func TestReopenSwitchesWhenPaneSessionChanged(t *testing.T) {
 	f := newChatOpenFixture(40)
 	store := NewSnapshotStore(nil)

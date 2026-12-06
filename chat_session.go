@@ -26,6 +26,8 @@ const (
 	chatSnapshotRawBytes = 256 * 1024
 	// chatMinInitialItems is how many turns a first screen should show before the read widens.
 	chatMinInitialItems = 10
+	// chatMaxInitialLines bounds how far a first read widens looking for those turns.
+	chatMaxInitialLines = 1000
 )
 
 // initialTailWindowLines is how many lines a first open reads: about a screenful of turns, so
@@ -2282,12 +2284,18 @@ func (c *ChatSessionController) loadInitialJSONLWindow(ctx context.Context, path
 		c.bumpRev(true)
 		return items
 	}
-	if shown := commit(win); win.First > 1 && len(shown) < chatMinInitialItems && !c.isClosed() {
-		// Long runs of metadata can fill the small first read with too few displayable turns.
-		if wider, err := c.readWindowAdaptive(ctx, path, on, total, 3*initialTailWindowLines(format, on)); err == nil && !c.isClosed() {
-			win = wider
-			commit(win)
+	// Long runs of metadata can fill the first read with too few displayable turns: Claude writes
+	// hundreds of data-flow-records in a row while a subagent works. Widen threefold until the window
+	// holds enough turns, reaches the file's start, or spans chatMaxInitialLines.
+	shown := commit(win)
+	for want := initialTailWindowLines(format, on); win.First > 1 && len(shown) < chatMinInitialItems && want < chatMaxInitialLines && !c.isClosed(); {
+		want *= 3
+		wider, err := c.readWindowAdaptive(ctx, path, on, total, want)
+		if err != nil || c.isClosed() {
+			break
 		}
+		win = wider
+		shown = commit(win)
 	}
 	// Read Pi/OMP session header when tail window skipped lines 1..N so initial
 	// thinking_level_change (e.g. high), model_change, and skill manifest are never missed.
