@@ -254,27 +254,57 @@ func TestChatPaneOpenedOfflineAttachesWhenMachineReturns(t *testing.T) {
 	}
 }
 
-// Pool updates that arrive while the first attach is still on its way do not start it over.
-func TestChatPaneSlowFirstAttachIsNotRestartedByPoolUpdates(t *testing.T) {
-	release := make(chan struct{})
-	c := &attachCore{answer: func(int64) (any, error) {
-		<-release
-		return attachOK()
-	}}
-	p := openChatPane(t, c.dial(t))
-	if !p.until(func() bool { return c.attaches.Load() == 1 }) {
-		t.Fatal("the first attach was never sent")
-	}
-	p.poolSync()
-	p.poolSync()
-	close(release)
-	if !p.until(p.attached) {
-		t.Fatalf("terminal still detached 3s after the slow attach answered: attaches=%d", c.attaches.Load())
-	}
-	time.Sleep(200 * time.Millisecond)
-	p.h.Settle()
-	if n := c.attaches.Load(); n != 1 {
-		t.Fatalf("attaches=%d, want 1: pool updates restarted an attach that was on its way", n)
+// Pool updates that arrive while an attach is on its way do not start it over.
+func TestChatPaneSlowAttachIsNotRestartedByPoolUpdates(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		offline   bool // the pane opens while its machine is offline
+		failFirst bool
+		want      int64 // attaches sent, the held one last
+	}{
+		{name: "first attach", want: 1},
+		{name: "reattach after a failed first attach", failFirst: true, want: 2},
+		{name: "first attach once the machine is back", offline: true, want: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			release := make(chan struct{})
+			c := &attachCore{answer: func(n int64) (any, error) {
+				if tc.failFirst && n == 1 {
+					return nil, errors.New("attach timed out")
+				}
+				<-release
+				return attachOK()
+			}}
+			var p *chatPane
+			if tc.offline {
+				p = openChatPane(t, nil)
+				if !p.until(func() bool { return strings.Contains(p.diag(), "实例未在线") }) {
+					t.Fatalf("the deferred attach never ran: diag=%q", p.diag())
+				}
+				p.connect(c.dial(t))
+			} else {
+				p = openChatPane(t, c.dial(t))
+			}
+			if !p.until(func() bool {
+				if c.attaches.Load() < tc.want {
+					p.poolSync()
+				}
+				return c.attaches.Load() == tc.want
+			}) {
+				t.Fatalf("attaches=%d, want the held attach number %d on its way", c.attaches.Load(), tc.want)
+			}
+			p.poolSync()
+			p.poolSync()
+			close(release)
+			if !p.until(p.attached) {
+				t.Fatalf("terminal still detached 3s after the slow attach answered: attaches=%d", c.attaches.Load())
+			}
+			time.Sleep(200 * time.Millisecond)
+			p.h.Settle()
+			if n := c.attaches.Load(); n != tc.want {
+				t.Fatalf("attaches=%d, want %d: pool updates restarted an attach that was on its way", n, tc.want)
+			}
+		})
 	}
 }
 
