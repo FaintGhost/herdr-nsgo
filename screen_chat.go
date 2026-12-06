@@ -54,7 +54,7 @@ func RenderChatSessionWithCallbacks(
 	if chatCtrl == nil {
 		return core.View{
 			TestID: "chat-surface",
-			Style:  core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+			Style:  core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 		}
 	}
 
@@ -211,7 +211,7 @@ func RenderChatSessionWithCallbacks(
 			pal := a.paletteOf(cx)
 			return core.Style{
 				FlexGrow:   1,
-				FlexShrink: 1,
+				FlexShrink: core.Shrink(1),
 				MinHeight:  core.Pt(0),
 				Position:   core.Relative,
 				Background: pal.Bg,
@@ -225,7 +225,7 @@ func RenderChatSessionWithCallbacks(
 				Behavior:    core.ScrollBehavior{KeyboardDismissMode: core.KeyboardDismissInteractive},
 				Style: core.Style{
 					FlexGrow:   1,
-					FlexShrink: 1,
+					FlexShrink: core.Shrink(1),
 					MinHeight:  core.Pt(0),
 				},
 				// Following pauses only where the reader's own scrolling comes to rest above the latest turn.
@@ -296,7 +296,7 @@ func RenderChatSessionWithCallbacks(
 											pal := a.paletteOf(cx)
 											return core.Style{
 												FlexGrow:   1,
-												FlexShrink: 1,
+												FlexShrink: core.Shrink(1),
 												MinWidth:   core.Pt(0),
 												Color:      pal.TextMuted,
 												FontSize:   Tokens.FontMonoMeta,
@@ -309,7 +309,7 @@ func RenderChatSessionWithCallbacks(
 											Direction:  core.Row,
 											AlignItems: core.AlignCenter,
 											Gap:        Tokens.Space1,
-											FlexShrink: 0,
+											FlexShrink: core.NoShrink,
 										},
 										Children: []core.Node{
 											core.Show{
@@ -424,7 +424,7 @@ func RenderChatSessionWithCallbacks(
 												Style: core.Style{
 													Width:          core.Pt(28),
 													Height:         core.Pt(28),
-													FlexShrink:     0,
+													FlexShrink:     core.NoShrink,
 													AlignItems:     core.AlignCenter,
 													JustifyContent: core.JustifyCenter,
 													CornerRadius:   Tokens.RadiusPill,
@@ -540,33 +540,42 @@ func RenderChatSessionWithCallbacks(
 								},
 							),
 							core.Show{
-								When: func() bool {
-									return termFn().Terminal.StateWord() == "working" && workingSubagents(chatCtrl.Items()) > 0
-								},
+								When: func() bool { return len(workingLines(termFn().Terminal, chatCtrl.Items())) > 0 },
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
 										TestID: "chat-subagent-pill",
 										Role:   core.RoleStatus,
-										StyleFunc: func() core.Style {
-											pal := a.paletteOf(cx)
-											return core.Style{
-												AlignSelf:    core.AlignStart,
-												Direction:    core.Row,
-												AlignItems:   core.AlignCenter,
-												Gap:          core.Points(6),
-												Padding:      core.Symmetric(core.Points(4), core.Points(10)),
-												CornerRadius: Tokens.RadiusPill,
-												Background:   pal.SurfaceRaised,
-											}
-										},
+										Style:  core.Style{AlignSelf: core.AlignStart, Direction: core.Column, Gap: core.Points(6)},
 										Children: []core.Node{
-											ui.Spinner{Size: 11, Variant: ui.SpinnerSpokes, Label: "子 agent 在工作", Tint: func() core.Color { return a.paletteOf(cx).Running }},
-											core.Text{
-												ContentFunc: func() string { return fmt.Sprintf("%d 个子 agent 在工作", workingSubagents(chatCtrl.Items())) },
-												StyleFunc: func() core.Style {
-													return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium}
+											core.Each(
+												func() []WorkingRecord { return workingLines(termFn().Terminal, chatCtrl.Items()) },
+												func(r WorkingRecord) string { return r.ID },
+												func(cx *core.Scope, rFn func() WorkingRecord, _ func() int) core.Node {
+													return core.View{
+														StyleFunc: func() core.Style {
+															return core.Style{
+																AlignSelf:    core.AlignStart,
+																Direction:    core.Row,
+																AlignItems:   core.AlignCenter,
+																Gap:          core.Points(6),
+																Padding:      core.Symmetric(core.Points(4), core.Points(10)),
+																CornerRadius: Tokens.RadiusPill,
+																Background:   a.paletteOf(cx).SurfaceRaised,
+															}
+														},
+														Children: []core.Node{
+															ui.Spinner{Size: 11, Variant: ui.SpinnerSpokes, Label: "在后台工作", Tint: func() core.Color { return a.paletteOf(cx).Running }},
+															core.Text{
+																ContentFunc: func() string { return rFn().Title },
+																MaxLines:    1,
+																StyleFunc: func() core.Style {
+																	return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium}
+																},
+															},
+														},
+													}
 												},
-											},
+											),
 										},
 									}
 								},
@@ -773,14 +782,14 @@ func renderChatActivityRow(cx *core.Scope, a *App, phase func() string) core.Nod
 				Animated:   anim,
 			},
 			Children: []core.Node{
-				chat.Shimmer{Text: phase, Size: 13, Style: core.Style{FlexShrink: 1}},
+				chat.Shimmer{Text: phase, Size: 13, Style: core.Style{FlexShrink: core.Shrink(1)}},
 			},
 		}
 	}}
 }
 
 func renderPulseDot(cx *core.Scope, colorFn func() core.Color) core.Node {
-	st := core.Style{Width: core.Pt(7), Height: core.Pt(7), CornerRadius: 3.5, FlexShrink: 0}
+	st := core.Style{Width: core.Pt(7), Height: core.Pt(7), CornerRadius: 3.5, FlexShrink: core.NoShrink}
 	if cx != nil && !ui.ReduceMotion(cx) {
 		v := core.NewAnimatedValue(cx, 1)
 		stops := make([]float64, 13)
@@ -801,6 +810,19 @@ func renderPulseDot(cx *core.Scope, colorFn func() core.Color) core.Node {
 			return core.Style{Background: colorFn()}
 		},
 	}
+}
+
+// workingLines is what the chat shows as working in the background: each subagent and background task
+// core reports working, by title; or, from a core that reports none, how many subagents the transcript
+// has started and not finished while the agent works.
+func workingLines(t Terminal, items []ChatTurnItem) []WorkingRecord {
+	if recs := t.WorkingRecords(); len(recs) > 0 {
+		return recs
+	}
+	if n := workingSubagents(items); n > 0 && t.StateWord() == "working" {
+		return []WorkingRecord{{ID: "transcript", Title: fmt.Sprintf("%d 个子 agent 在工作", n)}}
+	}
+	return nil
 }
 
 func renderSubagentStrip(
@@ -842,7 +864,7 @@ func renderSubagentStrip(
 								pal := a.paletteOf(cx)
 								return core.Style{
 									FlexGrow:   1,
-									FlexShrink: 1,
+									FlexShrink: core.Shrink(1),
 									MinWidth:   core.Pt(0),
 									Color:      pal.Text,
 									FontSize:   Tokens.FontMonoMeta,
@@ -930,7 +952,7 @@ func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionControlle
 						StyleFunc: func() core.Style {
 							pal := a.paletteOf(cx)
 							return core.Style{
-								FlexShrink:   1,
+								FlexShrink:   core.Shrink(1),
 								MinWidth:     core.Pt(0),
 								MaxWidth:     core.Pt(540),
 								Background:   pal.SurfaceRaised,
@@ -1128,7 +1150,7 @@ func renderToolDiffBlock(_ *core.Scope, tc ChatToolCall, maxH core.Points) core.
 		dv.NewValue = func() string { return newVal }
 	}
 	return core.Scroll{
-		Style:    core.Style{MaxHeight: core.Pt(maxH), FlexShrink: 1, CornerRadius: Tokens.RadiusKey, Overflow: core.Hidden},
+		Style:    core.Style{MaxHeight: core.Pt(maxH), FlexShrink: core.Shrink(1), CornerRadius: Tokens.RadiusKey, Overflow: core.Hidden},
 		Children: []core.Node{dv},
 	}
 }
@@ -1224,7 +1246,7 @@ func renderChatToolGroup(
 									if isLive() {
 										col = pal.Accent
 									}
-									return core.Style{Color: col, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium, FlexShrink: 1, MinWidth: core.Pt(0)}
+									return core.Style{Color: col, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
 								},
 							},
 						},
@@ -1297,7 +1319,7 @@ func renderChatToolGroup(
 													fg = pal.Danger
 												}
 												return core.Style{
-													FlexShrink: 0,
+													FlexShrink: core.NoShrink,
 													Color:      fg,
 													FontSize:   Tokens.FontMonoMeta,
 													FontWeight: core.FontWeightSemibold,
@@ -1312,7 +1334,7 @@ func renderChatToolGroup(
 												pal := a.paletteOf(cx)
 												return core.Style{
 													FlexGrow:   1,
-													FlexShrink: 1,
+													FlexShrink: core.Shrink(1),
 													MinWidth:   core.Pt(0),
 													Color:      pal.TextSecondary,
 													FontSize:   Tokens.FontMonoMeta,
@@ -1328,7 +1350,7 @@ func renderChatToolGroup(
 													StyleFunc: func() core.Style {
 														pal := a.paletteOf(cx)
 														return core.Style{
-															FlexShrink:   0,
+															FlexShrink:   core.NoShrink,
 															Background:   pal.RunningSoft,
 															CornerRadius: core.Points(4),
 															Padding:      core.Symmetric(core.Points(2), core.Points(6)),
@@ -1356,7 +1378,7 @@ func renderChatToolGroup(
 												return core.Icon{
 													SVG: iconChevronD,
 													StyleFunc: func() core.Style {
-														return core.Style{Width: core.Pt(14), Height: core.Pt(14), FlexShrink: 0, Color: a.paletteOf(cx).TextMuted}
+														return core.Style{Width: core.Pt(14), Height: core.Pt(14), FlexShrink: core.NoShrink, Color: a.paletteOf(cx).TextMuted}
 													},
 												}
 											},
@@ -1364,7 +1386,7 @@ func renderChatToolGroup(
 												return core.Icon{
 													SVG: iconChevronR,
 													StyleFunc: func() core.Style {
-														return core.Style{Width: core.Pt(14), Height: core.Pt(14), FlexShrink: 0, Color: a.paletteOf(cx).TextMuted}
+														return core.Style{Width: core.Pt(14), Height: core.Pt(14), FlexShrink: core.NoShrink, Color: a.paletteOf(cx).TextMuted}
 													},
 												}
 											},
@@ -1412,7 +1434,7 @@ func renderChatToolGroup(
 																			StyleFunc: func() core.Style {
 																				return core.Style{
 																					FlexGrow:   1,
-																					FlexShrink: 1,
+																					FlexShrink: core.Shrink(1),
 																					MinWidth:   core.Pt(0),
 																					Color:      a.paletteOf(cx).TextSecondary,
 																					FontSize:   Tokens.FontMonoMeta,
@@ -1465,7 +1487,7 @@ func renderChatToolGroup(
 															if !tc.IsError && out != "" && len(out) <= 16*1024 {
 																if lang := toolOutputLanguage(tc); lang != "" {
 																	return core.Scroll{
-																		Style: core.Style{MaxHeight: core.Pt(240), FlexShrink: 1},
+																		Style: core.Style{MaxHeight: core.Pt(240), FlexShrink: core.Shrink(1)},
 																		Children: []core.Node{
 																			ui.TextView{
 																				MarkdownFunc: func() string { return fencedCodeMarkdown(lang, getTC().Output) },
@@ -1611,7 +1633,7 @@ func renderChatAssistantCard(
 						return model
 					}
 					return termFn().Terminal.AppName()
-				}, Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: Tokens.FontMonoMeta}, StyleFunc: ui.Colored(func() core.Color { return a.paletteOf(cx).TextMuted })},
+				}, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: Tokens.FontMonoMeta}, StyleFunc: ui.Colored(func() core.Color { return a.paletteOf(cx).TextMuted })},
 				chat.Actions{
 					TestID: "chat-actions-" + cardID,
 					Text:   func() string { return itemFn().Text },

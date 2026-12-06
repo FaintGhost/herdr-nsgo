@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# auto: send one request to the running `nsgo dev -automation` of this repo and print its answer.
+#
+#   auto <method> ['<params json>']        print the answer's result as JSON (exit 1 on an error answer)
+#   auto snapshot                          print the window outline as plain text
+#   auto screenshot <out.png>              save the window as a PNG
+#
+# Methods: windows snapshot find press type key scroll drag hover menu alert wait screenshot status logs reload
+# Params are the nsgo automation params, e.g. '{"selector":"text:设置"}'. See SKILL.md › Drive.
+set -euo pipefail
+
+source "$(dirname "$0")/common.sh"
+[[ -f "$SESSION" ]] || { echo "auto: no $SESSION; launch first (SKILL.md › Launch)" >&2; exit 2; }
+URL="$(sed -n 's/^url: *//p' "$SESSION" | tr -d '"')"
+TOKEN="$(sed -n 's/^token: *//p' "$SESSION" | tr -d '"')"
+
+method="${1:?usage: auto <method> [params json | out.png]}"
+params="${2:-}"
+out=""
+if [[ "$method" == screenshot ]]; then
+  out="${2:?usage: auto screenshot <out.png>}"
+  params="${3:-}"
+fi
+[[ -n "$params" ]] || params='{}'
+
+body="$(jq -cn --arg m "$method" --argjson p "$params" '{id:1, method:$m, params:$p}')"
+answer="$(curl -sS --max-time 150 -X POST "${URL%/}/_nsgo/automation" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data "$body")"
+
+if jq -e '.error' <<<"$answer" >/dev/null 2>&1; then
+  jq -c '.error' <<<"$answer" >&2
+  exit 1
+fi
+case "$method" in
+  snapshot) jq -r '.result.text' <<<"$answer" ;;
+  screenshot)
+    mkdir -p "$(dirname "$out")"
+    jq -r '.result.png' <<<"$answer" | base64 --decode >"$out"
+    jq -c '.result | {width, height}' <<<"$answer"
+    echo "saved $out"
+    ;;
+  *) jq '.result' <<<"$answer" ;;
+esac

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -79,7 +80,10 @@ func (e *RPCError) Remediation() string {
 // Client speaks JSON-RPC 2.0 with a core: newline-delimited before hello,
 // and optionally 9-byte LE binary framed after HelloFramed.
 type Client struct {
-	rw      io.ReadWriteCloser
+	rw      io.ReadWriteCloser // the transport as dialed
+	wire    *wire              // rw as the watchdog sees it; all reads and writes go through it
+	born    time.Time
+	debt    atomic.Uint64 // reads+1 as of the oldest request still owed a byte; see owe
 	enc     *json.Encoder
 	writeMu sync.Mutex
 	nextID  atomic.Int64
@@ -103,10 +107,17 @@ type reply struct {
 }
 
 // NewClient starts reading from rw. It does not handshake; call Hello or HelloFramed.
-func NewClient(rw io.ReadWriteCloser) *Client {
+func NewClient(rw io.ReadWriteCloser) *Client { return newClient(rw, defaultLinkDeadAfter) }
+
+// newClient is NewClient with the watchdog's window: a link that owes an answer and sends nothing
+// for deadAfter is closed.
+func newClient(rw io.ReadWriteCloser, deadAfter time.Duration) *Client {
+	w := &wire{rw: rw}
 	c := &Client{
 		rw:          rw,
-		enc:         json.NewEncoder(rw),
+		wire:        w,
+		born:        time.Now(),
+		enc:         json.NewEncoder(w),
 		pending:     make(map[int64]chan reply),
 		streams:     make(map[uint32]*AttachStream),
 		eventChans:  make(map[uint32]chan queuedFrame),
@@ -114,6 +125,7 @@ func NewClient(rw io.ReadWriteCloser) *Client {
 		closed:      make(chan struct{}),
 	}
 	go c.readLoop()
+	go c.watch(deadAfter)
 	return c
 }
 
@@ -128,7 +140,7 @@ func (c *Client) OnEvent(f func(Event)) {
 }
 
 func (c *Client) readLoop() {
-	br := bufio.NewReaderSize(c.rw, 1<<20)
+	br := bufio.NewReaderSize(c.wire, 1<<20)
 	for !c.framed.Load() {
 		line, err := br.ReadBytes('\n')
 		if len(line) > 0 {
@@ -139,7 +151,7 @@ func (c *Client) readLoop() {
 			}
 		}
 		if err != nil {
-			c.fail(err)
+			c.failRead(err)
 			return
 		}
 	}
@@ -147,7 +159,7 @@ func (c *Client) readLoop() {
 	for {
 		ch, kind, body, err := readRawFrame(br)
 		if err != nil {
-			c.fail(err)
+			c.failRead(err)
 			return
 		}
 		if ch == 0 && kind == FrameData {
@@ -344,10 +356,10 @@ func (c *Client) dispatchJSON(line []byte, checkFramedUpgrade bool) bool {
 
 func (c *Client) writeFrame(ch uint32, kind FrameKind, body []byte) error {
 	c.writeMu.Lock()
-	err := writeRawFrame(c.rw, ch, kind, body)
+	err := writeRawFrame(c.wire, ch, kind, body)
 	c.writeMu.Unlock()
 	if err != nil {
-		c.fail(err)
+		c.failWrite(err)
 	}
 	return err
 }
@@ -358,11 +370,23 @@ func (c *Client) removeStream(ch uint32) {
 	c.mu.Unlock()
 }
 
-func (c *Client) fail(err error) {
+func (c *Client) failRead(err error) {
+	if errors.Is(err, io.EOF) {
+		c.fail("eof", err)
+		return
+	}
+	c.fail("read error: "+err.Error(), err)
+}
+
+func (c *Client) failWrite(err error) { c.fail("write error: "+err.Error(), err) }
+
+// fail ends the client once, for the reason why, and logs the line every closed link leaves.
+func (c *Client) fail(why string, err error) {
 	c.once.Do(func() {
 		c.err = err
 		close(c.closed)
 		c.mu.Lock()
+		waiting := len(c.pending)
 		for id, ch := range c.pending {
 			delete(c.pending, id)
 			ch <- reply{err: fmt.Errorf("connection lost: %w", err)}
@@ -373,6 +397,11 @@ func (c *Client) fail(err error) {
 		}
 		c.streams = make(map[uint32]*AttachStream)
 		c.mu.Unlock()
+		last := "no byte ever came"
+		if at := c.wire.lastIn.Load(); at != 0 {
+			last = fmt.Sprintf("last byte %dms ago", time.Since(time.Unix(0, at)).Milliseconds())
+		}
+		log.Printf("hc link closed: %s; up %s, %s, %d requests waiting", why, time.Since(c.born).Round(time.Millisecond), last, waiting)
 		for _, st := range streams {
 			st.closeLocal(err)
 		}
@@ -383,10 +412,7 @@ func (c *Client) fail(err error) {
 func (c *Client) Closed() <-chan struct{} { return c.closed }
 
 // Close ends the connection and all multiplexed streams.
-func (c *Client) Close() error {
-	c.fail(errors.New("closed"))
-	return c.rw.Close()
-}
+func (c *Client) Close() error { return c.CloseFor("closed") }
 
 // Call runs one JSON-RPC method and decodes its result into out.
 func (c *Client) Call(ctx context.Context, method string, params, out any) error {
@@ -401,6 +427,7 @@ func (c *Client) Call(ctx context.Context, method string, params, out any) error
 		msg["params"] = params
 	}
 
+	c.owe()
 	var err error
 	if c.framed.Load() {
 		var raw []byte
@@ -413,7 +440,7 @@ func (c *Client) Call(ctx context.Context, method string, params, out any) error
 		err = c.enc.Encode(msg)
 		c.writeMu.Unlock()
 		if err != nil {
-			c.fail(err)
+			c.failWrite(err)
 		}
 	}
 	if err != nil {
@@ -478,11 +505,13 @@ func (c *Client) HelloFramed(ctx context.Context) (HelloResult, error) {
 			"features":   []string{"resize_notifications", "automatic_input"},
 		},
 	}
+	// No debt for hello: its caller's deadline bounds it, and a watchdog ping sent before the reply
+	// would go out as a line on a stream hc is switching to frames, which makes hc hang up.
 	c.writeMu.Lock()
 	err := c.enc.Encode(msg)
 	c.writeMu.Unlock()
 	if err != nil {
-		c.fail(err)
+		c.failWrite(err)
 		return HelloResult{}, err
 	}
 

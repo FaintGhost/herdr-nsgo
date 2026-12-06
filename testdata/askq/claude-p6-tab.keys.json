@@ -1,0 +1,45 @@
+{
+ "addr": "t6p",
+ "steps": [
+  {
+   "step": "initial",
+   "status": {
+    "app": "claude-code",
+    "kind": "question",
+    "msg": "answer: 接下来做哪些功能？可多选 (插件中心 · 代理池 · 离线缓存)",
+    "state": "blocked"
+   },
+   "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Pro\n ▝▝   ▝▝   /Volumes/ExternalSSD/workspace/herdr-nsgo\n\n\n❯ This is a UI test rr-c-p6. Call the AskUserQuestion tool exactly once, passing exactly this JSON\n  as its input, without changing any text. Do not call any other tool and do not write anything\n  before the call. After the tool returns, reply with only the word DONE.\n  {\"questions\": [{\"question\": \"接下来做哪些功能？可多选\", \"header\": \"功能\", \"multiSelect\": true,\n  \"options\": [{\"label\": \"插件中心\", \"description\": \"从 GitHub 导入插件\"}, {\"label\": \"代理池\",\n  \"description\": \"多出口代理轮换\"}, {\"label\": \"离线缓存\", \"description\": \"断网时仍可浏览\"}]}]}\n\n\n\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n←  ☐ 功能  ✔ Submit  →\n\n接下来做哪些功能？可多选\n\n❯ 1. [ ] 插件中心\n         从 GitHub 导入插件\n  2. [ ] 代理池\n         多出口代理轮换\n  3. [ ] 离线缓存\n         断网时仍可浏览\n  4. [ ] Type something\n     Submit\n────────────────────────────────────────────────────────────────────────────────────────────────────\n  5. Chat about this\n\nEnter to select · ↑/↓ to navigate · Esc to cancel"
+  },
+  {
+   "step": "2",
+   "status": {
+    "app": "claude-code",
+    "kind": "question",
+    "msg": "answer: 接下来做哪些功能？可多选 (插件中心 · 代理池 · 离线缓存)",
+    "state": "blocked"
+   },
+   "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Pro\n ▝▝   ▝▝   /Volumes/ExternalSSD/workspace/herdr-nsgo\n\n\n❯ This is a UI test rr-c-p6. Call the AskUserQuestion tool exactly once, passing exactly this JSON\n  as its input, without changing any text. Do not call any other tool and do not write anything\n  before the call. After the tool returns, reply with only the word DONE.\n  {\"questions\": [{\"question\": \"接下来做哪些功能？可多选\", \"header\": \"功能\", \"multiSelect\": true,\n  \"options\": [{\"label\": \"插件中心\", \"description\": \"从 GitHub 导入插件\"}, {\"label\": \"代理池\",\n  \"description\": \"多出口代理轮换\"}, {\"label\": \"离线缓存\", \"description\": \"断网时仍可浏览\"}]}]}\n\n\n\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n←  ☒ 功能  ✔ Submit  →\n\n接下来做哪些功能？可多选\n\n❯ 1. [ ] 插件中心\n         从 GitHub 导入插件\n  2. [✔] 代理池\n         多出口代理轮换\n  3. [ ] 离线缓存\n         断网时仍可浏览\n  4. [ ] Type something\n     Submit\n────────────────────────────────────────────────────────────────────────────────────────────────────\n  5. Chat about this\n\nEnter to select · ↑/↓ to navigate · Esc to cancel"
+  },
+  {
+   "step": "tab",
+   "status": {
+    "app": "claude-code",
+    "kind": "question",
+    "msg": "answer: 接下来做哪些功能？可多选 (插件中心 · 代理池 · 离线缓存)",
+    "state": "blocked"
+   },
+   "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Pro\n ▝▝   ▝▝   /Volumes/ExternalSSD/workspace/herdr-nsgo\n\n\n❯ This is a UI test rr-c-p6. Call the AskUserQuestion tool exactly once, passing exactly this JSON\n  as its input, without changing any text. Do not call any other tool and do not write anything\n  before the call. After the tool returns, reply with only the word DONE.\n  {\"questions\": [{\"question\": \"接下来做哪些功能？可多选\", \"header\": \"功能\", \"multiSelect\": true,\n  \"options\": [{\"label\": \"插件中心\", \"description\": \"从 GitHub 导入插件\"}, {\"label\": \"代理池\",\n  \"description\": \"多出口代理轮换\"}, {\"label\": \"离线缓存\", \"description\": \"断网时仍可浏览\"}]}]}\n\n\n\n\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n←  ☒ 功能  ✔ Submit  →\n\nReview your answers\n\n ● 接下来做哪些功能？可多选\n   → 代理池\n\n❯ 1. Submit answers\n  2. Cancel"
+  },
+  {
+   "step": "final",
+   "status": {
+    "app": "claude-code",
+    "kind": "question",
+    "msg": "answer: 接下来做哪些功能？可多选 (插件中心 · 代理池 · 离线缓存)",
+    "state": "blocked"
+   },
+   "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Pro\n ▝▝   ▝▝   /Volumes/ExternalSSD/workspace/herdr-nsgo\n\n\n❯ This is a UI test rr-c-p6. Call the AskUserQuestion tool exactly once, passing exactly this JSON\n  as its input, without changing any text. Do not call any other tool and do not write anything\n  before the call. After the tool returns, reply with only the word DONE.\n  {\"questions\": [{\"question\": \"接下来做哪些功能？可多选\", \"header\": \"功能\", \"multiSelect\": true,\n  \"options\": [{\"label\": \"插件中心\", \"description\": \"从 GitHub 导入插件\"}, {\"label\": \"代理池\",\n  \"description\": \"多出口代理轮换\"}, {\"label\": \"离线缓存\", \"description\": \"断网时仍可浏览\"}]}]}\n\n\n\n\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n←  ☒ 功能  ✔ Submit  →\n\nReview your answers\n\n ● 接下来做哪些功能？可多选\n   → 代理池\n\n❯ 1. Submit answers\n  2. Cancel"
+  }
+ ]
+}

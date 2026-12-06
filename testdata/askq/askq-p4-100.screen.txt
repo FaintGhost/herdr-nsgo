@@ -1,0 +1,32 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  Haiku 5.5 · Claude Pro
+ ▝▝   ▝▝   /Volumes/ExternalSSD/workspace/herdr-nsgo
+
+
+❯ This is a UI test. Call the AskUserQuestion tool exactly once, passing exactly this JSON as its
+  input, without changing any text. Do not call any other tool and do not write anything before the
+  call.
+  {"questions": [{"question": "背景对比图用哪一版？", "header": "背景", "multiSelect": false,
+  "options": [{"label": "A 亮底", "description": "左亮右暗，从上到下渐变", "preview":
+  "┌──────────┐\n│ ░░░░▓▓▓▓ │\n│ ░░░░▓▓▓▓ │\n└──────────┘"}, {"label": "B 暗底", "description":
+  "整体偏暗，强调前景", "preview": "┌──────────┐\n│ ▓▓▓▓▓▓▓▓ │\n│ ▓▓▓▓▓▓▓▓ │\n└──────────┘"}]}]}
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ☐ 背景
+
+背景对比图用哪一版？
+
+❯ 1. A 亮底                       ┌──────────────────────────────────────────┐
+  2. B 暗底                       │ ┌──────────┐                             │
+                                  │ │ ░░░░▓▓▓▓ │                             │
+                                  │ │ ░░░░▓▓▓▓ │                             │
+                                  │ └──────────┘                             │
+                                  └──────────────────────────────────────────┘
+
+                                  Notes: press n to add notes
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Chat about this
+
+Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel

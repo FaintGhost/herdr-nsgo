@@ -39,7 +39,7 @@
 - **自适应跨端布局**：`< 680px` 手机端采用悬浮毛玻璃三 Tab 导航，`>= 680px` 平板/桌面端自动展开三栏工作台；统一顶层悬浮毛玻璃自动消失提示胶囊，零布局抖动。
 
 ### 4. 安全基线 & 应用内自动更新
-- **1 分钟免密上手**：应用内自动生成 `ed25519` 密钥对并提供一键复制 `authorized_keys` 命令；凭据存于系统安全存储（Android Keystore / iOS Keychain）；强制 TOFU 主机指纹校验，支持 `herdr://pair?v=1&...` 扫码配对。
+- **1 分钟免密上手**：应用内自动生成 `ed25519` 密钥对并提供一键复制 `authorized_keys` 命令；凭据存于系统安全存储（Android Keystore / iOS Keychain）；强制 TOFU 主机指纹校验。
 - **签名 OTA 自动更新**：接入 NSGo 原生 Ed25519 签名更新机制 + GitHub Actions 自动构建发布。Android 端打开 **设置 → 应用更新与关于 → 检查更新** 即可自动校验签名、下载并原地覆盖安装最新版本，完整保留所有主机与密钥配置。
 
 ## 安装与更新
@@ -82,7 +82,7 @@ go tool nsgo build -target ios_arm64 -output dist
 | 模块 | 文件 | 职责 |
 |---|---|---|
 | **协议与连接** | [`proto.go`](proto.go) / [`framed.go`](framed.go) / [`client.go`](client.go) / [`transport.go`](transport.go) | `herdr-core` RPC 类型、9 字节 LE `framed` 多路复用、分块文件上传与 SSH 拨号 |
-| **安全与配对** | [`secrets.go`](secrets.go) / [`pairing.go`](pairing.go) | 系统密钥库存储、TOFU 主机指纹固定、`ed25519` 密钥生成与二维码配对 |
+| **安全与配对** | [`secrets.go`](secrets.go) / [`pairing.go`](pairing.go) | 系统密钥库存储、TOFU 主机指纹固定、`ed25519` 密钥生成 |
 | **多实例与状态** | [`pool.go`](pool.go) / [`app.go`](app.go) / [`snapshot_store.go`](snapshot_store.go) / [`approvals.go`](approvals.go) | `CorePool` 并发管理、跨核去重、通知权限与提醒、安全审批白名单与本地快照 |
 | **对话与智能体** | [`chat_parser.go`](chat_parser.go) / [`chat_session.go`](chat_session.go) / [`chat_delivery.go`](chat_delivery.go) / [`agent_catalog.go`](agent_catalog.go) / [`syntax_highlight.go`](syntax_highlight.go) | Claude / Codex / Gemini / Pi JSONL 解析、热预取与尾部追踪、队列/插队、模型与思考强度同步、语法高亮 |
 | **真实 VT 终端** | [`vt_screen.go`](vt_screen.go) / [`vt_view.go`](vt_view.go) / [`multiplexer.go`](multiplexer.go) | 纯 Go VT100/Truecolor + OSC 7501 仿真器、Ghostty/Canvas 双后端与终端多路复用器 |

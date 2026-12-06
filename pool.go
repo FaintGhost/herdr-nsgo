@@ -63,10 +63,15 @@ type InstanceSnapshot struct {
 	Online       bool
 	OnlineSince  time.Time // when this connection came up; zero when unknown
 	Problem      string
+	Address      string // the address the live connection uses, one of the host's
 	LatencyMS    int64
 	Machines     []MachineView
 	Templates    []Template
 	Terminals    []Terminal
+	// Carries is the route choice for the machines this instance can serve, by CoreID: its own core
+	// directly, and each machine it relays. True where it is the chosen carrier, false where another
+	// route was chosen; a machine with no entry anywhere follows the old rule (direct first).
+	Carries map[string]bool
 }
 
 // directSettle is how long a direct connection must stay up before it takes a terminal over from
@@ -87,9 +92,15 @@ type InstanceState = InstanceSnapshot
 // through another online core transparently takes over with Relayed=true.
 func AggregateTerminals(snaps []InstanceSnapshot) []AggregatedTerminal {
 	onlineDirectCoreIDs := make(map[string]bool)
+	chosen := make(map[string]bool) // machines whose route was chosen by measurement
 	for _, s := range snaps {
 		if directPreferred(s) && s.CoreID != "" {
 			onlineDirectCoreIDs[s.CoreID] = true
+		}
+		for id, carries := range s.Carries {
+			if carries {
+				chosen[id] = true
+			}
 		}
 	}
 
@@ -135,8 +146,13 @@ func AggregateTerminals(snaps []InstanceSnapshot) []AggregatedTerminal {
 				relayVia = s.InstanceName
 				if pid, ok := machineIDByName[prefix]; ok && pid != "" {
 					peerCoreID = pid
-					// If this federated peer core is already directly connected & online, suppress duplicate!
-					if onlineDirectCoreIDs[peerCoreID] {
+					if chosen[peerCoreID] {
+						// Measured: only the chosen carrier serves this machine.
+						if !s.Carries[peerCoreID] {
+							continue
+						}
+					} else if onlineDirectCoreIDs[peerCoreID] {
+						// If this federated peer core is already directly connected & online, suppress duplicate!
 						continue
 					}
 					// If another online core already relayed this same (peerCoreID, subAddr), deduplicate!
@@ -151,8 +167,13 @@ func AggregateTerminals(snaps []InstanceSnapshot) []AggregatedTerminal {
 			if seen[key.String()] {
 				continue
 			}
-			// Suppress an offline or still-settling direct core's terminal ONLY if an online relay actually carries terminals for it.
-			if !directPreferred(s) && s.CoreID != "" && relayedActiveCoreIDs[s.CoreID] {
+			if !relayed && s.CoreID != "" && chosen[s.CoreID] {
+				// Measured: a direct copy the chosen route does not use stays out, while that route carries it.
+				if !s.Carries[s.CoreID] && relayedActiveCoreIDs[s.CoreID] {
+					continue
+				}
+			} else if !directPreferred(s) && s.CoreID != "" && relayedActiveCoreIDs[s.CoreID] {
+				// Suppress an offline or still-settling direct core's terminal ONLY if an online relay actually carries terminals for it.
 				continue
 			}
 
@@ -628,8 +649,8 @@ func (fc *FrameCache) Len() int {
 	return fc.order.Len()
 }
 
-// DialFunc opens a raw JSON-RPC stream to a core host.
-type DialFunc func(Host) (io.ReadWriteCloser, error)
+// DialFunc opens a raw JSON-RPC stream to a core host. Cancelling ctx abandons the dial.
+type DialFunc func(ctx context.Context, h Host) (io.ReadWriteCloser, error)
 
 // CorePool maintains concurrent framed + events.subscribe connections to multiple herdr-core instances.
 type CorePool struct {
@@ -637,10 +658,27 @@ type CorePool struct {
 	onChange   func()
 	onNeedsYou func(AggregatedTerminal)
 
+	// linkDeadAfter is how long a link may owe an answer with nothing coming back before its
+	// client gives it up. dialPatience is how long a dial may run before a wake starts it over.
+	// Tests shorten both.
+	linkDeadAfter time.Duration
+	dialPatience  time.Duration
+
 	mu      sync.Mutex
 	workers map[string]*coreWorker
 	order   []string
 	closed  bool
+
+	// Routes: one selector per machine (CoreID), and the route it chose, as "direct:<instance>" or
+	// "relay:<instance>". The probe loop runs while there are hosts; tests drive probeOnce themselves.
+	routeMu      sync.Mutex
+	selectors    map[string]*routeSelector
+	chosenRoute  map[string]string
+	probing      bool
+	probeLoopOff bool
+	stopProbe    chan struct{}
+	pausedCores  map[string]bool // machines turned off for now: not relayed by anyone either
+	onRoutes     func(map[string][]RouteView)
 }
 
 type coreWorker struct {
@@ -653,7 +691,13 @@ type coreWorker struct {
 	resetBackoff atomic.Bool
 
 	mu          sync.Mutex
+	cancelDial  context.CancelFunc // ends the dial in progress; nil between dials
+	dialStart   time.Time
 	client      *Client
+	activeAddr  string             // the address client is connected to
+	alts        map[string]*Client // the host's other addresses, connected for measuring
+	altDialing  map[string]bool
+	moveCh      chan string // an address to move the machine to
 	coreID      string
 	coreName    string
 	coreVersion string
@@ -672,9 +716,14 @@ type coreWorker struct {
 // NewCorePool creates a concurrent multi-instance connection pool.
 func NewCorePool(dial DialFunc, onChange func()) *CorePool {
 	return &CorePool{
-		dial:     dial,
-		onChange: onChange,
-		workers:  make(map[string]*coreWorker),
+		dial:          dial,
+		onChange:      onChange,
+		linkDeadAfter: 10 * time.Second,
+		dialPatience:  8 * time.Second,
+		workers:       make(map[string]*coreWorker),
+		selectors:     make(map[string]*routeSelector),
+		chosenRoute:   make(map[string]string),
+		stopProbe:     make(chan struct{}),
 	}
 }
 
@@ -694,7 +743,11 @@ func (p *CorePool) SetHosts(hosts []Host) {
 	}
 	desired := make(map[string]Host, len(hosts))
 	nextOrder := make([]string, 0, len(hosts))
+	p.pausedCores = make(map[string]bool)
 	for _, h := range hosts {
+		if !h.IsEnabled() && h.CoreID != "" {
+			p.pausedCores[h.CoreID] = true
+		}
 		id := h.EffectiveID()
 		desired[id] = h
 		nextOrder = append(nextOrder, id)
@@ -720,15 +773,18 @@ func (p *CorePool) SetHosts(hosts []Host) {
 		if _, exists := p.workers[id]; !exists {
 			ctx, cancel := context.WithCancel(context.Background())
 			w := &coreWorker{
-				pool:      p,
-				host:      h,
-				cancel:    cancel,
-				done:      make(chan struct{}),
-				wakeCh:    make(chan struct{}, 1),
-				resyncCh:  make(chan struct{}, 1),
-				state:     stateDialing,
-				terminals: make(map[string]Terminal),
-				notified:  make(map[string]string),
+				pool:       p,
+				host:       h,
+				cancel:     cancel,
+				done:       make(chan struct{}),
+				wakeCh:     make(chan struct{}, 1),
+				resyncCh:   make(chan struct{}, 1),
+				state:      stateDialing,
+				alts:       make(map[string]*Client),
+				altDialing: make(map[string]bool),
+				moveCh:     make(chan string, 1),
+				terminals:  make(map[string]Terminal),
+				notified:   make(map[string]string),
 			}
 			p.workers[id] = w
 			toStart = append(toStart, w)
@@ -736,7 +792,14 @@ func (p *CorePool) SetHosts(hosts []Host) {
 		}
 	}
 	p.order = nextOrder
+	startProbe := !p.probing && !p.probeLoopOff && len(p.workers) > 0
+	if startProbe {
+		p.probing = true
+	}
 	p.mu.Unlock()
+	if startProbe {
+		go p.probeLoop()
+	}
 
 	for _, w := range toStop {
 		w.stop()
@@ -747,11 +810,12 @@ func (p *CorePool) SetHosts(hosts []Host) {
 }
 
 func hostChanged(a, b Host) bool {
-	return a.Target != b.Target || a.User != b.User || a.Password != b.Password || a.Key != b.Key || a.PinnedFP != b.PinnedFP || a.Label != b.Label || a.UseLocalKey != b.UseLocalKey || a.CredRev != b.CredRev
+	return a.Target != b.Target || a.AltTargets != b.AltTargets || a.User != b.User || a.Password != b.Password || a.Key != b.Key || a.PinnedFP != b.PinnedFP || a.Label != b.Label || a.UseLocalKey != b.UseLocalKey || a.CredRev != b.CredRev
 }
 
-// WakeAll immediately resets backoff, wakes offline workers, and 500ms-pings online workers
-// so half-open mobile TCP sockets after sleep or Wi-Fi↔5G handoff reconnect cleanly.
+// WakeAll resets backoff, wakes offline workers, starts over dials past their patience, and resyncs
+// online ones. A link left half-open by sleep or a Wi-Fi↔5G handoff owes the resync an answer, and
+// its client's watchdog closes it; a slow link that answers stays up.
 func (p *CorePool) WakeAll() {
 	p.mu.Lock()
 	workers := make([]*coreWorker, 0, len(p.workers))
@@ -761,20 +825,12 @@ func (p *CorePool) WakeAll() {
 	p.mu.Unlock()
 	for _, w := range workers {
 		w.resetBackoff.Store(true)
-		select {
-		case w.wakeCh <- struct{}{}:
-		default:
-		}
+		w.wake(p.dialPatience)
 		w.mu.Lock()
 		c := w.client
 		w.mu.Unlock()
 		if c != nil {
 			w.triggerResync()
-			go func(client *Client) {
-				if !client.Ping(500 * time.Millisecond) {
-					_ = client.Close()
-				}
-			}(c)
 		}
 	}
 }
@@ -791,12 +847,9 @@ func (p *CorePool) ReconnectInstance(instanceID string) {
 	c := w.client
 	w.mu.Unlock()
 	if c != nil {
-		_ = c.Close()
+		_ = c.CloseFor("manual")
 	}
-	select {
-	case w.wakeCh <- struct{}{}:
-	default:
-	}
+	w.wake(0)
 }
 
 // RefreshInstance reconciles a stale address without dropping open streams.
@@ -833,10 +886,14 @@ func (p *CorePool) Snapshots() []InstanceSnapshot {
 	}
 	p.mu.Unlock()
 
+	p.mu.Lock()
+	paused := p.pausedCores
+	p.mu.Unlock()
 	out := make([]InstanceSnapshot, 0, len(workers))
 	for _, w := range workers {
-		out = append(out, w.snapshot())
+		out = append(out, withoutPaused(w.snapshot(), paused))
 	}
+	p.markCarriers(out)
 	return out
 }
 
@@ -853,6 +910,9 @@ func (p *CorePool) Close() {
 		return
 	}
 	p.closed = true
+	if p.probing {
+		close(p.stopProbe)
+	}
 	workers := make([]*coreWorker, 0, len(p.workers))
 	for _, w := range p.workers {
 		workers = append(workers, w)
@@ -890,7 +950,7 @@ func (w *coreWorker) stop() {
 	w.client = nil
 	w.mu.Unlock()
 	if c != nil {
-		_ = c.Close()
+		_ = c.CloseFor("stop")
 	}
 }
 
@@ -919,6 +979,7 @@ func (w *coreWorker) snapshot() InstanceSnapshot {
 	return InstanceSnapshot{
 		InstanceID:   w.host.EffectiveID(),
 		InstanceName: name,
+		Address:      w.activeAddr,
 		Target:       w.host.Target,
 		User:         w.host.User,
 		CoreID:       w.coreID,
@@ -945,7 +1006,19 @@ func (w *coreWorker) run(ctx context.Context) {
 		}
 		w.setState(stateDialing, "")
 		start := time.Now()
-		rw, err := w.pool.dial(w.host)
+		dctx, cancelDial := context.WithCancel(ctx)
+		w.mu.Lock()
+		w.cancelDial, w.dialStart = cancelDial, start
+		w.mu.Unlock()
+		rw, addr, err := w.dialRace(dctx)
+		w.mu.Lock()
+		w.cancelDial = nil
+		w.mu.Unlock()
+		woken := dctx.Err() != nil && ctx.Err() == nil
+		cancelDial()
+		if err != nil && woken {
+			continue // a wake gave up on this dial: dial again now
+		}
 		if err != nil {
 			w.setState(stateFailed, explain(err))
 			if !w.sleepOrWake(ctx, backoffs[min(attempt, len(backoffs)-1)]) {
@@ -955,7 +1028,7 @@ func (w *coreWorker) run(ctx context.Context) {
 			continue
 		}
 
-		c := NewClient(rw)
+		c := newClient(rw, w.pool.linkDeadAfter)
 		var initMu sync.Mutex
 		var pending []Event
 		ready := false
@@ -966,7 +1039,9 @@ func (w *coreWorker) run(ctx context.Context) {
 				pending = append(pending, ev)
 				return
 			}
-			w.applyEvent(ctx, c, ev)
+			if w.isActive(c) {
+				w.applyEvent(ctx, c, ev)
+			}
 		})
 
 		hctx, hcancel := context.WithTimeout(ctx, 20*time.Second)
@@ -1011,6 +1086,7 @@ func (w *coreWorker) run(ctx context.Context) {
 		attempt = 0
 		w.mu.Lock()
 		w.client = c
+		w.activeAddr = addr
 		w.coreID = hello.Core.ID
 		w.coreName = hello.Core.Name
 		w.coreVersion = hello.Version
@@ -1056,12 +1132,37 @@ func (w *coreWorker) run(ctx context.Context) {
 			}
 		}(connCtx, c)
 
-		// Wait until connection drops or context canceled.
+		go w.keepAlts(ctx)
+
+		// Wait until connection drops or context canceled; a move to a faster address hands the
+		// machine to that address's connection without going offline.
+	wait:
 		select {
+		case addr := <-w.moveCh:
+			if next, sub, ok := w.promote(ctx, addr); ok {
+				connCancel()
+				connCtx, connCancel = context.WithCancel(ctx)
+				go func(cctx context.Context, client *Client) {
+					for {
+						select {
+						case <-cctx.Done():
+							return
+						case <-client.Closed():
+							return
+						case <-w.resyncCh:
+							w.resync(cctx, client)
+						}
+					}
+				}(connCtx, next)
+				_ = sub
+				c = next
+				w.pool.emitChange()
+			}
+			goto wait
 		case <-ctx.Done():
 			settled.Stop()
 			connCancel()
-			_ = c.Close()
+			_ = c.CloseFor("stop")
 			w.mu.Lock()
 			if w.client == c {
 				w.client = nil // stopped while connecting: leave no closed client behind
@@ -1108,6 +1209,20 @@ func (w *coreWorker) setState(st, problem string) {
 	w.problem = problem
 	w.mu.Unlock()
 	w.pool.emitChange()
+}
+
+// wake wakes a worker waiting out its backoff, and starts its dial over if the dial has run for
+// patience or longer.
+func (w *coreWorker) wake(patience time.Duration) {
+	w.mu.Lock()
+	if w.cancelDial != nil && time.Since(w.dialStart) >= patience {
+		w.cancelDial()
+	}
+	w.mu.Unlock()
+	select {
+	case w.wakeCh <- struct{}{}:
+	default:
+	}
 }
 
 func (w *coreWorker) sleepOrWake(ctx context.Context, d time.Duration) bool {

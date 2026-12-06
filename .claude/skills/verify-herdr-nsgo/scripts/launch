@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# launch: start the macOS desktop build under `nsgo dev -automation` as app id dev.herdr.nsgo.verify,
+# in its own process group, and return once the app shows its window and the automation can read it.
+#   launch               build and start from whatever data dev.herdr.nsgo.verify has (empty after cleanup)
+#   launch --seed-local  first seed one host "verify-local" that connects to this Mac's herdr-core via `hc connect`
+#   (2–6 min on a cold build cache, ~30 s warm)
+set -euo pipefail
+source "$(dirname "$0")/common.sh"
+cd "$ROOT"
+
+if [[ -f "$STATE/dev.pid" ]] && kill -0 "$(cat "$STATE/dev.pid")" 2>/dev/null; then
+  echo "launch: an instance from this skill already runs (pid $(cat "$STATE/dev.pid")); run cleanup first" >&2; exit 1
+fi
+if [[ -f "$SESSION" ]]; then
+  pid="$(sed -n 's/^pid: *//p' "$SESSION")"
+  if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+    echo "launch: another nsgo dev -automation (pid $pid) owns $SESSION and was not started by this skill; leave it alone and ask the user" >&2; exit 1
+  fi
+fi
+
+if [[ "${1:-}" == "--seed-local" ]]; then
+  # Seed data, not a user path: one host whose target is "local", so the app runs `hc connect` on this Mac
+  # (transport.go dialLocal) as a second client of the running herdr-core. Typing "local" in the form
+  # cannot do this (SKILL.md › Gotchas: capitalized input). Only fills an empty data dir.
+  data="$HOME/Library/Application Support/$APP_ID"
+  if [[ -s "$data/storage.json" ]]; then
+    echo "launch: $data/storage.json exists; run cleanup for an empty data dir before --seed-local" >&2; exit 1
+  fi
+  mkdir -p "$data"
+  jq -n '{"herdr-nsgo.hosts.v2": ([{id:"verify-local", label:"verify-local", target:"local", use_local_key:true}] | tojson)}' >"$data/storage.json"
+  echo "launch: seeded host verify-local (target local)"
+fi
+
+work="$("$HERE/overlay")"
+set -m # the background job gets its own process group, which cleanup kills whole
+GOWORK="${work:-off}" go tool nsgo dev -automation -hot-reload=false -host 127.0.0.1 -port "$PORT" \
+  -id "$APP_ID" -name "$APP_NAME" >"$STATE/dev.log" 2>&1 &
+echo $! >"$STATE/dev.pid"
+set +m
+echo "launch: nsgo dev pid $(cat "$STATE/dev.pid"), log $STATE/dev.log, overlay ${work:-none}"
+
+auto="$HERE/auto"
+deadline=$((SECONDS + 600))
+until [[ -f "$SESSION" ]] && "$auto" status 2>/dev/null | jq -e '.app' >/dev/null; do
+  kill -0 "$(cat "$STATE/dev.pid")" 2>/dev/null || { echo "launch: nsgo dev exited"; tail -30 "$STATE/dev.log"; exit 1; }
+  ((SECONDS < deadline)) || { echo "launch: no app after 10 min"; tail -30 "$STATE/dev.log"; exit 1; }
+  sleep 3
+done
+until "$auto" windows 2>/dev/null | jq -e '.windows | length > 0' >/dev/null; do
+  ((SECONDS < deadline)) || { echo "launch: app connected but shows no window"; exit 1; }
+  sleep 2
+done
+"$HERE/doctor"

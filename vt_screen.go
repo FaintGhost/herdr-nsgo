@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"regexp"
 	"strconv"
 	"strings"
@@ -153,7 +152,6 @@ type VTScreen struct {
 	title       string
 	oscLinks    []string
 	oscLinkSeen map[string]struct{}
-	oscStatus   *Status
 
 	// Incremental parser state.
 	state          vtParseState
@@ -236,17 +234,6 @@ func (s *VTScreen) Title() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.title
-}
-
-// OSCStatus returns the latest OSC 7501 structured status emitted directly on the VT byte stream.
-func (s *VTScreen) OSCStatus() *Status {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.oscStatus == nil {
-		return nil
-	}
-	cp := *s.oscStatus
-	return &cp
 }
 
 // InAltScreen reports whether the alternate screen buffer is active.
@@ -773,13 +760,6 @@ func (s *VTScreen) handleOSC() {
 		}
 	case "0", "2":
 		s.title = strings.TrimSpace(rest)
-	case "7501":
-		// OSC 7501 ; <json> — Herdr structured program status protocol.
-		var st Status
-		if json.Unmarshal([]byte(strings.TrimSpace(rest)), &st) == nil && st.State != "" {
-			cp := st
-			s.oscStatus = &cp
-		}
 	case "8":
 		// OSC 8 ; params ; URI
 		_, uri, hasURI := strings.Cut(rest, ";")

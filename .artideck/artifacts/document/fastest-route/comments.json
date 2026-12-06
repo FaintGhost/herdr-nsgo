@@ -1,0 +1,319 @@
+{
+  "version": 1,
+  "threads": [
+    {
+      "id": "uEbs8XIRNu",
+      "anchor": {
+        "blockId": "Essa9Y-L",
+        "quote": "",
+        "ask": "fast-measure",
+        "choice": null,
+        "answer": "理论上我不太懂，但是不用在乎流量，体验优先，而且不能总是跳变"
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T12:59:17.996Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "iEyVZ9_S2x",
+          "author": "human",
+          "name": "FaintGhost",
+          "avatar": "/api/avatar/gravatar/0a71a9e22f646972aa749a616750e3639027deb5215bb61739850b8fae3f55e9",
+          "text": "理论上我不太懂，但是不用在乎流量，体验优先，而且不能总是跳变",
+          "at": "2026-12-01T12:59:17.996Z"
+        }
+      ]
+    },
+    {
+      "id": "fh1FYARJjH",
+      "anchor": {
+        "blockId": "PPImZyJl",
+        "quote": "",
+        "ask": "switch-open",
+        "choice": "seamless",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T12:59:23.138Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "VZpJ5L12fq",
+          "author": "human",
+          "name": "FaintGhost",
+          "avatar": "/api/avatar/gravatar/0a71a9e22f646972aa749a616750e3639027deb5215bb61739850b8fae3f55e9",
+          "text": "seamless",
+          "at": "2026-12-01T12:59:23.138Z"
+        }
+      ]
+    },
+    {
+      "id": "JQjYe14ANu",
+      "anchor": {
+        "blockId": "yFMfQedg",
+        "quote": "",
+        "ask": "slow-moment",
+        "choice": null,
+        "answer": "网络环境复杂 比较难描述"
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T12:59:44.982Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "ffbeSSOOUn",
+          "author": "human",
+          "name": "FaintGhost",
+          "avatar": "/api/avatar/gravatar/0a71a9e22f646972aa749a616750e3639027deb5215bb61739850b8fae3f55e9",
+          "text": "网络环境复杂 比较难描述",
+          "at": "2026-12-01T12:59:44.982Z"
+        }
+      ]
+    },
+    {
+      "id": "RpaY9UXZNn",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "fast-measure",
+          "switch-open",
+          "multi-addr",
+          "discover",
+          "authorize",
+          "show-route",
+          "slow-moment"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T12:59:45.764Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "-RbuuNyND9",
+          "author": "human",
+          "name": "FaintGhost",
+          "avatar": "/api/avatar/gravatar/0a71a9e22f646972aa749a616750e3639027deb5215bb61739850b8fae3f55e9",
+          "text": "Submitted the answers",
+          "at": "2026-12-01T12:59:45.764Z"
+        }
+      ]
+    },
+    {
+      "id": "cjknSoFWTT",
+      "anchor": {
+        "blockId": "Essa9Y-L",
+        "quote": "",
+        "ask": "fast-measure",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T13:00:48.277Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "fvN-jgXe59",
+          "author": "agent",
+          "name": "Claude Code",
+          "text": "按你说的：不省流量、体验优先、不能跳变。定为每条线每 5 秒量一次往返延迟，按最近 30 秒的中位数比；快出 25% 且至少 15ms、连续 15 秒才切；切完至少停 60 秒，当前线路断了除外。",
+          "at": "2026-12-01T13:00:48.277Z"
+        }
+      ]
+    },
+    {
+      "id": "Kt1EMTwq-J",
+      "anchor": {
+        "blockId": "PPImZyJl",
+        "quote": "",
+        "ask": "switch-open",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T13:00:48.529Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "fWegXc1djV",
+          "author": "agent",
+          "name": "Claude Code",
+          "text": "已写进设计：无感切换，沿用现有的会话跟随线路机制，并扩展到直连切回中继。",
+          "at": "2026-12-01T13:00:48.529Z"
+        }
+      ]
+    },
+    {
+      "id": "ofsJMB7zfE",
+      "anchor": {
+        "blockId": "7DYldqmR",
+        "quote": "",
+        "ask": "multi-addr",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T13:00:48.794Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "7w-s0ewEI_",
+          "author": "agent",
+          "name": "Claude Code",
+          "text": "已写进设计：一台机器可存多个地址，同时试，先连上的用；之后在后台再比快慢。",
+          "at": "2026-12-01T13:00:48.794Z"
+        }
+      ]
+    },
+    {
+      "id": "9veVoAZ7db",
+      "anchor": {
+        "blockId": "VHJkYVKk",
+        "quote": "",
+        "ask": "discover",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T13:00:49.032Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "IuibEp_4fd",
+          "author": "agent",
+          "name": "Claude Code",
+          "text": "已写进设计：实例页列出经中继能到的机器，点一下加；地址、用户名、主机指纹借中继在那台机器上查。",
+          "at": "2026-12-01T13:00:49.032Z"
+        }
+      ]
+    },
+    {
+      "id": "SiMU8qkvl3",
+      "anchor": {
+        "blockId": "TxZHwcWO",
+        "quote": "",
+        "ask": "authorize",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T13:00:49.379Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "E1SIdDECiG",
+          "author": "agent",
+          "name": "Claude Code",
+          "text": "已写进设计：借中继写授权，点之前确认，写之前先查是否已有，不重复添加。",
+          "at": "2026-12-01T13:00:49.379Z"
+        }
+      ]
+    },
+    {
+      "id": "OYYbf63Zgi",
+      "anchor": {
+        "blockId": "oDDzG76x",
+        "quote": "",
+        "ask": "show-route",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T13:00:49.627Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "VLX34lvKBQ",
+          "author": "agent",
+          "name": "Claude Code",
+          "text": "已写进设计：会话页顶部小标签，实例页列出各条线的延迟。",
+          "at": "2026-12-01T13:00:49.627Z"
+        }
+      ]
+    },
+    {
+      "id": "xRwsLTKbDf",
+      "anchor": {
+        "blockId": "yFMfQedg",
+        "quote": "",
+        "ask": "slow-moment",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T13:00:49.863Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "LdqskHD_ow",
+          "author": "agent",
+          "name": "Claude Code",
+          "text": "网络复杂、说不清楚：所以设计不针对某一种场景，而是持续量每条线、自动挑，并在实例页把各条线的延迟摆出来，出问题时能看到。",
+          "at": "2026-12-01T13:00:49.863Z"
+        }
+      ]
+    },
+    {
+      "id": "Xz0DSkMXhv",
+      "anchor": {
+        "blockId": "approve02",
+        "quote": "",
+        "ask": "approve-2",
+        "choice": "approve",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T13:16:22.565Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "VovBj7VAAY",
+          "author": "human",
+          "name": "FaintGhost",
+          "avatar": "/api/avatar/gravatar/0a71a9e22f646972aa749a616750e3639027deb5215bb61739850b8fae3f55e9",
+          "text": "approve",
+          "at": "2026-12-01T13:16:22.565Z"
+        }
+      ]
+    },
+    {
+      "id": "DaIfyrt0FJ",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "approve-2"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T13:16:22.620Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "kduox9uTuL",
+          "author": "human",
+          "name": "FaintGhost",
+          "avatar": "/api/avatar/gravatar/0a71a9e22f646972aa749a616750e3639027deb5215bb61739850b8fae3f55e9",
+          "text": "Submitted the answers",
+          "at": "2026-12-01T13:16:22.620Z"
+        }
+      ]
+    },
+    {
+      "id": "Mj8lxtCoi9",
+      "anchor": {
+        "blockId": "approve02",
+        "quote": "",
+        "ask": "approve-2",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-01T13:16:41.129Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "DwQ81BiZDw",
+          "author": "agent",
+          "name": "Claude Code",
+          "text": "已批准，按这份设计在 feat/pairing 上开始做。",
+          "at": "2026-12-01T13:16:41.129Z"
+        }
+      ]
+    }
+  ]
+}

@@ -26,14 +26,14 @@ const (
 
 // uiController owns reactive navigation, modal state, and the active SessionTerminal / ChatSessionController lifecycle.
 type uiController struct {
-	app             *App
-	rootCx          *core.Scope // the root scope: layout animations go to its tree
+	app    *App
+	rootCx *core.Scope // the root scope: layout animations go to its tree
 	// sessionMountKey is the session the mounted session page was built for: its MatchID names it,
 	// and switching sessions inside the page keeps the page. openedFromRow asks that page to fade
 	// its content in once it has opened out of the row.
 	sessionMountKey TermKey
 	openedFromRow   bool
-	launch          launchRise // the home screen's rise at launch, spent by the first one
+	launch          launchRise           // the home screen's rise at launch, spent by the first one
 	activeTab       *core.Signal[string] // home, inbox, instances
 	activeSession   *core.Signal[TermKey]
 	activeTerm      *core.Signal[*SessionTerminal]
@@ -45,14 +45,15 @@ type uiController struct {
 	showNewSession  *core.Signal[bool]
 	failoverToastAt map[string]time.Time // CanonicalID -> last relay-fallback notice
 	showAddInstance *core.Signal[bool]
-	showQRModal     *core.Signal[bool]
 	editingHost     *core.Signal[Host]
+	suggestedFrom   *core.Signal[Suggestion] // the relay suggestion the add form was opened from
 	attachGen       atomic.Uint64
+	attachBusy      atomic.Uint64 // the attach generation with no answer yet, the deferred first attach included; 0 when none
 
 	// Warm in-memory ChatSessionController LRU for 0ms parent<->child & recent session switching.
 	warmChats     map[TermKey]*ChatSessionController
 	warmOrder     []TermKey
-	pendingAttach func() // deferred VT attach triggered early if user switches to VT mode
+	pendingAttach func() // chat mode's deferred first VT attach until it fires; the switch to the terminal fires it early
 
 	// Off-UI-thread prefetched transcripts for child sub-sessions / parent session.
 	prefetchMu    sync.Mutex
@@ -90,8 +91,8 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		subPage:         core.NewSignal(cx, ""),
 		showNewSession:  core.NewSignal(cx, false),
 		showAddInstance: core.NewSignal(cx, false),
-		showQRModal:     core.NewSignal(cx, false),
 		editingHost:     core.NewSignal(cx, Host{UseLocalKey: true}),
+		suggestedFrom:   core.NewSignal(cx, Suggestion{}),
 		warmChats:       make(map[TermKey]*ChatSessionController),
 		warmPrefetch:    make(map[TermKey]prefetchedTranscript),
 		prefetchInFly:   make(map[TermKey]bool),
@@ -110,32 +111,14 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 				cur = nextKey
 			}
 		}
-		var activePQ *PendingQuestion
-		if cur != (TermKey{}) {
-			if chat := u.activeChat.Get(); chat != nil {
-				if pq, ok := chat.PendingQuestionTool(); ok {
-					pqCopy := pq
-					activePQ = &pqCopy
-				}
-			}
-		}
-		// Proactively inspect up to 4 blocked terminals for Home/Inbox compact expand toggles,
-		// without clearing the active session's JSONL-triggered Pi question prompt!
+		// Proactively inspect up to 4 blocked terminals for Home/Inbox compact expand toggles.
 		inspected := 0
 		for _, it := range app.aggTerms.GetUntracked() {
-			if it.Terminal.StateWord() == "blocked" {
-				if inspected < 4 {
-					var pqPtr *PendingQuestion
-					if it.Key == cur {
-						pqPtr = activePQ
-					}
-					app.InspectPrompt(it.Key, it.Terminal, pqPtr, false)
-					inspected++
-				}
-			} else if it.Key == cur && activePQ != nil {
-				app.InspectPrompt(it.Key, it.Terminal, activePQ, false)
-			} else {
+			if it.Terminal.StateWord() != "blocked" {
 				app.ClearPromptCache(it.Key)
+			} else if inspected < 4 {
+				app.InspectPrompt(it.Key, it.Terminal, false)
+				inspected++
 			}
 		}
 		if cur == (TermKey{}) {
@@ -155,7 +138,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		}
 		// Re-attach VT live ANSI stream automatically after SSH reconnects so VT never stays
 		// frozen on a dead stream or temporary plain-text read fallback.
-		if st := u.activeTerm.Get(); st != nil && !st.Attached() && u.pendingAttach == nil && app.clientForKey(cur) != nil {
+		if st := u.activeTerm.Get(); st != nil && !st.Attached() && u.attachBusy.Load() == 0 && app.clientForKey(cur) != nil {
 			st.ReattachIfDetached(app.vtFontSize.Get())
 		}
 	})
@@ -165,7 +148,6 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		app.post(func() {
 			u.showNewSession.Set(false)
 			u.showAddInstance.Set(false)
-			u.showQRModal.Set(false)
 			u.subPage.Set("")
 			u.openSession(cx, k)
 		})
@@ -245,11 +227,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 				u.showAddInstance.Set(false)
 				return true
 			}
-			if u.showQRModal.Get() {
-				u.showQRModal.Set(false)
-				return true
-			}
-			if sp := u.subPage.Get(); sp == "tokens" || sp == "settings-theme" || sp == "settings-fonts" {
+			if sp := u.subPage.Get(); sp == "tokens" || strings.HasPrefix(sp, "settings-") {
 				u.subPage.Set("settings")
 				return true
 			}
@@ -286,14 +264,14 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 			Style: core.Style{
 				Position:   core.Relative,
 				FlexGrow:   1,
-				FlexShrink: 1,
+				FlexShrink: core.Shrink(1),
 				MinHeight:  core.Pt(0),
 				Width:      core.Pct(100),
 				Height:     core.Pct(100),
 			},
 			Children: []core.Node{
 				core.View{
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Overflow: core.Hidden},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Overflow: core.Hidden},
 					Children: []core.Node{
 						tabContent(cx, false),
 					},
@@ -342,6 +320,12 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 							return u.settingsThemeScreen(cx)
 						case "settings-fonts":
 							return u.settingsFontsScreen(cx)
+						case "settings-snippets":
+							return u.settingsSnippetsScreen(cx)
+						case "settings-key":
+							return u.settingsKeyScreen(cx)
+						case "settings-hosts":
+							return u.settingsHostsScreen(cx)
 						default:
 							return u.settingsScreen(cx)
 						}
@@ -377,7 +361,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 												Children: []core.Node{tabContent(cx, true)},
 											},
 											core.View{
-												Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pct(100)},
+												Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pct(100)},
 												Children: []core.Node{
 													core.Show{
 														When: func() bool { return u.activeSession.Get() != (TermKey{}) },
@@ -417,10 +401,6 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 			core.Show{
 				When: u.showAddInstance.Get,
 				Then: func(cx *core.Scope) core.Node { return u.addInstanceModal(cx) },
-			},
-			core.Show{
-				When: u.showQRModal.Get,
-				Then: func(cx *core.Scope) core.Node { return u.qrPairingModal(cx) },
 			},
 			// Root-level floating toast overlay (zero layout shift across all screens & sheets)
 			FloatingToastOverlay(cx, app),
@@ -490,11 +470,9 @@ func (u *uiController) showMode(mode string) {
 	u.sessionMode.Set(mode)
 	if mode == "vt" {
 		if fn := u.pendingAttach; fn != nil {
-			u.pendingAttach = nil
 			fn()
-			return
 		}
-		if st := u.activeTerm.Get(); st != nil && !st.Attached() {
+		if st := u.activeTerm.Get(); st != nil && !st.Attached() && u.attachBusy.Load() == 0 {
 			st.ReattachIfDetached(u.app.vtFontSize.Get())
 		}
 		return
@@ -859,10 +837,13 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 
 	attachWithMode := func(obs bool, cols, rows int) {
 		gen := u.attachGen.Add(1)
+		u.attachBusy.Store(gen)
+		settled := func() { u.attachBusy.CompareAndSwap(gen, 0) }
 		curKey := st.Key()
 		client, effAddr, effKey := u.app.ResolveTransport(curKey)
 		if client == nil {
 			st.SetDiag("实例未在线（client=nil），等待重连…")
+			settled()
 			return
 		}
 		if cols <= 0 {
@@ -877,6 +858,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 			initHist = 250
 		}
 		go func(hist int, attachKey TermKey, attachAddr string) {
+			defer settled()
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
 			stream, res, err := client.Attach(ctx, AttachParams{
@@ -988,10 +970,14 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 	if mode == "chat" {
 		// Defer VT attach briefly in Chat mode so the JSONL first paint gets 100% of SSH channel priority.
 		openGen := u.attachGen.Add(1)
+		u.attachBusy.Store(openGen)
 		var fired atomic.Bool
 		doAttach := func() {
 			if !fired.CompareAndSwap(false, true) {
 				return
+			}
+			if u.activeTerm.GetUntracked() == st {
+				u.pendingAttach = nil
 			}
 			if u.attachGen.Load() != openGen {
 				return

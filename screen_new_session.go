@@ -454,7 +454,7 @@ func cwdSuggestionList(cx *core.Scope, a *App, rows func() []cwdSuggestion, pick
 							core.Icon{
 								SVG: icon,
 								StyleFunc: func() core.Style {
-									return core.Style{Width: core.Pt(14), Height: core.Pt(14), FlexShrink: 0, Color: a.paletteOf(cx).TextMuted}
+									return core.Style{Width: core.Pt(14), Height: core.Pt(14), FlexShrink: core.NoShrink, Color: a.paletteOf(cx).TextMuted}
 								},
 							},
 							core.Text{
@@ -462,7 +462,7 @@ func cwdSuggestionList(cx *core.Scope, a *App, rows func() []cwdSuggestion, pick
 								Content:       r0.Value,
 								EllipsizeMode: core.EllipsizeHead,
 								StyleFunc: func() core.Style {
-									return core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Color: a.paletteOf(cx).Text, FontSize: Tokens.FontMonoMeta, FontFamily: core.FontMonospace}
+									return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Color: a.paletteOf(cx).Text, FontSize: Tokens.FontMonoMeta, FontFamily: core.FontMonospace}
 								},
 							},
 							core.Show{
@@ -471,7 +471,7 @@ func cwdSuggestionList(cx *core.Scope, a *App, rows func() []cwdSuggestion, pick
 									return core.Text{
 										Content: "最近",
 										StyleFunc: func() core.Style {
-											return core.Style{FlexShrink: 0, Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontSection}
+											return core.Style{FlexShrink: core.NoShrink, Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontSection}
 										},
 									}
 								},

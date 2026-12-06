@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# cleanup: stop what launch started and reset the verify app id's data, keeping evidence.
+#   cleanup             stop the instance, delete dev.herdr.nsgo.verify's storage, prefs, caches and keychain items
+#   cleanup --keep-data stop the instance only (next launch resumes with the same hosts and key)
+# Never touches dev.herdr.nsgo (the user's own app), hc/herdr-core, or $EVIDENCE_ROOT.
+set -uo pipefail
+source "$(dirname "$0")/common.sh"
+
+if [[ -f "$STATE/dev.pid" ]]; then
+  pid="$(cat "$STATE/dev.pid")"
+  if kill -0 "$pid" 2>/dev/null; then
+    kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid"
+    for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+    kill -KILL -- "-$pid" 2>/dev/null || true
+  fi
+  # the app binary launch built, by its exact path (not by name)
+  pkill -f "^$ROOT/.nsgo/dev/macos/$APP_NAME.app/" 2>/dev/null || true
+  rm -f "$STATE/dev.pid"
+  echo "cleanup: stopped process group $pid"
+fi
+if [[ -f "$SESSION" ]]; then
+  spid="$(sed -n 's/^pid: *//p' "$SESSION")"
+  if [[ -z "$spid" ]] || ! kill -0 "$spid" 2>/dev/null; then rm -f "$SESSION"; fi
+fi
+
+if [[ "${1:-}" != "--keep-data" ]]; then
+  rm -rf "$HOME/Library/Application Support/$APP_ID" "$HOME/Library/Caches/$APP_ID" "$HOME/Library/Preferences/$APP_ID.plist"
+  while security delete-generic-password -s "$APP_ID" >/dev/null 2>&1; do :; done
+  rm -rf "$STATE"
+  echo "cleanup: reset $APP_ID data"
+fi
+left="$(pgrep -fl "$APP_NAME" || true)"
+[[ -z "$left" ]] && echo "cleanup: no $APP_NAME process left" || { echo "cleanup: still running:"; echo "$left"; exit 1; }
+echo "cleanup: evidence kept in $EVIDENCE_ROOT"

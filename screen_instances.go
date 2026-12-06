@@ -16,9 +16,6 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 	a := u.app
 
 	headerRight := []core.Node{
-		IconTap(cx, a, "instances-qr-btn", "扫码配对", iconQR, func() {
-			u.openQRPairing(cx)
-		}),
 		IconTap(cx, a, "instances-add-btn", "手动添加实例", iconPlus, func() {
 			u.editingHost.Set(Host{UseLocalKey: true})
 			u.showAddInstance.Set(true)
@@ -41,7 +38,7 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 			pal := a.paletteOf(cx)
 			return core.Style{
 				FlexGrow:   1,
-				FlexShrink: 1,
+				FlexShrink: core.Shrink(1),
 				MinHeight:  core.Pt(0),
 				Background: pal.Bg,
 			}
@@ -50,7 +47,7 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 			TopHeaderSyncing(cx, a, func() string { return "实例" }, headerRight),
 			core.Scroll{
 				EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
-				Style:       core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{
@@ -68,7 +65,7 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 								Then: func(cx *core.Scope) core.Node {
 									return EmptyStateCard(cx, a,
 										"尚未添加任何 herdr-core 实例",
-										"扫码配对或手动填写 SSH 主机信息，即可同时连接多台独立运行的开发机。",
+										"填写 SSH 主机信息，即可同时连接多台独立运行的开发机。",
 										"instances-empty-add", "添加第一台机器", func() {
 											u.editingHost.Set(Host{UseLocalKey: true})
 											u.showAddInstance.Set(true)
@@ -81,6 +78,13 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 								func(s InstanceSnapshot) string { return s.InstanceID },
 								func(cx *core.Scope, item func() InstanceSnapshot, _ func() int) core.Node {
 									return u.instanceCard(cx, item)
+								},
+							),
+							core.Each(
+								a.pausedHosts.Get,
+								func(h Host) string { return h.EffectiveID() },
+								func(cx *core.Scope, item func() Host, _ func() int) core.Node {
+									return u.pausedHostCard(cx, item())
 								},
 							),
 						},
@@ -174,7 +178,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 								Direction:  core.Row,
 								AlignItems: core.AlignCenter,
 								Gap:        Tokens.Space2,
-								FlexShrink: 1,
+								FlexShrink: core.Shrink(1),
 								MinWidth:   core.Pt(0),
 							},
 							Children: []core.Node{
@@ -191,7 +195,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 											c = pal.Warn
 										}
 										return core.Style{
-											FlexShrink:   0,
+											FlexShrink:   core.NoShrink,
 											Width:        core.Pt(8),
 											Height:       core.Pt(8),
 											CornerRadius: 4,
@@ -205,7 +209,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 									StyleFunc: func() core.Style {
 										pal := a.paletteOf(cx)
 										return core.Style{
-											FlexShrink: 1,
+											FlexShrink: core.Shrink(1),
 											MinWidth:   core.Pt(0),
 											Color:      pal.Text,
 											FontSize:   Tokens.FontRowTitle,
@@ -216,7 +220,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 							},
 						},
 						core.View{
-							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: core.Points(6), FlexShrink: 0},
+							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: core.Points(6), FlexShrink: core.NoShrink},
 							Children: []core.Node{
 								core.Show{
 									When: func() bool { return itemFn().State == stateDialing },
@@ -250,7 +254,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 											fg = pal.Warn
 										}
 										return core.Style{
-											FlexShrink: 0,
+											FlexShrink: core.NoShrink,
 											Color:      fg,
 											FontSize:   Tokens.FontMonoMeta,
 											FontFamily: core.FontMonospace,
@@ -290,6 +294,41 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 						}
 					},
 				},
+				// Every route to this machine, its speed, the one in use marked.
+				core.Each(
+					func() []RouteView { return a.routeViews.Get()[itemFn().CoreID] },
+					func(r RouteView) string { return r.ID },
+					func(cx *core.Scope, r func() RouteView, _ func() int) core.Node {
+						return core.Text{
+							ContentFunc: func() string { return a.routeLine(r(), true) },
+							MaxLines:    1,
+							StyleFunc: func() core.Style {
+								pal := a.paletteOf(cx)
+								fg := pal.TextMuted
+								if r().Current {
+									fg = pal.Text
+								}
+								return core.Style{Color: fg, FontSize: Tokens.FontMonoMeta, FontFamily: a.MonoFontFamily()}
+							},
+						}
+					},
+				),
+				// Machines this one relays that the phone could reach directly.
+				core.Each(
+					func() []Suggestion {
+						var mine []Suggestion
+						for _, sg := range suggestedMachines(a.instances.Get(), a.Hosts()) {
+							if sg.Via == itemFn().InstanceID {
+								mine = append(mine, sg)
+							}
+						}
+						return mine
+					},
+					func(sg Suggestion) string { return sg.Machine.ID },
+					func(cx *core.Scope, sg func() Suggestion, idx func() int) core.Node {
+						return u.suggestionRow(cx, sg)
+					},
+				),
 				// TOFU Fingerprint shield line
 				core.Show{
 					When: func() bool { return findTOFU(itemFn().InstanceID) != "" },
@@ -304,7 +343,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 								core.Icon{
 									SVG: iconShield,
 									StyleFunc: func() core.Style {
-										return core.Style{Width: core.Pt(13), Height: core.Pt(13), FlexShrink: 0, Color: a.paletteOf(cx).TextMuted}
+										return core.Style{Width: core.Pt(13), Height: core.Pt(13), FlexShrink: core.NoShrink, Color: a.paletteOf(cx).TextMuted}
 									},
 								},
 								core.Text{
@@ -319,7 +358,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 									StyleFunc: func() core.Style {
 										pal := a.paletteOf(cx)
 										return core.Style{
-											FlexShrink: 1,
+											FlexShrink: core.Shrink(1),
 											MinWidth:   core.Pt(0),
 											Color:      pal.TextMuted,
 											FontSize:   Tokens.FontMonoMeta,
@@ -349,6 +388,12 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 				},
 			},
 		},
+		InsetDivider(cx, a, 14),
+		settingsToggleRow(cx, a, "inst-keep-"+id, "保持连接", "关掉后当它不在：不连它、不经它中转，也不经别的机器去连它", func() bool { return true }, func(on bool) {
+			if !on {
+				a.SetHostEnabled(id, false)
+			}
+		}),
 		// Quiet bottom hairline footer with text+icon actions
 		core.View{
 			StyleFunc: func() core.Style {
@@ -397,6 +442,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 	initial := u.editingHost.Get()
 	label := core.NewSignal(cx, initial.Label)
 	target := core.NewSignal(cx, initial.Target)
+	altTargets := core.NewSignal(cx, initial.AltTargets)
 	user := core.NewSignal(cx, initial.User)
 	password := core.NewSignal(cx, "")
 	privKey := core.NewSignal(cx, "")
@@ -408,8 +454,10 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 	buildHost := func() Host {
 		h := Host{
 			ID:          initial.ID,
+			CoreID:      initial.CoreID,
 			Label:       strings.TrimSpace(label.Get()),
 			Target:      strings.TrimSpace(target.Get()),
+			AltTargets:  strings.TrimSpace(altTargets.Get()),
 			User:        strings.TrimSpace(user.Get()),
 			Password:    password.Get(),
 			Key:         strings.TrimSpace(privKey.Get()),
@@ -420,6 +468,54 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 			h.Label = h.Target
 		}
 		return h
+	}
+	runTest := func() {
+		h := buildHost()
+		if h.Target == "" {
+			testStatus.Set("失败：请先填写主机地址。")
+			return
+		}
+		testingConn.Set(true)
+		testStatus.Set("正在通过 SSH 连接并校验 herdr-core…")
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+			defer cancel()
+			hello, ms, err := a.TestConnection(ctx, h)
+			a.post(func() {
+				testingConn.Set(false)
+				if err != nil {
+					testStatus.Set("失败：" + explain(err))
+					return
+				}
+				name := hello.Core.Name
+				if name == "" {
+					name = h.Target
+				}
+				testStatus.Set(fmt.Sprintf("成功：已连上 %s（%s，%dms）", name, hello.Version, ms))
+			})
+		}()
+	}
+	// The relay this form's machine was suggested from, which can authorize this phone on it.
+	via := u.suggestedFrom.Get()
+	if via.Machine.ID == "" || via.Machine.ID != initial.CoreID {
+		via = Suggestion{}
+	}
+	confirmAuthorize := core.NewSignal(cx, false)
+	authorize := func() {
+		confirmAuthorize.Set(false)
+		testingConn.Set(true)
+		testStatus.Set("正在经 " + via.ViaName + " 授权这台手机…")
+		go func() {
+			err := a.AuthorizeViaRelay(via.Via, via.Machine.Name)
+			a.post(func() {
+				testingConn.Set(false)
+				if err != nil {
+					testStatus.Set("失败：" + err.Error())
+					return
+				}
+				runTest()
+			})
+		}()
 	}
 
 	field := func(testID, title, placeholder string, val func() string, onChange func(string), secure bool) core.Node {
@@ -443,6 +539,9 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 					Value:       val,
 					OnChange:    onChange,
 					Masked:      secure,
+					// Hosts, users, keys and fingerprints are typed as they are: no capital, no correction.
+					AutoCapitalize: core.AutoCapitalizeNone,
+					NoAutoCorrect:  true,
 					StyleFunc: func() core.Style {
 						pal := a.paletteOf(cx)
 						return core.Style{
@@ -465,6 +564,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 	}, []core.Node{
 		field("form-label", "实例备注名", "例如 mac-mini / kr-prod", label.Get, label.Set, false),
 		field("form-target", "主机地址（支持 Tailscale / 局域网 IP）", "100.97.151.80:22", target.Get, target.Set, false),
+		field("form-alt-targets", "其他地址（可选：局域网、Tailscale 等，逗号分隔；同时试，走最快的）", "192.168.1.5:22, 100.64.0.10:22", altTargets.Get, altTargets.Set, false),
 		field("form-user", "SSH 用户名", "root 或当前系统用户名", user.Get, user.Set, false),
 		core.View{
 			Style: core.Style{
@@ -492,6 +592,12 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 		field("form-privkey", "自定义 OpenSSH 私钥（可选，留空用本机密钥）", "-----BEGIN OPENSSH PRIVATE KEY-----", privKey.Get, privKey.Set, false),
 		field("form-fp", "预置主机指纹（可选，TOFU 强校验）", "SHA256:...", pinnedFP.Get, pinnedFP.Set, false),
 		core.Show{
+			When: func() bool { return initial.CoreID != "" && strings.TrimSpace(pinnedFP.Get()) == "" },
+			Then: func(cx *core.Scope) core.Node {
+				return settingsNote(cx, a, "没查到指纹，首次连接会直接记下对方的指纹。")
+			},
+		},
+		core.Show{
 			When: func() bool { return testStatus.Get() != "" },
 			Then: func(cx *core.Scope) core.Node {
 				return core.Text{
@@ -509,6 +615,26 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 				}
 			},
 		},
+		core.Show{
+			When: func() bool { return via.Via != "" && strings.Contains(testStatus.Get(), "认证失败") },
+			Then: func(cx *core.Scope) core.Node {
+				return ActionButton(cx, a, "form-authorize-btn", "在 "+via.Machine.Name+" 上授权这台手机", ActionPrimary, func() {
+					confirmAuthorize.Set(true)
+				})
+			},
+		},
+		core.Show{
+			When: confirmAuthorize.Get,
+			Then: func(cx *core.Scope) core.Node {
+				return SheetModal(cx, a, "authorize-confirm", "授权这台手机？", "authorize-close", func() { confirmAuthorize.Set(false) }, []core.Node{
+					core.Text{Content: "会在 " + via.Machine.Name + " 的 ~/.ssh/authorized_keys 里加一行这台手机的公钥（已经有了就不重复加），借 " + via.ViaName + " 的连接执行。", StyleFunc: func() core.Style {
+						return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption + 0.5}
+					}},
+					ActionButton(cx, a, "authorize-confirm-btn", "授权", ActionPrimary, authorize),
+					ActionButton(cx, a, "authorize-cancel", "取消", ActionSecondary, func() { confirmAuthorize.Set(false) }),
+				})
+			},
+		},
 		core.View{
 			Style: core.Style{Direction: core.Row, Gap: Tokens.Space2},
 			Children: []core.Node{
@@ -520,32 +646,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 								return "测试中…"
 							}
 							return "测试连接"
-						}, ActionSecondary, func() {
-							h := buildHost()
-							if h.Target == "" {
-								testStatus.Set("失败：请先填写主机地址。")
-								return
-							}
-							testingConn.Set(true)
-							testStatus.Set("正在通过 SSH 连接并校验 herdr-core…")
-							go func() {
-								ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-								defer cancel()
-								hello, ms, err := a.TestConnection(ctx, h)
-								a.post(func() {
-									testingConn.Set(false)
-									if err != nil {
-										testStatus.Set("失败：" + explain(err))
-										return
-									}
-									name := hello.Core.Name
-									if name == "" {
-										name = h.Target
-									}
-									testStatus.Set(fmt.Sprintf("成功：已连上 %s（%s，%dms）", name, hello.Version, ms))
-								})
-							}()
-						}),
+						}, ActionSecondary, runTest),
 					},
 				},
 				core.View{
@@ -568,105 +669,57 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 	})
 }
 
-// qrPairingModal renders the QR camera scan trigger + paste URI/JSON fallback modal.
-func (u *uiController) qrPairingModal(cx *core.Scope) core.Node {
+// pausedHostCard is a machine turned off for now: its name, where it is, and the switch back on.
+func (u *uiController) pausedHostCard(cx *core.Scope, h Host) core.Node {
 	a := u.app
-	rawInput := core.NewSignal(cx, "")
-	errMsg := core.NewSignal(cx, "")
-
-	applyRaw := func(raw string) {
-		p, err := ParsePairingPayload(raw)
-		if err != nil {
-			errMsg.Set(err.Error())
-			return
-		}
-		id := p.Label
-		for _, existing := range a.Hosts() {
-			if existing.EffectiveID() == id && existing.Target != p.Target() {
-				id = p.Target()
-				break
-			}
-		}
-		h := Host{
-			ID:          id,
-			Label:       p.Label,
-			Target:      p.Target(),
-			User:        p.User,
-			Key:         p.Key,
-			Password:    p.Password,
-			PinnedFP:    p.Fingerprint,
-			UseLocalKey: p.Key == "" && p.Password == "",
-		}
-		a.SaveHost(h)
-		// Seed instance snapshot immediately in UI state if offline/test mode.
-		u.showQRModal.Set(false)
-		a.notifyToast("已配对实例：" + h.Label)
+	id := h.EffectiveID()
+	where := h.Target
+	if h.User != "" {
+		where = h.User + "@" + h.Target
 	}
-
-	return SheetModal(cx, a, "qr-modal", "扫码 / 粘贴配对", "qr-modal-close", func() {
-		u.showQRModal.Set(false)
-	}, []core.Node{
-		core.Text{
-			Content: "支持 herdr://pair?v=1&host=...&user=...&fp=SHA256:... 或紧凑 JSON 格式；带 fp 字段时将在首次握手前强制校验主机指纹。",
-			StyleFunc: func() core.Style {
-				pal := a.paletteOf(cx)
-				return core.Style{Color: pal.TextSecondary, FontSize: Tokens.FontCaption}
-			},
-		},
-		ActionButton(cx, a, "qr-scan-camera-btn", "打开相机扫描二维码", ActionPrimary, func() {
-			if cx == nil {
-				return
+	return GroupCard(cx, a, "instance-paused-"+id, []core.Node{
+		settingsRow(cx, a, "", func() string { return h.Label }, func() string { return "已暂时断开 · " + where }, nil, nil),
+		InsetDivider(cx, a, 14),
+		settingsToggleRow(cx, a, "inst-keep-"+id, "保持连接", "打开后重新连上它", func() bool { return false }, func(on bool) {
+			if on {
+				a.SetHostEnabled(id, true)
 			}
-			cx.ScanCode(core.ScanOptions{}, func(code *core.ScannedCode, err error) {
-				if err != nil {
-					a.post(func() { errMsg.Set("无法打开相机：" + err.Error() + "，请直接粘贴下方配对码。") })
-					return
-				}
-				if code == nil || strings.TrimSpace(code.Text) == "" {
-					return
-				}
-				a.post(func() {
-					rawInput.Set(code.Text)
-					applyRaw(code.Text)
-				})
-			})
-		}),
-		ui.Input{
-			TestID:      "qr-paste-input",
-			Placeholder: "粘贴 herdr://pair?v=1&... 或 JSON",
-			Value:       rawInput.Get,
-			OnChange:    func(s string) { rawInput.Set(s); errMsg.Set("") },
-			StyleFunc: func() core.Style {
-				pal := a.paletteOf(cx)
-				return core.Style{
-					Width:        core.Pct(100),
-					MinHeight:    core.Pt(Tokens.SizeTouch),
-					Background:   pal.SurfaceRaised,
-					Color:        pal.Text,
-					CornerRadius: Tokens.RadiusCtrl,
-					BorderColor:  pal.Border,
-					BorderWidth:  1,
-				}
-			},
-		},
-		core.Show{
-			When: func() bool { return errMsg.Get() != "" },
-			Then: func(cx *core.Scope) core.Node {
-				return core.Text{
-					ContentFunc: errMsg.Get,
-					StyleFunc: func() core.Style {
-						pal := a.paletteOf(cx)
-						return core.Style{Color: pal.Danger, FontSize: Tokens.FontCaption}
-					},
-				}
-			},
-		},
-		ActionButton(cx, a, "qr-apply-btn", "解析并添加实例", ActionSecondary, func() {
-			applyRaw(rawInput.Get())
 		}),
 	})
 }
 
-func (u *uiController) openQRPairing(cx *core.Scope) {
-	u.showQRModal.Set(true)
+// suggestionRow offers a machine this instance relays as a direct connection: a tap looks it up
+// through the relay and opens the add form filled in.
+func (u *uiController) suggestionRow(cx *core.Scope, sg func() Suggestion) core.Node {
+	a := u.app
+	looking := core.NewSignal(cx, false)
+	s0 := sg()
+	return settingsRow(cx, a, "suggest-"+s0.Via+"-"+s0.Machine.Name,
+		func() string { return "经 " + sg().ViaName + " 还能到 " + sg().Machine.Name },
+		func() string {
+			if looking.Get() {
+				return "正在经 " + sg().ViaName + " 查地址和指纹…"
+			}
+			return "加成直连：Mac 不在时也能连，并自动走更快的线路"
+		},
+		nil, func() {
+			if looking.Get() {
+				return
+			}
+			looking.Set(true)
+			s := sg()
+			u.suggestedFrom.Set(s)
+			go func() {
+				h, err := a.DiscoverHost(s.Via, s.Machine)
+				a.post(func() {
+					looking.Set(false)
+					if err != nil {
+						a.notifyToast(err.Error())
+						return
+					}
+					u.editingHost.Set(h)
+					u.showAddInstance.Set(true)
+				})
+			}()
+		})
 }

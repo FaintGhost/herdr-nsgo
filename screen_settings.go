@@ -5,685 +5,250 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/nsgo-dev/nsgo/updater"
 )
 
-// settingsScreen renders the Quiet Studio Settings page (Appearance, Terminal, Security & TOFU,
-// Local ed25519 Key, Notifications, Snippets, and Runtime Design Tokens Gallery).
+// settingsScreen is the settings page (the settings-redesign board's b-one-page): what is changed often
+// is changed here, what is seldom touched (snippets, this phone's key, trusted hosts) is one row that
+// opens its own page.
 func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 	a := u.app
-	newSnipLabel := core.NewSignal(cx, "")
-	newSnipText := core.NewSignal(cx, "")
+	open := func(page string) func() { return func() { u.subPage.Set(page) } }
 
-	toggleRow := func(testID, title, subtitle string, checked func() bool, onChange func(bool)) core.Node {
-		return core.View{
-			Style: core.Style{
-				Direction:      core.Row,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifySpaceBetween,
-				Gap:            Tokens.Space3,
-				MinHeight:      core.Pt(48),
-				Padding:        core.Symmetric(core.Points(11), core.Points(14)),
+	appearance := settingsGroup(cx, a, "外观",
+		settingsSegmented(cx, a, true,
+			settingsOption{TestID: "theme-light", Label: "亮色", Active: func() bool { return a.themeMode.Get() == ThemeLight }, Choose: func() { a.SetThemeMode(ThemeLight) }},
+			settingsOption{TestID: "theme-dark", Label: "暗色", Active: func() bool { return a.themeMode.Get() == ThemeDark }, Choose: func() { a.SetThemeMode(ThemeDark) }},
+			settingsOption{TestID: "theme-system", Label: "跟随系统", Active: func() bool { return a.themeMode.Get() == ThemeSystem }, Choose: func() { a.SetThemeMode(ThemeSystem) }},
+		),
+		settingsRow(cx, a, "settings-open-theme", func() string { return "主题" }, nil,
+			settingsValue(cx, a, func() string {
+				return fmt.Sprintf("%s · %s", a.themePreset.Get().Label(), a.vtColorScheme.Get().Label())
+			}, true), open("settings-theme")),
+		settingsRow(cx, a, "settings-open-fonts", func() string { return "字体与字号" }, nil,
+			settingsValue(cx, a, func() string {
+				return fmt.Sprintf("%s · %s", a.bodyFont.Get().ShortLabel(), a.monoFont.Get().ShortLabel())
+			}, true), open("settings-fonts")),
+		settingsToggleRow(cx, a, "settings-vt-dark", "终端始终用深色", "亮色主题下，终端画布也保持深色",
+			func() bool { return a.vtThemeMode.Get() == VTAlwaysDark },
+			func(v bool) {
+				if v {
+					a.SetVTThemeMode(VTAlwaysDark)
+				} else {
+					a.SetVTThemeMode(VTFollowTheme)
+				}
+			}),
+	)
+
+	chatAndTerminal := settingsGroup(cx, a, "聊天与终端",
+		settingsRow(cx, a, "", func() string { return "终端字号" }, nil,
+			settingsStepper(cx, a, "font-dec-btn", "font-inc-btn",
+				func() string { return fmt.Sprintf("%.0f px", a.vtFontSize.Get()) },
+				func() { a.SetVTFontSize(a.vtFontSize.Get() - 1) },
+				func() { a.SetVTFontSize(a.vtFontSize.Get() + 1) }), nil),
+		settingsRow(cx, a, "", func() string { return "Agent 忙时发消息" }, func() string { return "排队的消息随时可以点按改为插队" },
+			settingsSegmented(cx, a, false,
+				settingsOption{TestID: "settings-send-mode-queue", Label: "排队", Active: func() bool { return a.DefaultSendMode() == chatQueue }, Choose: func() { a.SetDefaultSendMode(chatQueue) }},
+				settingsOption{TestID: "settings-send-mode-steer", Label: "插队", Active: func() bool { return a.DefaultSendMode() == chatSteer }, Choose: func() { a.SetDefaultSendMode(chatSteer) }},
+			), nil),
+		settingsToggleRow(cx, a, "settings-observe-default", "打开终端时不改远端窗口大小", "只看不改，桌面上的终端排版不会被打乱",
+			a.observeDefault.Get, a.SetObserveDefault),
+	)
+
+	notifications := settingsGroup(cx, a, "通知",
+		core.View{Children: []core.Node{
+			settingsToggleRow(cx, a, "settings-notify", "Agent 需要你时通知", "请求权限、出错或任务完成时",
+				a.notifyAlerts.Get, func(v bool) {
+					a.SetNotifyAlerts(v)
+					if v {
+						a.RequestNotificationPermissionIfNeeded(true)
+					}
+				}),
+			settingsNotifyPrompt(cx, a),
+		}},
+	)
+
+	snippets := settingsGroup(cx, a, "常用短语",
+		settingsRow(cx, a, "settings-open-snippets",
+			func() string {
+				if n := len(a.snippets.Get()); n > 0 {
+					return fmt.Sprintf("%d 条短语", n)
+				}
+				return "添加常用短语"
 			},
-			Children: []core.Node{
-				core.View{
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: core.Points(2)},
-					Children: []core.Node{
-						core.Text{
-							Content: title,
-							StyleFunc: func() core.Style {
-								pal := a.paletteOf(cx)
-								return core.Style{Color: pal.Text, FontSize: Tokens.FontRowTitle, FontWeight: core.FontWeightMedium}
-							},
-						},
-						core.Text{
-							Content: subtitle,
-							StyleFunc: func() core.Style {
-								pal := a.paletteOf(cx)
-								return core.Style{Color: pal.TextMuted, FontSize: Tokens.FontCaption}
-							},
-						},
-					},
-				},
-				ui.Switch{
-					TestID:   testID,
-					Checked:  checked,
-					OnChange: onChange,
-					Label:    title,
-				},
-			},
-		}
-	}
+			func() string { return snippetNames(a.snippets.Get()) },
+			nil, open("settings-snippets")),
+	)
+
+	security := settingsGroup(cx, a, "安全",
+		settingsRow(cx, a, "settings-open-key", func() string { return "本机密钥" },
+			func() string { return "ed25519 · 复制授权命令给新机器" }, nil, open("settings-key")),
+		settingsRow(cx, a, "settings-open-hosts", func() string { return "已信任的主机" },
+			func() string { return trustedHostsSummary(a) }, nil, open("settings-hosts")),
+	)
+
+	updates := settingsGroup(cx, a, "更新",
+		settingsToggleRow(cx, a, "settings-auto-update", "自动检查更新", "有新版本时提醒你",
+			func() bool { return updater.Status(cx).AutomaticChecks },
+			func(v bool) {
+				if cx != nil {
+					updater.SetAutomaticChecks(cx, v)
+				}
+			}),
+		settingsRow(cx, a, "settings-check-update-btn", func() string { return "当前版本" }, nil,
+			settingsValue(cx, a, func() string { return updateRowValue(cx, a) }, true),
+			func() { a.CheckForAppUpdates(cx, false) }),
+	)
+
+	about := settingsGroup(cx, a, "关于",
+		settingsRow(cx, a, "settings-tokens-btn", func() string { return "设计系统图鉴" }, nil, nil, open("tokens")),
+	)
 
 	return core.View{
 		TestID: "screen-settings",
 		StyleFunc: func() core.Style {
-			pal := a.paletteOf(cx)
-			return core.Style{
-				FlexGrow:   1,
-				FlexShrink: 1,
-				MinHeight:  core.Pt(0),
-				Background: pal.Bg,
-			}
+			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Background: a.paletteOf(cx).Bg}
 		},
 		Children: []core.Node{
 			TopHeader(cx, a, func() string { return "设置" },
-				IconTap(cx, a, "settings-back-btn", "返回", iconBack, func() {
-					u.subPage.Set("")
-				}),
+				IconTap(cx, a, "settings-back-btn", "返回", iconBack, func() { u.subPage.Set("") }),
 				nil,
 			),
 			core.Scroll{
+				TestID:      "settings-scroll",
 				EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
-				Style:       core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
-				Children: []core.Node{
-					core.View{
-						Style: core.Style{
-							Width:      core.Pct(100),
-							AlignItems: core.AlignCenter,
-							PaddingEnv: core.EnvEdges{Bottom: core.EnvSafeArea},
-						},
+				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
+				Children: []core.Node{core.View{
+					Style: core.Style{Width: core.Pct(100), AlignItems: core.AlignCenter, PaddingEnv: core.EnvEdges{Bottom: core.EnvSafeArea}},
+					Children: []core.Node{core.View{
+						Style: core.Style{Width: core.Pct(100), MaxWidth: core.Pt(640), Padding: core.All(Tokens.PagePadX), Gap: Tokens.SectionGap},
 						Children: []core.Node{
-							core.View{
-								Style: core.Style{
-									Width:    core.Pct(100),
-									MaxWidth: core.Pt(640),
-									Padding:  core.All(Tokens.PagePadX),
-									Gap:      Tokens.SectionGap,
-								},
-								Children: []core.Node{
-									// 1. Appearance & Personalization
-									core.View{
-										Style: core.Style{Gap: Tokens.Space2},
-										Children: []core.Node{
-											SectionHeader(cx, a, func() string { return "外观与个性化" }, nil),
-											GroupCard(cx, a, "", []core.Node{
-												core.View{
-													Style: core.Style{
-														Direction: core.Row,
-														Gap:       Tokens.Space2,
-														Padding:   core.Symmetric(core.Points(12), core.Points(14)),
-													},
-													Children: []core.Node{
-														FilterPill(cx, a, "theme-light", func() string { return "亮色" }, func() bool {
-															return a.themeMode.Get() == ThemeLight
-														}, nil, func() { a.SetThemeMode(ThemeLight) }),
-														FilterPill(cx, a, "theme-dark", func() string { return "暗色" }, func() bool {
-															return a.themeMode.Get() == ThemeDark
-														}, nil, func() { a.SetThemeMode(ThemeDark) }),
-														FilterPill(cx, a, "theme-system", func() string { return "跟随系统" }, func() bool {
-															return a.themeMode.Get() == ThemeSystem
-														}, nil, func() { a.SetThemeMode(ThemeSystem) }),
-													},
-												},
-												InsetDivider(cx, a, 14),
-												SheetListRowFunc(cx, a, "settings-open-theme",
-													func() string { return "主题外观" },
-													func() string {
-														return fmt.Sprintf("%s · %s", a.themePreset.Get().Label(), a.vtColorScheme.Get().Label())
-													},
-													iconPalette, false, true, func() {
-														u.subPage.Set("settings-theme")
-													},
-												),
-												InsetDivider(cx, a, 46),
-												SheetListRowFunc(cx, a, "settings-open-fonts",
-													func() string { return "字体与字号" },
-													func() string {
-														return fmt.Sprintf("%s · %s · %.0fpx", a.bodyFont.Get().ShortLabel(), a.monoFont.Get().ShortLabel(), a.vtFontSize.Get())
-													},
-													iconType, false, true, func() {
-														u.subPage.Set("settings-fonts")
-													},
-												),
-												InsetDivider(cx, a, 14),
-												toggleRow("settings-vt-dark", "终端画布始终暗色", "亮色主题下仍保持深色终端画布",
-													func() bool { return a.vtThemeMode.Get() == VTAlwaysDark },
-													func(v bool) {
-														if v {
-															a.SetVTThemeMode(VTAlwaysDark)
-														} else {
-															a.SetVTThemeMode(VTFollowTheme)
-														}
-													},
-												),
-											}),
-										},
-									},
-
-									// 2. Terminal behavior
-									core.View{
-										Style: core.Style{Gap: Tokens.Space2},
-										Children: []core.Node{
-											SectionHeader(cx, a, func() string { return "终端与交互" }, nil),
-											GroupCard(cx, a, "", []core.Node{
-												core.View{
-													Style: core.Style{
-														Direction:      core.Row,
-														AlignItems:     core.AlignCenter,
-														JustifyContent: core.JustifySpaceBetween,
-														MinHeight:      core.Pt(48),
-														Padding:        core.Symmetric(core.Points(10), core.Points(14)),
-													},
-													Children: []core.Node{
-														core.Text{
-															ContentFunc: func() string { return fmt.Sprintf("终端字号 · %.0f px", a.vtFontSize.Get()) },
-															StyleFunc: func() core.Style {
-																pal := a.paletteOf(cx)
-																return core.Style{Color: pal.Text, FontSize: Tokens.FontRowTitle, FontWeight: core.FontWeightMedium}
-															},
-														},
-														core.View{
-															Style: core.Style{Direction: core.Row, Gap: Tokens.Space2},
-															Children: []core.Node{
-																ActionButton(cx, a, "font-dec-btn", "A-", ActionSecondary, func() {
-																	a.SetVTFontSize(a.vtFontSize.Get() - 1)
-																}),
-																ActionButton(cx, a, "font-inc-btn", "A+", ActionSecondary, func() {
-																	a.SetVTFontSize(a.vtFontSize.Get() + 1)
-																}),
-															},
-														},
-													},
-												},
-												InsetDivider(cx, a, 14),
-												core.View{
-													Style: core.Style{
-														Padding: core.Symmetric(core.Points(12), core.Points(14)),
-														Gap:     Tokens.Space2,
-													},
-													Children: []core.Node{
-														core.View{
-															Style: core.Style{
-																Direction:      core.Row,
-																AlignItems:     core.AlignCenter,
-																JustifyContent: core.JustifySpaceBetween,
-																Gap:            Tokens.Space2,
-															},
-															Children: []core.Node{
-																core.Text{
-																	Content: "发送消息默认行为",
-																	StyleFunc: func() core.Style {
-																		pal := a.paletteOf(cx)
-																		return core.Style{Color: pal.Text, FontSize: Tokens.FontRowTitle, FontWeight: core.FontWeightMedium}
-																	},
-																},
-																core.View{
-																	Style: core.Style{Direction: core.Row, Gap: Tokens.Space1},
-																	Children: []core.Node{
-																		FilterPill(cx, a, "settings-send-mode-queue", func() string { return "等待" }, func() bool {
-																			return a.DefaultSendMode() == chatQueue
-																		}, nil, func() { a.SetDefaultSendMode(chatQueue) }),
-																		FilterPill(cx, a, "settings-send-mode-steer", func() string { return "插队" }, func() bool {
-																			return a.DefaultSendMode() == chatSteer
-																		}, nil, func() { a.SetDefaultSendMode(chatSteer) }),
-																	},
-																},
-															},
-														},
-														core.Text{
-															Content: "Agent 忙碌时发出消息的默认方式；等待中的消息可随时点按插队",
-															StyleFunc: func() core.Style {
-																pal := a.paletteOf(cx)
-																return core.Style{Color: pal.TextMuted, FontSize: Tokens.FontCaption}
-															},
-														},
-													},
-												},
-												InsetDivider(cx, a, 14),
-												toggleRow("settings-observe-default", "默认观察模式打开终端", "默认保持远端终端原有尺寸",
-													a.observeDefault.Get, a.SetObserveDefault,
-												),
-												InsetDivider(cx, a, 14),
-												toggleRow("settings-frame-cache", "内存 LRU 帧缓存（最多 24 会话）", "切回最近查看过的会话时 0ms 瞬开首帧",
-													a.frameCacheOn.Get, a.SetFrameCacheOn,
-												),
-												InsetDivider(cx, a, 14),
-												toggleRow("settings-notify", "Agent 通知提醒", "需要批准权限、出错或任务完成时弹出系统通知",
-													a.notifyAlerts.Get, func(v bool) {
-														a.SetNotifyAlerts(v)
-														if v {
-															a.RequestNotificationPermissionIfNeeded(true)
-														}
-													},
-												),
-												core.Show{
-													When: func() bool {
-														if !a.notifyAlerts.Get() {
-															return false
-														}
-														p := a.notifPerm.Get()
-														return p == core.NotificationsNotAsked || p == core.NotificationsDenied
-													},
-													Then: func(cx *core.Scope) core.Node {
-														return core.View{
-															Style: core.Style{
-																Padding: core.Edges{Left: 14, Right: 14, Bottom: 12},
-															},
-															Children: []core.Node{
-																core.View{
-																	TestID: "settings-notify-perm-btn",
-																	Role:   core.RoleButton,
-																	OnPress: func(core.PressEvent) {
-																		playSelectionHaptic(cx)
-																		a.RequestNotificationPermissionIfNeeded(true)
-																	},
-																	StyleFunc: func() core.Style {
-																		pal := a.paletteOf(cx)
-																		bg := pal.WarnSoft
-																		if a.notifPerm.Get() == core.NotificationsNotAsked {
-																			bg = pal.AccentSoft
-																		}
-																		return core.Style{
-																			Direction:      core.Row,
-																			AlignItems:     core.AlignCenter,
-																			JustifyContent: core.JustifySpaceBetween,
-																			Gap:            Tokens.Space2,
-																			Background:     bg,
-																			CornerRadius:   Tokens.RadiusCtrl,
-																			Padding:        core.Symmetric(Tokens.Space2, Tokens.Space3),
-																		}
-																	},
-																	Children: []core.Node{
-																		core.Text{
-																			ContentFunc: func() string {
-																				if a.notifPerm.Get() == core.NotificationsDenied {
-																					return "系统通知权限已关闭 · 点按前往系统设置开启"
-																				}
-																				return "尚未授予系统通知权限 · 点按立即授权"
-																			},
-																			StyleFunc: func() core.Style {
-																				pal := a.paletteOf(cx)
-																				fg := pal.Warn
-																				if a.notifPerm.Get() == core.NotificationsNotAsked {
-																					fg = pal.Text
-																				}
-																				return core.Style{
-																					FlexShrink: 1,
-																					Color:      fg,
-																					FontSize:   Tokens.FontCaption,
-																					FontWeight: core.FontWeightMedium,
-																				}
-																			},
-																		},
-																		core.Icon{
-																			SVG: iconChevronR,
-																			StyleFunc: func() core.Style {
-																				pal := a.paletteOf(cx)
-																				fg := pal.Warn
-																				if a.notifPerm.Get() == core.NotificationsNotAsked {
-																					fg = pal.TextMuted
-																				}
-																				return core.Style{Width: core.Pt(14), Height: core.Pt(14), Color: fg, FlexShrink: 0}
-																			},
-																		},
-																	},
-																},
-															},
-														}
-													},
-												},
-											}),
-										},
-									},
-
-									// 3. SSH Key & Security (TOFU)
-									core.View{
-										Style: core.Style{Gap: Tokens.Space2},
-										Children: []core.Node{
-											SectionHeader(cx, a, func() string { return "本机 SSH 密钥与 TOFU 指纹" }, nil),
-											GroupCard(cx, a, "", []core.Node{
-												core.View{
-													Style: core.Style{Padding: core.All(core.Points(14)), Gap: Tokens.Space3},
-													Children: []core.Node{
-														core.View{
-															StyleFunc: func() core.Style {
-																pal := a.paletteOf(cx)
-																return core.Style{
-																	Background:   pal.Bg,
-																	CornerRadius: Tokens.RadiusCtrl,
-																	Padding:      core.Symmetric(Tokens.Space2, Tokens.Space3),
-																}
-															},
-															Children: []core.Node{
-																core.Text{
-																	ContentFunc: func() string {
-																		pub := a.localPubKey.Get()
-																		if len(pub) > 56 {
-																			return pub[:56] + "…"
-																		}
-																		return pub
-																	},
-																	StyleFunc: func() core.Style {
-																		pal := a.paletteOf(cx)
-																		return core.Style{Color: pal.TextSecondary, FontSize: Tokens.FontMonoMeta, FontFamily: core.FontMonospace}
-																	},
-																},
-															},
-														},
-														core.View{
-															Style: core.Style{Direction: core.Row, Gap: Tokens.Space2},
-															Children: []core.Node{
-																core.View{
-																	Style: core.Style{FlexGrow: 1},
-																	Children: []core.Node{
-																		ActionButton(cx, a, "settings-copy-pub-btn", "复制 authorized_keys", ActionSecondary, func() {
-																			if cx != nil {
-																				cx.SetClipboard(AuthorizedKeysCommand(a.localPubKey.Get()))
-																			}
-																			a.notifyToast("已复制公钥授权命令")
-																		}),
-																	},
-																},
-																ActionButton(cx, a, "settings-rotate-key-btn", "重生成密钥", ActionDanger, func() {
-																	if err := a.RegenerateLocalKey(); err != nil {
-																		a.notifyToast("重生成失败：" + err.Error())
-																	} else {
-																		a.notifyToast("已生成新 ed25519 密钥对，请重新授权到远端")
-																	}
-																}),
-															},
-														},
-													},
-												},
-												core.Show{
-													When: func() bool { return len(a.tofuRecords.Get()) > 0 },
-													Then: func(cx *core.Scope) core.Node {
-														return core.View{
-															Children: []core.Node{
-																InsetDivider(cx, a, 14),
-																core.View{
-																	Style: core.Style{Padding: core.All(core.Points(14)), Gap: Tokens.Space2},
-																	Children: []core.Node{
-																		core.Text{
-																			Content: "已信任主机指纹 (TOFU)",
-																			StyleFunc: func() core.Style {
-																				pal := a.paletteOf(cx)
-																				return core.Style{Color: pal.TextMuted, FontSize: Tokens.FontSection, FontWeight: core.FontWeightMedium}
-																			},
-																		},
-																		core.Each(
-																			func() []TOFURecord { return a.tofuRecords.Get() },
-																			func(r TOFURecord) string { return r.HostID },
-																			func(cx *core.Scope, item func() TOFURecord, _ func() int) core.Node {
-																				r0 := item()
-																				return core.View{
-																					StyleFunc: func() core.Style {
-																						pal := a.paletteOf(cx)
-																						return core.Style{
-																							Direction:      core.Row,
-																							AlignItems:     core.AlignCenter,
-																							JustifyContent: core.JustifySpaceBetween,
-																							Gap:            Tokens.Space2,
-																							Padding:        core.Symmetric(Tokens.Space2, Tokens.Space3),
-																							Background:     pal.Bg,
-																							CornerRadius:   Tokens.RadiusCtrl,
-																						}
-																					},
-																					Children: []core.Node{
-																						core.View{
-																							Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: core.Points(2)},
-																							Children: []core.Node{
-																								core.Text{
-																									ContentFunc: func() string { return item().HostID },
-																									StyleFunc: func() core.Style {
-																										pal := a.paletteOf(cx)
-																										return core.Style{Color: pal.Text, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium}
-																									},
-																								},
-																								core.Text{
-																									MaxLines:    1,
-																									ContentFunc: func() string { return item().Fingerprint },
-																									StyleFunc: func() core.Style {
-																										pal := a.paletteOf(cx)
-																										return core.Style{Color: pal.TextMuted, FontSize: Tokens.FontMonoMeta, FontFamily: core.FontMonospace}
-																									},
-																								},
-																							},
-																						},
-																						ActionButton(cx, a, "tofu-revoke-"+r0.HostID, "撤销", ActionDanger, func() {
-																							a.tofu.Revoke(item().HostID)
-																							a.notifyToast("已撤销主机指纹：" + item().HostID)
-																						}),
-																					},
-																				}
-																			},
-																		),
-																	},
-																},
-															},
-														}
-													},
-												},
-											}),
-										},
-									},
-
-									// 4. Snippets quick add
-									core.View{
-										Style: core.Style{Gap: Tokens.Space2},
-										Children: []core.Node{
-											SectionHeader(cx, a, func() string { return "常用短语 (Snippets)" }, nil),
-											GroupCard(cx, a, "", []core.Node{
-												core.View{
-													Style: core.Style{Padding: core.All(core.Points(14)), Gap: Tokens.Space2},
-													Children: []core.Node{
-														ui.Input{
-															TestID:      "snippet-new-label",
-															Placeholder: "短语名称（例如 跑测试）",
-															Value:       newSnipLabel.Get,
-															OnChange:    newSnipLabel.Set,
-															StyleFunc: func() core.Style {
-																pal := a.paletteOf(cx)
-																return core.Style{Width: core.Pct(100), MinHeight: core.Pt(Tokens.SizeTouch), Background: pal.SurfaceRaised, Color: pal.Text, CornerRadius: Tokens.RadiusCtrl, BorderColor: pal.Border, BorderWidth: 1}
-															},
-														},
-														ui.Input{
-															TestID:      "snippet-new-text",
-															Placeholder: "命令、提示词或按键组合（如 C-b, S-t）",
-															Value:       newSnipText.Get,
-															OnChange:    newSnipText.Set,
-															StyleFunc: func() core.Style {
-																pal := a.paletteOf(cx)
-																return core.Style{Width: core.Pct(100), MinHeight: core.Pt(Tokens.SizeTouch), Background: pal.SurfaceRaised, Color: pal.Text, CornerRadius: Tokens.RadiusCtrl, BorderColor: pal.Border, BorderWidth: 1}
-															},
-														},
-														core.View{
-															Style: core.Style{Direction: core.Row, Gap: Tokens.Space2},
-															Children: []core.Node{
-																core.View{
-																	Style: core.Style{FlexGrow: 1},
-																	Children: []core.Node{
-																		ActionButton(cx, a, "binding-add-btn", "存为快捷键", ActionSecondary, func() {
-																			binding := newSnipText.Get()
-																			if _, err := terminalBinding(binding); err != nil {
-																				a.notifyToast(err.Error())
-																				return
-																			}
-																			a.SaveSnippet(Snippet{Label: strings.TrimSpace(newSnipLabel.Get()), Text: binding, Binding: true})
-																			newSnipLabel.Set("")
-																			newSnipText.Set("")
-																			a.notifyToast("已保存终端快捷键")
-																		}),
-																	},
-																},
-																core.View{
-																	Style: core.Style{FlexGrow: 1},
-																	Children: []core.Node{
-																		ActionButton(cx, a, "snippet-add-btn", "添加短语", ActionPrimary, func() {
-																			if strings.TrimSpace(newSnipText.Get()) == "" {
-																				return
-																			}
-																			a.SaveSnippet(Snippet{Label: strings.TrimSpace(newSnipLabel.Get()), Text: strings.TrimSpace(newSnipText.Get())})
-																			newSnipLabel.Set("")
-																			newSnipText.Set("")
-																			a.notifyToast("已添加常用短语")
-																		}),
-																	},
-																},
-															},
-														},
-													},
-												},
-												core.Each(
-													func() []Snippet { return a.snippets.Get() },
-													func(s Snippet) string { return s.ID },
-													func(cx *core.Scope, item func() Snippet, _ func() int) core.Node {
-														sn0 := item()
-														return core.View{
-															Children: []core.Node{
-																InsetDivider(cx, a, 14),
-																core.View{
-																	Style: core.Style{
-																		Direction:      core.Row,
-																		AlignItems:     core.AlignCenter,
-																		JustifyContent: core.JustifySpaceBetween,
-																		Gap:            Tokens.Space2,
-																		Padding:        core.Symmetric(core.Points(10), core.Points(14)),
-																	},
-																	Children: []core.Node{
-																		core.View{
-																			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: core.Points(2)},
-																			Children: []core.Node{
-																				core.Text{
-																					ContentFunc: func() string { return item().Label },
-																					StyleFunc: func() core.Style {
-																						pal := a.paletteOf(cx)
-																						return core.Style{Color: pal.Text, FontSize: Tokens.FontRowTitle, FontWeight: core.FontWeightMedium}
-																					},
-																				},
-																				core.Text{
-																					MaxLines:    1,
-																					ContentFunc: func() string { return item().Text },
-																					StyleFunc: func() core.Style {
-																						pal := a.paletteOf(cx)
-																						return core.Style{Color: pal.TextMuted, FontSize: Tokens.FontMonoMeta, FontFamily: core.FontMonospace}
-																					},
-																				},
-																			},
-																		},
-																		ActionButton(cx, a, "snippet-del-"+sn0.ID, "删除", ActionDanger, func() {
-																			a.DeleteSnippet(item().ID)
-																		}),
-																	},
-																},
-															},
-														}
-													},
-												),
-											}),
-										},
-									},
-
-									// 5. App Updates, About & Runtime Design Tokens Gallery
-									core.View{
-										Style: core.Style{Gap: Tokens.Space2},
-										Children: []core.Node{
-											SectionHeader(cx, a, func() string { return "应用更新与关于" }, nil),
-											GroupCard(cx, a, "", []core.Node{
-												core.View{
-													Style: core.Style{
-														Direction:      core.Row,
-														AlignItems:     core.AlignCenter,
-														JustifyContent: core.JustifySpaceBetween,
-														Gap:            Tokens.Space3,
-														Padding:        core.Symmetric(core.Points(12), core.Points(14)),
-													},
-													Children: []core.Node{
-														core.View{
-															Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: core.Points(2)},
-															Children: []core.Node{
-																core.Text{
-																	ContentFunc: func() string {
-																		phase, frac := a.updateProgress(cx)
-																		switch phase {
-																		case updater.PhaseDownloading:
-																			if frac > 0 {
-																				return fmt.Sprintf("正在下载更新 · %.0f%%", frac*100)
-																			}
-																			return "正在下载更新…"
-																		case updater.PhaseInstalling:
-																			return "正在拉起系统安装器…"
-																		}
-																		if st := updater.Status(cx); st.Available != "" {
-																			return "发现新版本 v" + strings.TrimPrefix(st.Available, "v")
-																		}
-																		return "检查应用更新"
-																	},
-																	StyleFunc: func() core.Style {
-																		pal := a.paletteOf(cx)
-																		return core.Style{Color: pal.Text, FontSize: Tokens.FontRowTitle, FontWeight: core.FontWeightMedium}
-																	},
-																},
-																core.Text{
-																	ContentFunc: func() string {
-																		st := updater.Status(cx)
-																		if st.Available != "" {
-																			return "已通过 Ed25519 签名验证，点击右侧立即升级"
-																		}
-																		return "自动从 GitHub Releases 检查并安装签名版本"
-																	},
-																	StyleFunc: func() core.Style {
-																		pal := a.paletteOf(cx)
-																		return core.Style{Color: pal.TextMuted, FontSize: Tokens.FontCaption}
-																	},
-																},
-															},
-														},
-														ActionButtonFunc(cx, a, "settings-check-update-btn", func() string {
-															switch phase, _ := a.updateProgress(cx); phase {
-															case updater.PhaseDownloading:
-																return "下载中…"
-															case updater.PhaseInstalling:
-																return "安装中…"
-															}
-															if updater.Status(cx).Available != "" {
-																return "立即更新"
-															}
-															return "检查更新"
-														}, ActionSecondary, func() {
-															a.CheckForAppUpdates(cx, false)
-														}),
-													},
-												},
-												InsetDivider(cx, a, 14),
-												toggleRow("settings-auto-update", "自动检查新版本", "后台静默检查 GitHub Releases 新版本并提醒更新",
-													func() bool { return updater.Status(cx).AutomaticChecks },
-													func(v bool) {
-														if cx != nil {
-															updater.SetAutomaticChecks(cx, v)
-														}
-													},
-												),
-												InsetDivider(cx, a, 14),
-												core.View{
-													Style: core.Style{Padding: core.Symmetric(core.Points(12), core.Points(14))},
-													Children: []core.Node{
-														core.Text{
-															Content: "herdr-nsgo v" + strings.TrimPrefix(appBuildVersion, "v") + " · 纯 Go + NSGo Quiet Studio 原生客户端",
-															StyleFunc: func() core.Style {
-																pal := a.paletteOf(cx)
-																return core.Style{Color: pal.TextSecondary, FontSize: Tokens.FontCaption}
-															},
-														},
-													},
-												},
-												InsetDivider(cx, a, 14),
-												SheetListRow(cx, a, "settings-tokens-btn", "设计系统 Tokens 图鉴", "Quiet Studio", iconPanels, false, true, func() {
-													u.subPage.Set("tokens")
-												}),
-											}),
-										},
-									},
+							appearance, chatAndTerminal, notifications, snippets, security, updates, about,
+							core.Text{
+								Content: "herdr-nsgo v" + strings.TrimPrefix(appBuildVersion, "v") + " · 纯 Go 原生客户端",
+								StyleFunc: func() core.Style {
+									return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption, TextAlign: core.TextAlignCenter}
 								},
 							},
 						},
-					},
-				},
+					}},
+				}},
 			},
 		},
 	}
+}
+
+// settingsNotifyPrompt asks for the system's notification permission, in the notifications card,
+// while alerts are on and the system has not granted it.
+func settingsNotifyPrompt(cx *core.Scope, a *App) core.Node {
+	return core.Show{
+		When: func() bool {
+			if !a.notifyAlerts.Get() {
+				return false
+			}
+			p := a.notifPerm.Get()
+			return p == core.NotificationsNotAsked || p == core.NotificationsDenied
+		},
+		Then: func(cx *core.Scope) core.Node {
+			denied := func() bool { return a.notifPerm.Get() == core.NotificationsDenied }
+			return core.View{
+				Style: core.Style{Padding: core.Edges{Left: 14, Right: 14, Bottom: 12}},
+				Children: []core.Node{core.View{
+					TestID: "settings-notify-perm-btn",
+					Role:   core.RoleButton,
+					OnPress: func(core.PressEvent) {
+						playSelectionHaptic(cx)
+						a.RequestNotificationPermissionIfNeeded(true)
+					},
+					StyleFunc: func() core.Style {
+						pal := a.paletteOf(cx)
+						bg := pal.AccentSoft
+						if denied() {
+							bg = pal.WarnSoft
+						}
+						return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space2, Background: bg, CornerRadius: Tokens.RadiusCtrl, Padding: core.Symmetric(Tokens.Space2, Tokens.Space3)}
+					},
+					Children: []core.Node{
+						core.Text{
+							ContentFunc: func() string {
+								if denied() {
+									return "系统通知已关闭 · 前往系统设置开启"
+								}
+								return "还没允许系统通知 · 点按允许"
+							},
+							StyleFunc: func() core.Style {
+								pal := a.paletteOf(cx)
+								fg := pal.Text
+								if denied() {
+									fg = pal.Warn
+								}
+								return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), Color: fg, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium}
+							},
+						},
+						core.Icon{SVG: iconChevronR, StyleFunc: func() core.Style {
+							pal := a.paletteOf(cx)
+							fg := pal.TextMuted
+							if denied() {
+								fg = pal.Warn
+							}
+							return core.Style{Width: core.Pt(14), Height: core.Pt(14), Color: fg, FlexShrink: core.NoShrink}
+						}},
+					},
+				}},
+			}
+		},
+	}
+}
+
+// updateRowValue is the version row's value: the version and its action, or where an update is.
+func updateRowValue(cx *core.Scope, a *App) string {
+	phase, frac := a.updateProgress(cx)
+	switch phase {
+	case updater.PhaseDownloading:
+		if frac > 0 {
+			return fmt.Sprintf("下载中 · %.0f%%", frac*100)
+		}
+		return "下载中…"
+	case updater.PhaseInstalling:
+		return "安装中…"
+	}
+	if st := updater.Status(cx); st.Available != "" {
+		return "v" + strings.TrimPrefix(st.Available, "v") + " 可用 · 立即更新"
+	}
+	return "v" + strings.TrimPrefix(appBuildVersion, "v") + " · 检查更新"
+}
+
+// snippetNames is the first snippets' names, for the snippets row.
+func snippetNames(sn []Snippet) string {
+	if len(sn) == 0 {
+		return "在聊天输入框上方一点就发送"
+	}
+	var names []string
+	for i, s := range sn {
+		if i == 3 {
+			names = append(names, "…")
+			break
+		}
+		names = append(names, s.Label)
+	}
+	return strings.Join(names, "、")
+}
+
+// trustedHostsSummary is how many hosts this phone trusts, and their names.
+func trustedHostsSummary(a *App) string {
+	recs := a.tofuRecords.Get()
+	if len(recs) == 0 {
+		return "还没有信任过任何主机"
+	}
+	var names []string
+	for i, r := range recs {
+		if i == 3 {
+			names = append(names, "…")
+			break
+		}
+		names = append(names, a.hostLabel(r.HostID))
+	}
+	return fmt.Sprintf("%d 台 · %s", len(recs), strings.Join(names, "、"))
 }
 
 // tokensGalleryScreen renders the runtime Quiet Studio Design Tokens & Live Component Slice Gallery.
@@ -774,7 +339,7 @@ func (u *uiController) tokensGalleryScreen(cx *core.Scope) core.Node {
 							pal := a.paletteOf(cx)
 							vtPal := a.vtPaletteOf(cx)
 							return core.Style{
-								FlexShrink:   0,
+								FlexShrink:   core.NoShrink,
 								Width:        core.Pt(24),
 								Height:       core.Pt(24),
 								CornerRadius: 12,
@@ -786,7 +351,7 @@ func (u *uiController) tokensGalleryScreen(cx *core.Scope) core.Node {
 					})
 				}
 				kids = append(kids, core.View{
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: core.Points(2)},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: core.Points(2)},
 					Children: []core.Node{
 						core.View{
 							Style: core.Style{Direction: core.Row, JustifyContent: core.JustifySpaceBetween, Gap: Tokens.Space2},
@@ -834,7 +399,7 @@ func (u *uiController) tokensGalleryScreen(cx *core.Scope) core.Node {
 			pal := a.paletteOf(cx)
 			return core.Style{
 				FlexGrow:   1,
-				FlexShrink: 1,
+				FlexShrink: core.Shrink(1),
 				MinHeight:  core.Pt(0),
 				Background: pal.Bg,
 			}
@@ -848,7 +413,7 @@ func (u *uiController) tokensGalleryScreen(cx *core.Scope) core.Node {
 			),
 			core.Scroll{
 				EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
-				Style:       core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{

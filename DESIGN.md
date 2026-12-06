@@ -43,7 +43,7 @@ Source of truth: [`theme.go`](theme.go) (`LightPalette()`, `DarkPalette()`, `Lig
 
 ## 3. Layout & Responsive Rules
 
-- **Cold-start Gate**: When zero instances exist, render `screen_onboarding.go` centered (`MaxWidth: 520px`) with QR pairing, manual SSH setup, grouped numbered steps, and a copyable `authorized_keys` command card.
+- **Cold-start Gate**: When zero instances exist, render `screen_onboarding.go` centered (`MaxWidth: 520px`) with manual SSH setup, grouped numbered steps, and a copyable `authorized_keys` command card.
 - **Phone (`width < 680px`)**: Borderless `48px` top header + scrollable feed (`Bottom: 96px` clearance) + floating `56px` glass capsule `FloatingTabBar` (`id:bottom-tab-bar`) across `会话` / `待办` / `实例`. Opening a session pushes `screen_session.go` full-screen; Settings & Tokens push over the stack with a `40×40` `lucide.ChevronLeft` back `IconTap`.
 - **Tablet & Desktop (`width >= 680px`, `Tokens.WideBreakpoint`)**: 3-pane layout (`id:split-pane-layout`) consisting of `56px` `WideNavRail` (`id:wide-nav-rail` with `"h"` monogram, 3 primary tabs, bottom Settings button) + `280px` left sidebar (`Tokens.SidebarWidth`, hiding duplicate topbar Settings button) + flexible right live Session pane. Settings pushes full-screen from the Rail with a back button.
 - **Inbox Urgency Bucketing**: `screen_inbox.go` groups `AggregatedAttention()` into 3 ordered sections while hiding empty buckets: `权限审批` (`CanInlineApprove`), `等待回答与认证` (other blocked), and `异常与限流` (`state == "error"`).
@@ -70,7 +70,7 @@ Source of truth: [`theme.go`](theme.go) (`LightPalette()`, `DarkPalette()`, `Lig
 
 - **Pure Go Packaging**: Built via `go tool nsgo build -target android_arm64` / `ios_arm64` without native Java/Kotlin/Swift ejection.
 - **VT Engine**: Uses NSGo `base/terminal` (`libghostty-vt`) on iOS/macOS/Linux/Windows; automatically falls back to pure-Go `VTScreen` + `core.Canvas` on Android (`android_arm64`) and headless tests.
-- **Secrets, Camera & Speech**: Uses NSGo `cx.Secrets()` (Android Keystore / iOS Keychain) with encrypted AES-256-GCM fallback; QR pairing supports `cx.ScanCode` with manual URI/JSON paste fallback; speech input runs via `cx.StartSpeech` inside `dictationSheet`.
+- **Secrets, Camera & Speech**: Uses NSGo `cx.Secrets()` (Android Keystore / iOS Keychain) with encrypted AES-256-GCM fallback; speech input runs via `cx.StartSpeech` inside `dictationSheet`.
 
 ## 6. Pre-Ship Verification Checklist
 

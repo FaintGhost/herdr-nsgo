@@ -1,0 +1,282 @@
+<doc>
+  <h1 id="DCLr6nuT">设置页重构</h1>
+  <p id="vehH2CK3">把现在一长条、混着术语和红色按钮的设置页，改成一页清楚的设置：常改的就地改，少用的各收成一行、点进去再处理。方向和三个子页面都已经在画板上选定，本文写清怎么做。</p>
+  <h2 id="k3LT_aPZ">为什么做</h2>
+  <p id="gSdp5Qdl">你觉得设置页“好杂乱”。具体是三点：</p>
+  <ul id="dM5cZD0-">
+    <li>常改的（主题、字号、发消息方式）和很少碰的（SSH 密钥、主机指纹）挤在一页里。</li>
+    <li>短语管理是行内表单，每行一个红色“删除”。</li>
+    <li>措辞是术语：LRU 帧缓存、TOFU、authorized_keys、观察模式。</li>
+  </ul>
+  <p id="3aTMCvGX">另外，三种控件（A-/A+、黑底药丸、红色按钮）混在一起，看起来不像同一套。</p>
+  <h2 id="Tcj3K4HN">已定的方向</h2>
+  <p id="ieBkpj_l">组织方式：<ref artboard="settings-redesign" to="FiGFyISbl6WLqLzX3Lq4L" board="b-one-page" />。子页面：</p>
+  <ul id="yynkJ71h">
+    <li>常用短语：<ref artboard="settings-redesign" to="FiGFyISbl6WLqLzX3Lq4L" board="snip-a" /></li>
+    <li>本机密钥：<ref artboard="settings-redesign" to="FiGFyISbl6WLqLzX3Lq4L" board="key-b" /></li>
+    <li>已信任的主机：<ref artboard="settings-redesign" to="FiGFyISbl6WLqLzX3Lq4L" board="host-a" /></li>
+  </ul>
+  <p id="mFuvtSLj">视觉沿用 Quiet Studio 现有的令牌和组件，不新增颜色。分组卡片里的每一行高度一致，开关、分段、步进器各只有一种样子。整页只有一处红色：“撤销信任”“删除这条短语”这类有后果的操作，而且只出现在弹层里，不出现在列表上。</p>
+  <h2 id="hCqZDtR1">目标与边界</h2>
+  <p id="h4v_Cgau"><b>目标</b></p>
+  <ul id="IZqb9STE">
+    <li>设置首页按画板 B 的顺序排：外观、聊天与终端、通知、常用短语、安全（本机密钥、已信任的主机）、更新、关于。</li>
+    <li>三个新子页面按画板做：常用短语、本机密钥、已信任的主机。</li>
+    <li>去掉术语，文案按下表改。</li>
+  </ul>
+  <p id="D1fLkCes"><b>不做</b></p>
+  <ul id="n2bBDlY7">
+    <li>主题、字体两个子页面保持现在的样子。</li>
+    <li>引导页（首次配对）里的“复制 authorized_keys 命令”这次不改。</li>
+  </ul>
+  <p id="ZCvJE0An"><b>反目标</b></p>
+  <ul id="4L8Yj1qN">
+    <li>不能丢用户数据：已有的短语、主机信任记录、各项偏好原样保留。</li>
+    <li>有后果的操作（撤销信任、删除短语、重新生成密钥）不能一点就生效，必须先看到说明。</li>
+  </ul>
+  <h2 id="PABaBhcS">设置首页</h2>
+  <table id="3JQBamZM">
+    <tr>
+      <th>
+        <p>分组</p>
+      </th>
+      <th>
+        <p>行</p>
+      </th>
+      <th>
+        <p>控件</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p>外观</p>
+      </td>
+      <td>
+        <p>亮色 / 暗色 / 跟随系统</p>
+      </td>
+      <td>
+        <p>整行分段</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p />
+      </td>
+      <td>
+        <p>主题（Quiet Studio · Graphite）</p>
+      </td>
+      <td>
+        <p>进入现有主题页</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p />
+      </td>
+      <td>
+        <p>字体与字号</p>
+      </td>
+      <td>
+        <p>进入现有字体页</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p />
+      </td>
+      <td>
+        <p>终端始终用深色（亮色主题下终端画布也保持深色）</p>
+      </td>
+      <td>
+        <p>开关</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>聊天与终端</p>
+      </td>
+      <td>
+        <p>终端字号</p>
+      </td>
+      <td>
+        <p>−/+ 步进器，显示“12 px”</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p />
+      </td>
+      <td>
+        <p>Agent 忙时发消息（排队的消息随时可以点按改为插队）</p>
+      </td>
+      <td>
+        <p>排队 / 插队 分段</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p />
+      </td>
+      <td>
+        <p>打开终端时不改远端窗口大小（只看不改，桌面上的终端排版不会被打乱）</p>
+      </td>
+      <td>
+        <p>开关</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>通知</p>
+      </td>
+      <td>
+        <p>Agent 需要你时通知（请求权限、出错或任务完成时）</p>
+      </td>
+      <td>
+        <p>开关；系统权限没开时，在同一张卡里显示一条提示，点按去授权或去系统设置</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>常用短语</p>
+      </td>
+      <td>
+        <p>“5 条短语”，副标题是前几条的名字</p>
+      </td>
+      <td>
+        <p>进入短语页</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>安全</p>
+      </td>
+      <td>
+        <p>本机密钥（ed25519 · 复制授权命令给新机器）</p>
+      </td>
+      <td>
+        <p>进入密钥页</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p />
+      </td>
+      <td>
+        <p>已信任的主机（N 台 · 名字）</p>
+      </td>
+      <td>
+        <p>进入主机页</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>更新</p>
+      </td>
+      <td>
+        <p>自动检查更新（有新版本时提醒你）</p>
+      </td>
+      <td>
+        <p>开关</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p />
+      </td>
+      <td>
+        <p>当前版本 v1.0.18 · 检查更新</p>
+      </td>
+      <td>
+        <p>点按检查；有新版本时这一行变成“v1.0.19 可用 · 立即更新”，下载中显示进度</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>关于</p>
+      </td>
+      <td>
+        <p>设计系统图鉴</p>
+      </td>
+      <td>
+        <p>进入现有图鉴页</p>
+      </td>
+    </tr>
+  </table>
+  <p id="1QefGLa5">“内存 LRU 帧缓存”这个选项去掉，一直开着：你在画板上提出它不该做成选项。原来存过“关”的偏好，读的时候也当作开。</p>
+  <p id="vrHome01">验收：<ref artboard="settings-redesign" to="FiGFyISbl6WLqLzX3Lq4L" group="v-home" /></p>
+  <h2 id="TTcKalyb">子页面</h2>
+  <steps id="7e08mAQQ">
+    <step id="s_26bd5js2" title="常用短语">
+      <p>列表每行是名称加发送内容（等宽、单行省略），右上角“+”。点一行或“+”都打开同一个底部弹层：名称、发送的内容、“作为按键发送”开关（对应现有的 <code>Binding</code>，取代原来的“存为快捷键”按钮）、保存。编辑已有短语时，弹层底部多一个“删除这条短语”。列表下方一行说明：在聊天输入框上方的短语栏里点一下就发送。</p>
+    </step>
+    <step id="s_rsoopr24" title="本机密钥">
+      <p>页面中央说明“让其他机器信任这台手机”，下面是授权命令的预览和唯一的主按钮“复制授权命令”，复制的是现有的 <code>AuthorizedKeysCommand</code>。下面一行“查看公钥”，点开显示公钥原文并可复制。右上角“⋯”菜单里放“重新生成密钥”，确认弹窗写明“所有机器都要重新授权”。</p>
+    </step>
+    <step id="s_5hi19v50" title="已信任的主机">
+      <p>列表每行是主机名，副标题是地址和首次连接日期（来自 <code>TOFURecord</code> 的 <code>Address</code>、<code>FirstSeenMS</code>）。点一行打开底部弹层：完整指纹（等宽，可选中复制）、一句话说明指纹的作用、“撤销信任”。没有任何主机时显示一句“还没有信任过任何主机”。</p>
+    </step>
+  </steps>
+  <p id="vrSub001">验收：<ref artboard="settings-redesign" to="FiGFyISbl6WLqLzX3Lq4L" group="v-snip" /> <ref artboard="settings-redesign" to="FiGFyISbl6WLqLzX3Lq4L" group="v-key" /> <ref artboard="settings-redesign" to="FiGFyISbl6WLqLzX3Lq4L" group="v-host" /></p>
+  <p id="vrSub002">和上面不同的一处：重新生成密钥的确认做成了底部弹层，不是居中弹窗。</p>
+  <h2 id="0RYfQNzw">实现方式</h2>
+  <ul id="PXVzEH9W">
+    <li>设置首页重写在 <code>screen_settings.go</code> 里。分组卡片、行、开关、分段、步进器优先用 <code>components.go</code> 里已有的组件；缺的补成一个通用的设置行组件，三个子页也用它。</li>
+    <li>三个子页走现有的 <code>subPage</code> 机制：新增 <code>settings-snippets</code>、<code>settings-key</code>、<code>settings-hosts</code>。系统返回键和左上角返回都回到设置首页。底部弹层用 <code>ui.Sheet</code>。</li>
+    <li>
+      数据层不变，继续调用现有方法：
+      <ul>
+        <li>短语：<code>SaveSnippet</code>、<code>DeleteSnippet</code></li>
+        <li>密钥：<code>RegenerateLocalKey</code></li>
+        <li>主机：<code>tofu.Revoke</code></li>
+      </ul>
+      帧缓存开关从界面去掉，<code>frameCacheOn</code> 固定为真。
+    </li>
+    <li>现有测试里按 TestID 找设置控件的地方，要跟着新结构更新。行为测试也要覆盖到：更新检查和下载进度、通知权限提示、短语增删改、撤销信任。</li>
+  </ul>
+  <h2 id="O7cAjHi5">留给实现者</h2>
+  <ul id="hdPedUaw">
+    <li>设置行组件的具体接口和命名。</li>
+    <li>首页“常用短语”一行的副标题显示几条名字，以单行放得下为准。</li>
+  </ul>
+  <h2 id="luoNyVEN">怎么验收</h2>
+  <ul id="gKpqK8D4">
+    <li>
+      UI 测试：
+      <ul>
+        <li>首页各分组和各行都在。</li>
+        <li>三个子页能进能退，系统返回键同样有效。</li>
+        <li>短语能加、能改、能删，“作为按键发送”能保存。</li>
+        <li>撤销信任后，主机从列表里消失。</li>
+        <li>帧缓存的偏好就算存成“关”，读出来也是开。</li>
+      </ul>
+    </li>
+    <li>真机：设置首页、三个子页、两个弹层的截图，和画板上选定的那几块并排，放进验证页，由你给出通过或驳回。</li>
+  </ul>
+  <h2 id="Wq72WJOi">资料</h2>
+  <ul id="BbWfupoj">
+    <li>画板 <code>artboard/settings-redesign</code>（<code>.artideck/artifacts/artboard/settings-redesign/</code>）：第 1 轮选了 <code>b-one-page</code>，第 2 轮选了 <code>snip-a</code>、<code>key-b</code>、<code>host-a</code>。</li>
+    <li>改之前的设置页截图在 <code>.nsgo/test/screenshots/macos/settings-before-0/1/2.png</code>。</li>
+  </ul>
+  <h2 id="impl0001">实现结论</h2>
+  <p id="impl0002"><ref artboard="settings-redesign" to="FiGFyISbl6WLqLzX3Lq4L" group="v-home" /> <ref artboard="settings-redesign" to="FiGFyISbl6WLqLzX3Lq4L" group="v-snip" /> <ref artboard="settings-redesign" to="FiGFyISbl6WLqLzX3Lq4L" group="v-key" /> <ref artboard="settings-redesign" to="FiGFyISbl6WLqLzX3Lq4L" group="v-host" /></p>
+  <p id="impl0003">和规格不同的决定：</p>
+  <ul id="impl0004">
+    <li>重新生成密钥的确认用底部弹层（和短语、主机的弹层同一种），不是居中弹窗：框架自带的弹窗在 macOS 上是半透明的，背后的文字透出来读不清。如果你希望桌面上是居中弹窗，这条就不对。</li>
+    <li>撤销信任的说明改成“撤销后，下次连接会直接记下对方那时的指纹，不会再问你”，放在弹层里按钮上方：画板写的“会重新询问”与应用的实际行为（首次连接默默记下指纹）不符。如果你要的是真的弹一个信任询问，那是另一项功能。</li>
+    <li>主机名先用你起的名字，没有就用机器上报的实例名，再没有才用 id：信任记录里只存了 id。机器没在线、实例还没加载时，仍会显示 id。</li>
+  </ul>
+  <p id="impl0005">规格留给实现者的两点：</p>
+  <ul id="impl0006">
+    <li>设置行组件是 <code>settingsGroup</code>、<code>settingsRow</code>、<code>settingsToggleRow</code>、<code>settingsSegmented</code>、<code>settingsStepper</code>、<code>settingsSubpage</code>，在 <code>settings_kit.go</code>。</li>
+    <li>首页“常用短语”一行的副标题列前三条的名字，多了加“…”。</li>
+  </ul>
+  <p id="impl0007">踩到的坑：</p>
+  <ul id="impl0008">
+    <li><code>ui.Dialog</code> 和 <code>ui.Menu</code> 的表面是半透明材质，macOS 截图里背后的内容透出来；确认因此改用 <code>SheetModal</code>，“⋯”菜单仍是框架的菜单，透得较轻。</li>
+    <li>真机（OPPO）上 <code>core.FontMonospace</code> 不是等宽字体，命令和指纹读成比例字体；改用应用自带的等宽字体 <code>MonoFontFamily()</code>。</li>
+    <li>真机上 <code>SheetModal</code> 不避让软键盘，短语弹层被键盘整个挡住；弹层底部加了键盘高度的内边距（所有弹层共用）。之后聚焦时弹层里的滚动区会先多滚一段：Android 在弹层升起前就把输入框滚进视野。短语弹层改成没有滚动区（字段放在弹层固定区）后解决。</li>
+    <li><code>ui.Input</code> 的高度固定 28pt，<code>MinHeight</code> 撑不大；边框、内边距写 0 不生效，要写 <code>core.Zero</code>。</li>
+    <li>“作为按键发送”原来不校验内容，打错的按键短语会从聊天短语栏里消失；现在保存前用 <code>terminalBinding</code> 校验。</li>
+  </ul>
+</doc>
+

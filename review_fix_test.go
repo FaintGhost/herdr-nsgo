@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -17,7 +18,7 @@ import (
 // Critical 1: a "finished" event must not freeze the connection reader while the pool resyncs.
 func TestPoolResyncDoesNotBlockReader(t *testing.T) {
 	var pushEvent atomic.Value // func(Event)
-	dialer := func(h Host) (io.ReadWriteCloser, error) {
+	dialer := func(_ context.Context, h Host) (io.ReadWriteCloser, error) {
 		cli, srv := net.Pipe()
 		fakeFramedServer(t, srv, func(method string, params json.RawMessage, writeFrame func(uint32, FrameKind, []byte)) (any, error) {
 			switch method {
@@ -153,30 +154,6 @@ func TestAlertTrackerDedupAndSeeding(t *testing.T) {
 	}
 	if again := tr.diff(s2, AggregateTerminals(s2)); len(again) != 0 {
 		t.Fatalf("same prompt re-alerted: %+v", again)
-	}
-}
-
-// Important: pairing payloads with unsafe or out-of-range fields are rejected.
-func TestParsePairingRejectsUnsafeInputs(t *testing.T) {
-	for _, bad := range []string{
-		`{"v":1,"host":"   ","user":"a"}`,
-		`{"v":1,"host":"h","port":70000}`,
-		`{"v":1,"host":"h","port":-1}`,
-		`{"v":2,"host":"h"}`,
-		"herdr://pair?v=abc&host=h",
-		"herdr://pair?v=9&host=h",
-		"herdr://pair?v=1&host=evil%20host",
-		"herdr://pair?v=1&host=h&user=a%40b",
-		"herdr://pair?v=1&host=h/x",
-		"herdr://pair?v=1&host=h&fp=MD5:aa",
-		"herdr://pair?v=1&host=h%0a",
-	} {
-		if _, err := ParsePairingPayload(bad); err == nil {
-			t.Errorf("ParsePairingPayload(%q) unexpectedly succeeded", bad)
-		}
-	}
-	if p, err := ParsePairingPayload(`{"v":1,"host":" box.local ","user":" dev "}`); err != nil || p.Host != "box.local" || p.User != "dev" {
-		t.Errorf("JSON fields not trimmed: %+v %v", p, err)
 	}
 }
 

@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -71,6 +73,69 @@ func TestInitialWindowWidensWhenTailHasFewTurns(t *testing.T) {
 	}
 	if n := len(ctrl.Items()); n < 10 {
 		t.Fatalf("a tail of bookkeeping lines left %d items on screen, want the read widened to at least 10", n)
+	}
+}
+
+// Claude writes hundreds of data-flow-records in a row while a subagent works (kr/t5n: 282 of its last
+// 400 lines). The first read keeps widening past such a run until the turns before it show.
+func TestInitialWindowWidensPastLongBookkeepingRun(t *testing.T) {
+	f := newChatOpenFixture(30)
+	for i := 0; i < 300; i++ {
+		f.lines = append(f.lines, fmt.Sprintf(`{"type":"data-flow-records","records":[{"id":"r%d"}]}`, i))
+	}
+	f.backend.files["::"+f.path] = f.lines
+	r := NewTranscriptResolver()
+	r.SetHome("vps", "", "/home/dev")
+	ctrl := NewChatSessionController(nil, f.key, f.backend, r, func() string { return "" })
+	defer ctrl.Close()
+	if err := ctrl.RefreshSync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(ctrl.Items()); n < chatMinInitialItems {
+		t.Fatalf("300 bookkeeping lines at the tail left %d items on screen, want at least %d", n, chatMinInitialItems)
+	}
+}
+
+// failWideReads fails every read wider than the first windows while fail is set, as a link that
+// drops or swaps routes in the middle of the first open would.
+type failWideReads struct {
+	*fakeTranscriptBackend
+	fail atomic.Bool
+}
+
+func (b *failWideReads) FileRead(ctx context.Context, id string, p FileReadParams) (FileReadResult, error) {
+	if b.fail.Load() && p.Limit > 72 {
+		return FileReadResult{}, errors.New("connection lost: link closed")
+	}
+	return b.fakeTranscriptBackend.FileRead(ctx, id, p)
+}
+
+// A first open whose widening was cut short shows only bookkeeping; later refreshes reach back until
+// the turns before it show, instead of following the tail of an empty window for good.
+func TestSparseWindowFillsOnLaterRefreshes(t *testing.T) {
+	f := newChatOpenFixture(30)
+	for i := 0; i < 300; i++ {
+		f.lines = append(f.lines, fmt.Sprintf(`{"type":"data-flow-records","records":[{"id":"r%d"}]}`, i))
+	}
+	f.backend.files["::"+f.path] = f.lines
+	be := &failWideReads{fakeTranscriptBackend: f.backend}
+	be.fail.Store(true)
+	r := NewTranscriptResolver()
+	r.SetHome("vps", "", "/home/dev")
+	ctrl := NewChatSessionController(nil, f.key, be, r, func() string { return "" })
+	defer ctrl.Close()
+	_ = ctrl.RefreshSync(context.Background())
+	if n := len(ctrl.Items()); n != 0 {
+		t.Fatalf("the cut-short first open shows %d items, want the empty window this test starts from", n)
+	}
+	be.fail.Store(false)
+	for i := 0; i < 4 && len(ctrl.Items()) < chatMinInitialItems; i++ {
+		if err := ctrl.RefreshSync(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(ctrl.Items()); n < chatMinInitialItems {
+		t.Fatalf("after 4 refreshes the window shows %d items, want at least %d", n, chatMinInitialItems)
 	}
 }
 

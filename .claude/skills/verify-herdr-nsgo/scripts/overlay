@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# overlay: print the GOWORK file that launch builds with, or nothing when none is needed.
+#
+# NSGo's live automation model (nsgotest/automation.go newLiveApp) leaves App.Permissions nil, and
+# herdr-nsgo asks for the notification permission as it starts (app.go RefreshNotificationPermission),
+# so the automation panics "assignment to entry in nil map" and every snapshot/press fails with
+# "the automation stopped following window 1". Seen on v0.4.0 and v0.5.0. The overlay is a copy of
+# go.mod's NSGo version with that one map initialized, used only through GOWORK for this run; the
+# repo's go.mod, go.sum and the module cache are not touched.
+set -euo pipefail
+source "$(dirname "$0")/common.sh"
+cd "$ROOT"
+
+ver="$(go list -m -f '{{.Version}}' github.com/nsgo-dev/nsgo)"
+src="$(go list -m -f '{{.Dir}}' github.com/nsgo-dev/nsgo)"
+file="nsgotest/automation.go"
+block="$(sed -n '/^func newLiveApp/,/^}/p' "$src/$file")"
+[[ -n "$block" ]] || { echo "overlay: newLiveApp not found in NSGo $ver; re-check the bug by hand (SKILL.md › Gotchas)" >&2; exit 1; }
+if grep -q 'Permissions:' <<<"$block"; then
+  exit 0 # fixed upstream: no overlay
+fi
+
+dir="$STATE/nsgo-$ver"
+if [[ ! -f "$dir/.patched" ]]; then
+  rm -rf "$dir"
+  cp -R "$src" "$dir"
+  chmod -R u+w "$dir"
+  perl -0pi -e 's/(func newLiveApp\(tb testing\.TB\) \*App \{\n\ta := &App\{\n)/$1\t\tPermissions: map[core.Permission]core.PermissionStatus{},\n/' "$dir/$file"
+  grep -q 'Permissions: map\[core.Permission\]' "$dir/$file" || { echo "overlay: patch did not apply to NSGo $ver" >&2; exit 1; }
+  touch "$dir/.patched"
+fi
+gover="$(sed -n 's/^go //p' "$ROOT/go.mod")"
+printf 'go %s\n\nuse (\n\t%s\n\t%s\n)\n' "$gover" "$ROOT" "$dir" >"$STATE/go.work"
+echo "$STATE/go.work"

@@ -47,6 +47,8 @@ type Terminal struct {
 	Labels     map[string]string `json:"labels"`
 	Reason     *string           `json:"reason"`
 	Template   *string           `json:"template"`
+	// Records holds the agent's own subagents and background tasks, each with its status, by id.
+	Records map[string]Status `json:"records"`
 }
 
 // SplitMachineAddr splits a federated terminal address ("kr/t12") into ("kr", "t12"),
@@ -180,6 +182,8 @@ type MachineView struct {
 	Session  *string `json:"session"`
 	Attempts int     `json:"attempts"`
 	Reason   string  `json:"reason"`
+	// State is the core's line to it: connected, connecting, needs_login…
+	State string `json:"state,omitempty"`
 }
 
 // ListResult is terminal.list.
@@ -368,14 +372,22 @@ func (r ExecResult) StderrText() string {
 
 // Host is a saved way to reach a core (kept compatible with v0.1.0 fields).
 type Host struct {
-	ID       string `json:"id,omitempty"`
-	Label    string `json:"label"`
-	Target   string `json:"target"` // host:port, or "local"
-	User     string `json:"user"`
-	Password string `json:"password,omitempty"`
+	ID     string `json:"id,omitempty"`
+	Label  string `json:"label"`
+	Target string `json:"target"` // host:port, or "local"
+	// AltTargets are the machine's other addresses (a LAN address beside a Tailscale one), separated
+	// by commas or spaces: all are dialed at once and the faster carries the machine. One string keeps
+	// Host comparable.
+	AltTargets string `json:"alt_targets,omitempty"`
+	User       string `json:"user"`
+	Password   string `json:"password,omitempty"`
 	// Key is an OpenSSH private key, used before Password.
 	Key string `json:"key,omitempty"`
-	// PinnedFP optionally pins the host SSH key SHA256 fingerprint from QR pairing.
+	// CoreID is the machine's core, when known before connecting (a machine added from a relay's
+	// suggestion), so its record maps to the machine while it is offline.
+	CoreID string `json:"core_id,omitempty"`
+	// PinnedFP optionally pins the host's SSH key SHA256 fingerprints, comma-separated: typed in,
+	// or read through a relay before the first direct connection.
 	PinnedFP string `json:"pinned_fp,omitempty"`
 	// UseLocalKey tells transport to authenticate using the app-managed ed25519 key.
 	UseLocalKey bool `json:"use_local_key,omitempty"`
@@ -391,6 +403,21 @@ func (h Host) IsEnabled() bool {
 		return true
 	}
 	return *h.Enabled
+}
+
+// Addresses is Target then each other address, trimmed, once each.
+func (h Host) Addresses() []string {
+	var out []string
+	seen := map[string]bool{}
+	others := strings.FieldsFunc(h.AltTargets, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' })
+	for _, a := range append([]string{h.Target}, others...) {
+		a = strings.TrimSpace(a)
+		if a != "" && !seen[a] {
+			seen[a] = true
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // EffectiveID returns a stable identifier for this host configuration.

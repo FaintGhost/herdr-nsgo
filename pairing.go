@@ -5,12 +5,9 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"encoding/pem"
-	"errors"
 	"fmt"
 	"net"
-	"net/url"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -18,126 +15,6 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"golang.org/x/crypto/ssh"
 )
-
-// PairingPayload represents a decoded QR code pairing payload (URI or JSON).
-type PairingPayload struct {
-	Version     int    `json:"v"`
-	Host        string `json:"host"`
-	Port        int    `json:"port"`
-	User        string `json:"user"`
-	Label       string `json:"label"`
-	Fingerprint string `json:"fp"`
-	Key         string `json:"key,omitempty"`
-	Password    string `json:"password,omitempty"`
-}
-
-// Target returns host:port with default port 22.
-func (p PairingPayload) Target() string {
-	port := p.Port
-	if port <= 0 {
-		port = 22
-	}
-	return net.JoinHostPort(strings.Trim(strings.TrimSpace(p.Host), "[]"), strconv.Itoa(port))
-}
-
-// ParsePairingPayload parses either a herdr://pair?v=1&... URI or a compact JSON object.
-func ParsePairingPayload(raw string) (PairingPayload, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return PairingPayload{}, errors.New("配对内容为空")
-	}
-
-	var p PairingPayload
-	if strings.HasPrefix(raw, "{") {
-		if err := json.Unmarshal([]byte(raw), &p); err != nil {
-			return PairingPayload{}, fmt.Errorf("配对 JSON 格式错误：%w", err)
-		}
-		if p.Port < 0 || p.Port > 65535 {
-			return PairingPayload{}, errors.New("配对端口无效")
-		}
-	} else {
-		u, err := url.Parse(raw)
-		if err != nil || u.Scheme != "herdr" || u.Host != "pair" {
-			return PairingPayload{}, errors.New("不支持的配对二维码格式（应为 herdr://pair?... 或 JSON）")
-		}
-		q := u.Query()
-		p.Host = q.Get("host")
-		p.User = q.Get("user")
-		p.Label = q.Get("label")
-		p.Fingerprint = q.Get("fp")
-		p.Key = q.Get("key")
-		p.Password = q.Get("password")
-		if v := strings.TrimSpace(q.Get("v")); v != "" {
-			n, err := strconv.Atoi(v)
-			if err != nil {
-				return PairingPayload{}, errors.New("配对版本号无效")
-			}
-			p.Version = n
-		}
-		if portStr := strings.TrimSpace(q.Get("port")); portStr != "" {
-			port, err := strconv.Atoi(portStr)
-			if err != nil || port <= 0 || port > 65535 {
-				return PairingPayload{}, errors.New("配对端口无效")
-			}
-			p.Port = port
-		}
-	}
-
-	// Reject embedded control characters (e.g. %0a, %0d, NUL) BEFORE trimming.
-	if hasControlChar(p.Host) || hasControlChar(p.User) || hasControlChar(p.Fingerprint) {
-		return PairingPayload{}, errors.New("配对内容包含非法控制字符")
-	}
-
-	p.Host = strings.TrimSpace(p.Host)
-	p.User = strings.TrimSpace(p.User)
-	p.Label = strings.TrimSpace(p.Label)
-	p.Fingerprint = strings.TrimSpace(p.Fingerprint)
-	p.Key = strings.TrimSpace(p.Key)
-
-	if p.Version == 0 {
-		p.Version = 1
-	}
-	if p.Version != 1 {
-		return PairingPayload{}, fmt.Errorf("不支持的配对协议版本 v=%d", p.Version)
-	}
-	if p.Host == "" {
-		return PairingPayload{}, errors.New("配对内容缺少主机地址 host")
-	}
-	if !isSafeHostOrUser(p.Host) {
-		return PairingPayload{}, errors.New("配对主机地址包含非法字符")
-	}
-	if p.User != "" && !isSafeHostOrUser(p.User) {
-		return PairingPayload{}, errors.New("配对用户名包含非法字符")
-	}
-	if p.Fingerprint != "" && !strings.HasPrefix(p.Fingerprint, "SHA256:") {
-		return PairingPayload{}, errors.New("主机指纹格式无效（应以 SHA256: 开头）")
-	}
-	if p.Port == 0 {
-		p.Port = 22
-	}
-	if p.Label == "" {
-		p.Label = p.Host
-	}
-	return p, nil
-}
-
-func hasControlChar(s string) bool {
-	for _, r := range s {
-		if r < 0x20 || r == 0x7f {
-			return true
-		}
-	}
-	return false
-}
-
-func isSafeHostOrUser(s string) bool {
-	for _, r := range s {
-		if r <= 0x20 || r == 0x7f || r == '/' || r == '@' || r == '\\' {
-			return false
-		}
-	}
-	return true
-}
 
 // GenerateED25519Key creates a fresh OpenSSH ed25519 keypair for passwordless auth.
 func GenerateED25519Key() (privPEM, pubLine string, err error) {
@@ -158,10 +35,15 @@ func GenerateED25519Key() (privPEM, pubLine string, err error) {
 	return privPEM, pubLine, nil
 }
 
-// AuthorizedKeysCommand formats a single-line shell command to authorize pubLine on a remote host.
+// addKeyLine adds the key in $k to the account's authorized_keys once. A key already there is left as
+// it is, and a last line without its newline gets one first, so the new key never glues onto it.
+const addKeyLine = `mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && ` +
+	`{ grep -qxF "$k" ~/.ssh/authorized_keys || { [ -z "$(tail -c1 ~/.ssh/authorized_keys)" ] || echo >> ~/.ssh/authorized_keys; printf '%s\n' "$k" >> ~/.ssh/authorized_keys; }; }`
+
+// AuthorizedKeysCommand formats a single-line shell command that authorizes pubLine on a remote host.
 func AuthorizedKeysCommand(pubLine string) string {
 	clean := strings.TrimSpace(pubLine)
-	return fmt.Sprintf(`mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo %q >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys`, clean)
+	return `k='` + strings.ReplaceAll(clean, `'`, `'\''`) + `' && ` + addKeyLine
 }
 
 // TOFURecord stores one pinned SSH host key fingerprint.
@@ -307,8 +189,19 @@ func (s *TOFUStore) Revoke(hostID string) {
 	}
 }
 
+// pinnedListed reports whether fp is one of pinned's comma-separated fingerprints: a machine has a
+// key of each type, and the dial may settle on any of them.
+func pinnedListed(pinned, fp string) bool {
+	for _, p := range strings.Split(pinned, ",") {
+		if strings.TrimSpace(p) == fp {
+			return true
+		}
+	}
+	return false
+}
+
 // NewTOFUCallback returns an ssh.HostKeyCallback enforcing silent first-connect TOFU,
-// strict pre-pin verification when pinnedFP is provided (e.g. via QR), and hard-block
+// strict pre-pin verification when pinnedFP is provided (typed in, or read through a relay), and hard-block
 // with *HostKeyMismatchError whenever a host's fingerprint changes.
 func NewTOFUCallback(store *TOFUStore, hostID, pinnedFP string) ssh.HostKeyCallback {
 	if store == nil {
@@ -332,7 +225,7 @@ func NewTOFUCallback(store *TOFUStore, hostID, pinnedFP string) ssh.HostKeyCallb
 			}
 			return nil
 		}
-		if pinnedFP != "" && pinnedFP != gotFP {
+		if pinnedFP != "" && !pinnedListed(pinnedFP, gotFP) {
 			return &HostKeyMismatchError{
 				HostID:   keyID,
 				Address:  hostname,

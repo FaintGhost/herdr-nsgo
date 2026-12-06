@@ -300,7 +300,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		OnPress:   func(core.PressEvent) { showSwitcher.Set(true) },
 		Style: core.Style{
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			MinWidth:   core.Pt(0),
 			MinHeight:  core.Pt(Tokens.SizeTouch),
 			Direction:  core.Row,
@@ -311,7 +311,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		Children: []core.Node{
 			core.View{
 				Style: core.Style{
-					FlexShrink:     0,
+					FlexShrink:     core.NoShrink,
 					Width:          core.Pt(12),
 					Height:         core.Pt(12),
 					AlignItems:     core.AlignCenter,
@@ -355,12 +355,20 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				ContentFunc: func() string { return curTerm().Terminal.Label() },
 				MaxLines:    1,
 				Style: core.Style{
-					FlexShrink: 1,
+					FlexShrink: core.Shrink(1),
 					MinWidth:   core.Pt(0),
 					FontSize:   Tokens.FontSession,
 					FontWeight: core.FontWeightSemibold,
 				},
 				StyleFunc: ui.Colored(func() core.Color { return a.paletteOf(cx).Text }),
+			},
+			core.Text{
+				TestID:      "session-route-tag",
+				ContentFunc: func() string { return a.routeTag(curTerm()) },
+				MaxLines:    1,
+				StyleFunc: func() core.Style {
+					return core.Style{FlexShrink: core.NoShrink, Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontMonoMeta, FontFamily: a.MonoFontFamily()}
+				},
 			},
 			ui.Icon(lucide.ChevronDown, 13, func() core.Color { return a.paletteOf(cx).TextMuted }),
 		},
@@ -374,7 +382,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				bw = 1
 			}
 			return core.Style{
-				FlexShrink:   0,
+				FlexShrink:   core.NoShrink,
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
 				Background:   pal.SurfaceRaised,
@@ -547,7 +555,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					Style: core.Style{
 						Width:          core.Pt(34),
 						Height:         core.Pt(34),
-						FlexShrink:     0,
+						FlexShrink:     core.NoShrink,
 						CornerRadius:   17,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
@@ -570,7 +578,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 						Style: core.Style{
 							Width:          core.Pt(34),
 							Height:         core.Pt(34),
-							FlexShrink:     0,
+							FlexShrink:     core.NoShrink,
 							CornerRadius:   17,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
@@ -591,7 +599,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					Style: core.Style{
 						Width:          core.Pt(34),
 						Height:         core.Pt(34),
-						FlexShrink:     0,
+						FlexShrink:     core.NoShrink,
 						CornerRadius:   17,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
@@ -846,7 +854,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			pal := a.paletteOf(cx)
 			return core.Style{
 				FlexGrow:   1,
-				FlexShrink: 1,
+				FlexShrink: core.Shrink(1),
 				MinHeight:  core.Pt(0),
 				Position:   core.Relative,
 				Background: pal.Bg,
@@ -899,7 +907,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 						},
 						Children: []core.Node{
 							core.View{
-								Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+								Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 								Children: []core.Node{
 									ui.Input{
 										TestID:      "session-search-input",
@@ -992,7 +1000,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			// (Absolute full-bleed + VisibilityHidden), so toggling 聊天 <-> 终端 runs ZERO Yoga re-layout
 			// and ZERO view remount — flipping native View visibility in <1ms!
 			core.View{
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Position: core.Relative, Overflow: core.Hidden, Animated: contentFade},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Position: core.Relative, Overflow: core.Hidden, Animated: contentFade},
 				Children: []core.Node{
 					// Layer 1: Chat View (uses DisplayNone when in VT mode so Android View.GONE never blocks VT touches)
 					core.View{
@@ -1095,7 +1103,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 											pal := a.paletteOf(cx)
 											return core.Style{
 												FlexGrow:   1,
-												FlexShrink: 1,
+												FlexShrink: core.Shrink(1),
 												MinWidth:   core.Pt(0),
 												Color:      pal.TextMuted,
 												FontSize:   Tokens.FontMonoMeta,
@@ -1128,7 +1136,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 								},
 							},
 							core.View{
-								Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Position: core.Relative, Overflow: core.Hidden},
+								Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Position: core.Relative, Overflow: core.Hidden},
 								Children: []core.Node{
 									core.Each(
 										func() []*SessionTerminal {
@@ -1260,7 +1268,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 														StyleFunc: func() core.Style {
 															return core.Style{
 																FlexGrow:   1,
-																FlexShrink: 1,
+																FlexShrink: core.Shrink(1),
 																MinWidth:   core.Pt(0),
 																Color:      a.paletteOf(cx).TextSecondary,
 																FontSize:   Tokens.FontMonoMeta,
@@ -1324,7 +1332,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 												Style: core.Style{
 													Width:          core.Pt(32),
 													Height:         core.Pt(34),
-													FlexShrink:     0,
+													FlexShrink:     core.NoShrink,
 													AlignItems:     core.AlignCenter,
 													JustifyContent: core.JustifyCenter,
 												},
@@ -1336,7 +1344,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 											Children: []core.Node{
 												ghost("session-upload-btn", "更多输入操作", lucide.Plus, 18, uploadAction),
 												core.View{
-													Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+													Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 													Children: []core.Node{composerEditor(cx)},
 												},
 												ghost("composer-voice-btn", "语音输入", lucide.Mic, 16, func() {
@@ -1393,7 +1401,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 										showSnippets.Set(true)
 									}),
 									core.View{
-										Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+										Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 										Children: []core.Node{composerEditor(cx)},
 									},
 									sendOrInterruptNode(cx),
@@ -1468,7 +1476,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									core.View{
 										StyleFunc: func() core.Style {
 											return core.Style{
-												FlexShrink:   0,
+												FlexShrink:   core.NoShrink,
 												Width:        core.Pt(8),
 												Height:       core.Pt(8),
 												CornerRadius: 4,
@@ -1477,7 +1485,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 										},
 									},
 									core.View{
-										Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: core.Points(2)},
+										Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: core.Points(2)},
 										Children: []core.Node{
 											core.Text{
 												MaxLines: 1,
@@ -1508,7 +1516,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 											return core.Icon{
 												SVG: iconCheck,
 												StyleFunc: func() core.Style {
-													return core.Style{Width: core.Pt(16), Height: core.Pt(16), FlexShrink: 0, Color: a.paletteOf(cx).Text}
+													return core.Style{Width: core.Pt(16), Height: core.Pt(16), FlexShrink: core.NoShrink, Color: a.paletteOf(cx).Text}
 												},
 											}
 										}
@@ -1835,7 +1843,7 @@ func sessionModeSegmentBtn(cx *core.Scope, a *App, testID, label string, activeF
 				bg = pal.Surface
 			}
 			return core.Style{
-				FlexShrink:     0,
+				FlexShrink:     core.NoShrink,
 				MinHeight:      core.Pt(26),
 				Padding:        core.Symmetric(core.Points(3), core.Points(11)),
 				CornerRadius:   Tokens.RadiusPill,

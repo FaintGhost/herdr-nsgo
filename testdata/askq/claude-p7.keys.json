@@ -1,0 +1,65 @@
+{
+ "addr": "t6n",
+ "steps": [
+  {
+   "step": "initial",
+   "status": {
+    "app": "claude-code",
+    "kind": "question",
+    "msg": "answer: Which color should the badge use? (Red · Green · Blue)",
+    "state": "blocked"
+   },
+   "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Pro\n ▝▝   ▝▝   /Volumes/ExternalSSD/workspace/herdr-nsgo\n\n\n❯ This is a UI test rr-c-p7. Call the AskUserQuestion tool exactly once, passing exactly this JSON\n  as its input, without changing any text. Do not call any other tool and do not write anything\n  before the call. After the tool returns, reply with only the word DONE.\n  {\"questions\": [{\"question\": \"Which color should the badge use?\", \"header\": \"Color\",\n  \"multiSelect\": false, \"options\": [{\"label\": \"Red\", \"description\": \"Warm and loud\"}, {\"label\":\n  \"Green\", \"description\": \"Calm\"}, {\"label\": \"Blue\", \"description\": \"Cool\"}]}, {\"question\": \"Which\n  sizes should we ship?\", \"header\": \"Sizes\", \"multiSelect\": true, \"options\": [{\"label\": \"Small\",\n  \"description\": \"For phones\"}, {\"label\": \"Medium\", \"description\": \"For tablets\"}, {\"label\":\n  \"Large\", \"description\": \"For desktops\"}]}]}\n\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n←  ☐ Color  ☐ Sizes  ✔ Submit  →\n\nWhich color should the badge use?\n\n❯ 1. Red\n     Warm and loud\n  2. Green\n     Calm\n  3. Blue\n     Cool\n  4. Type something.\n────────────────────────────────────────────────────────────────────────────────────────────────────\n  5. Chat about this\n\nEnter to select · Tab/Arrow keys to navigate · Esc to cancel"
+  },
+  {
+   "step": "2",
+   "status": {
+    "app": "claude-code",
+    "kind": "question",
+    "msg": "answer: Which color should the badge use? (Red · Green · Blue)",
+    "state": "blocked"
+   },
+   "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Pro\n ▝▝   ▝▝   /Volumes/ExternalSSD/workspace/herdr-nsgo\n\n\n❯ This is a UI test rr-c-p7. Call the AskUserQuestion tool exactly once, passing exactly this JSON\n  as its input, without changing any text. Do not call any other tool and do not write anything\n  before the call. After the tool returns, reply with only the word DONE.\n  {\"questions\": [{\"question\": \"Which color should the badge use?\", \"header\": \"Color\",\n  \"multiSelect\": false, \"options\": [{\"label\": \"Red\", \"description\": \"Warm and loud\"}, {\"label\":\n  \"Green\", \"description\": \"Calm\"}, {\"label\": \"Blue\", \"description\": \"Cool\"}]}, {\"question\": \"Which\n  sizes should we ship?\", \"header\": \"Sizes\", \"multiSelect\": true, \"options\": [{\"label\": \"Small\",\n  \"description\": \"For phones\"}, {\"label\": \"Medium\", \"description\": \"For tablets\"}, {\"label\":\n  \"Large\", \"description\": \"For desktops\"}]}]}\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n←  ☒ Color  ☐ Sizes  ✔ Submit  →\n\nWhich sizes should we ship?\n\n❯ 1. [ ] Small\n         For phones\n  2. [ ] Medium\n         For tablets\n  3. [ ] Large\n         For desktops\n  4. [ ] Type something\n     Submit\n────────────────────────────────────────────────────────────────────────────────────────────────────\n  5. Chat about this\n\nEnter to select · Tab/Arrow keys to navigate · Esc to cancel"
+  },
+  {
+   "step": "1",
+   "status": {
+    "app": "claude-code",
+    "kind": "question",
+    "msg": "answer: Which color should the badge use? (Red · Green · Blue)",
+    "state": "blocked"
+   },
+   "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Pro\n ▝▝   ▝▝   /Volumes/ExternalSSD/workspace/herdr-nsgo\n\n\n❯ This is a UI test rr-c-p7. Call the AskUserQuestion tool exactly once, passing exactly this JSON\n  as its input, without changing any text. Do not call any other tool and do not write anything\n  before the call. After the tool returns, reply with only the word DONE.\n  {\"questions\": [{\"question\": \"Which color should the badge use?\", \"header\": \"Color\",\n  \"multiSelect\": false, \"options\": [{\"label\": \"Red\", \"description\": \"Warm and loud\"}, {\"label\":\n  \"Green\", \"description\": \"Calm\"}, {\"label\": \"Blue\", \"description\": \"Cool\"}]}, {\"question\": \"Which\n  sizes should we ship?\", \"header\": \"Sizes\", \"multiSelect\": true, \"options\": [{\"label\": \"Small\",\n  \"description\": \"For phones\"}, {\"label\": \"Medium\", \"description\": \"For tablets\"}, {\"label\":\n  \"Large\", \"description\": \"For desktops\"}]}]}\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n←  ☒ Color  ☒ Sizes  ✔ Submit  →\n\nWhich sizes should we ship?\n\n❯ 1. [✔] Small\n         For phones\n  2. [ ] Medium\n         For tablets\n  3. [ ] Large\n         For desktops\n  4. [ ] Type something\n     Submit\n────────────────────────────────────────────────────────────────────────────────────────────────────\n  5. Chat about this\n\nEnter to select · Tab/Arrow keys to navigate · Esc to cancel"
+  },
+  {
+   "step": "3",
+   "status": {
+    "app": "claude-code",
+    "kind": "question",
+    "msg": "answer: Which color should the badge use? (Red · Green · Blue)",
+    "state": "blocked"
+   },
+   "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Pro\n ▝▝   ▝▝   /Volumes/ExternalSSD/workspace/herdr-nsgo\n\n\n❯ This is a UI test rr-c-p7. Call the AskUserQuestion tool exactly once, passing exactly this JSON\n  as its input, without changing any text. Do not call any other tool and do not write anything\n  before the call. After the tool returns, reply with only the word DONE.\n  {\"questions\": [{\"question\": \"Which color should the badge use?\", \"header\": \"Color\",\n  \"multiSelect\": false, \"options\": [{\"label\": \"Red\", \"description\": \"Warm and loud\"}, {\"label\":\n  \"Green\", \"description\": \"Calm\"}, {\"label\": \"Blue\", \"description\": \"Cool\"}]}, {\"question\": \"Which\n  sizes should we ship?\", \"header\": \"Sizes\", \"multiSelect\": true, \"options\": [{\"label\": \"Small\",\n  \"description\": \"For phones\"}, {\"label\": \"Medium\", \"description\": \"For tablets\"}, {\"label\":\n  \"Large\", \"description\": \"For desktops\"}]}]}\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n←  ☒ Color  ☒ Sizes  ✔ Submit  →\n\nWhich sizes should we ship?\n\n❯ 1. [✔] Small\n         For phones\n  2. [ ] Medium\n         For tablets\n  3. [✔] Large\n         For desktops\n  4. [ ] Type something\n     Submit\n────────────────────────────────────────────────────────────────────────────────────────────────────\n  5. Chat about this\n\nEnter to select · Tab/Arrow keys to navigate · Esc to cancel"
+  },
+  {
+   "step": "tab",
+   "status": {
+    "app": "claude-code",
+    "kind": "question",
+    "msg": "answer: Which color should the badge use? (Red · Green · Blue)",
+    "state": "blocked"
+   },
+   "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Pro\n ▝▝   ▝▝   /Volumes/ExternalSSD/workspace/herdr-nsgo\n\n\n❯ This is a UI test rr-c-p7. Call the AskUserQuestion tool exactly once, passing exactly this JSON\n  as its input, without changing any text. Do not call any other tool and do not write anything\n  before the call. After the tool returns, reply with only the word DONE.\n  {\"questions\": [{\"question\": \"Which color should the badge use?\", \"header\": \"Color\",\n  \"multiSelect\": false, \"options\": [{\"label\": \"Red\", \"description\": \"Warm and loud\"}, {\"label\":\n  \"Green\", \"description\": \"Calm\"}, {\"label\": \"Blue\", \"description\": \"Cool\"}]}, {\"question\": \"Which\n  sizes should we ship?\", \"header\": \"Sizes\", \"multiSelect\": true, \"options\": [{\"label\": \"Small\",\n  \"description\": \"For phones\"}, {\"label\": \"Medium\", \"description\": \"For tablets\"}, {\"label\":\n  \"Large\", \"description\": \"For desktops\"}]}]}\n\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n←  ☒ Color  ☒ Sizes  ✔ Submit  →\n\nReview your answers\n\n ● Which color should the badge use?\n   → Green\n ● Which sizes should we ship?\n   → Small, Large\n\n❯ 1. Submit answers\n  2. Cancel"
+  },
+  {
+   "step": "final",
+   "status": {
+    "app": "claude-code",
+    "kind": "question",
+    "msg": "answer: Which color should the badge use? (Red · Green · Blue)",
+    "state": "blocked"
+   },
+   "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Pro\n ▝▝   ▝▝   /Volumes/ExternalSSD/workspace/herdr-nsgo\n\n\n❯ This is a UI test rr-c-p7. Call the AskUserQuestion tool exactly once, passing exactly this JSON\n  as its input, without changing any text. Do not call any other tool and do not write anything\n  before the call. After the tool returns, reply with only the word DONE.\n  {\"questions\": [{\"question\": \"Which color should the badge use?\", \"header\": \"Color\",\n  \"multiSelect\": false, \"options\": [{\"label\": \"Red\", \"description\": \"Warm and loud\"}, {\"label\":\n  \"Green\", \"description\": \"Calm\"}, {\"label\": \"Blue\", \"description\": \"Cool\"}]}, {\"question\": \"Which\n  sizes should we ship?\", \"header\": \"Sizes\", \"multiSelect\": true, \"options\": [{\"label\": \"Small\",\n  \"description\": \"For phones\"}, {\"label\": \"Medium\", \"description\": \"For tablets\"}, {\"label\":\n  \"Large\", \"description\": \"For desktops\"}]}]}\n\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n←  ☒ Color  ☒ Sizes  ✔ Submit  →\n\nReview your answers\n\n ● Which color should the badge use?\n   → Green\n ● Which sizes should we ship?\n   → Small, Large\n\n❯ 1. Submit answers\n  2. Cancel"
+  }
+ ]
+}

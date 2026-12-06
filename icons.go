@@ -15,7 +15,7 @@ var (
 	iconPlus     = lucide.Plus()
 	iconSearch   = lucide.Search()
 	iconMore     = lucide.Ellipsis()
-	iconQR       = lucide.QrCode()
+	iconKey      = lucide.KeyRound()
 	iconImage    = lucide.Image()
 	iconSnippets = lucide.Zap()
 	iconSend     = lucide.ArrowUp()

@@ -190,10 +190,13 @@ func (s *AttachStream) SendCredit(bytes uint32) error {
 	return s.client.writeFrame(s.ch, FrameCredit, body[:])
 }
 
-// Close detaches this stream by sending a CLOSE frame and unblocking any reader.
+// Close detaches this stream by sending a CLOSE frame and unblocking any reader. The frame is written
+// after the once, not in it: a failed write ends the link, and the link's end closes its streams
+// through this same once, so writing inside it deadlocks with a link dying at that moment.
 func (s *AttachStream) Close() error {
-	var err error
+	first := false
 	s.once.Do(func() {
+		first = true
 		s.mu.Lock()
 		s.closed = true
 		if s.readErr == nil {
@@ -202,9 +205,11 @@ func (s *AttachStream) Close() error {
 		s.cond.Broadcast()
 		s.mu.Unlock()
 		s.client.removeStream(s.ch)
-		err = s.client.writeFrame(s.ch, FrameClose, nil)
 	})
-	return err
+	if !first {
+		return nil
+	}
+	return s.client.writeFrame(s.ch, FrameClose, nil)
 }
 
 const maxStreamBuffer = 4 << 20

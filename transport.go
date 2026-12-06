@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"os/exec"
 	"strings"
@@ -21,12 +22,18 @@ type conn struct {
 	closers     []func() error
 }
 
+// Close runs the closers first: over SSH the first is the client's, which closes the TCP socket.
+// Closing stdin or the session first would queue behind a write stuck on a full socket buffer, as
+// both go through the SSH transport's write lock.
 func (c *conn) Close() error {
-	err := c.ReadWriteCloser.Close()
+	var err error
 	for _, f := range c.closers {
 		if e := f(); e != nil && err == nil {
 			err = e
 		}
+	}
+	if e := c.ReadWriteCloser.Close(); e != nil && err == nil {
+		err = e
 	}
 	return err
 }
@@ -35,8 +42,16 @@ func sshConnectCommand() string {
 	return `sh -c 'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; p=$(command -v hc || command -v herdr-core) || { echo "hc / herdr-core is not installed here" >&2; exit 127; }; exec "$p" connect'`
 }
 
-// dialSSH runs `hc connect` on the far side using TOFU host key pinning.
-func dialSSH(h Host, tofu *TOFUStore) (io.ReadWriteCloser, error) {
+// sshConnectTimeout bounds the TCP connect; sshSetupTimeout then bounds the handshake, the login
+// and starting `hc connect`, which a peer that accepts and says nothing would hold forever.
+const (
+	sshConnectTimeout = 15 * time.Second
+	sshSetupTimeout   = 20 * time.Second
+)
+
+// dialSSH runs `hc connect` on the far side using TOFU host key pinning. Cancelling ctx ends the
+// dial at any point. Every dial leaves one log line with its phases' timings.
+func dialSSH(ctx context.Context, h Host, tofu *TOFUStore) (io.ReadWriteCloser, error) {
 	auth, err := authFor(h)
 	if err != nil {
 		return nil, err
@@ -45,40 +60,87 @@ func dialSSH(h Host, tofu *TOFUStore) (io.ReadWriteCloser, error) {
 		User:            h.User,
 		Auth:            auth,
 		HostKeyCallback: NewTOFUCallback(tofu, h.EffectiveID(), h.PinnedFP),
-		Timeout:         15 * time.Second,
 	}
 	addr := withPort(h.Target)
-	client, err := ssh.Dial("tcp", addr, cfg)
+	d := newDialLog(addr)
+	nc, err := (&net.Dialer{Timeout: sshConnectTimeout}).DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return nil, fmt.Errorf("ssh %s: %w", addr, err)
+		return nil, d.failed(ctx, fmt.Errorf("ssh %s: %w", addr, err))
 	}
+	d.next("ssh")
+	_ = nc.SetDeadline(time.Now().Add(sshSetupTimeout))
+	stop := context.AfterFunc(ctx, func() { _ = nc.Close() })
+	defer stop()
+	sc, chans, reqs, err := ssh.NewClientConn(nc, addr, cfg)
+	if err != nil {
+		return nil, d.failed(ctx, fmt.Errorf("ssh %s: %w", addr, err))
+	}
+	client := ssh.NewClient(sc, chans, reqs)
+	d.next("hc connect")
 	sess, err := client.NewSession()
 	if err != nil {
 		client.Close()
-		return nil, fmt.Errorf("ssh session: %w", err)
+		return nil, d.failed(ctx, fmt.Errorf("ssh session: %w", err))
 	}
 	stdin, err := sess.StdinPipe()
 	if err != nil {
-		sess.Close()
 		client.Close()
-		return nil, err
+		return nil, d.failed(ctx, err)
 	}
 	stdout, err := sess.StdoutPipe()
 	if err != nil {
-		sess.Close()
 		client.Close()
-		return nil, err
+		return nil, d.failed(ctx, err)
 	}
 	if err := sess.Start(sshConnectCommand()); err != nil {
-		sess.Close()
 		client.Close()
-		return nil, fmt.Errorf("running `hc connect` on the host: %w", err)
+		return nil, d.failed(ctx, fmt.Errorf("running `hc connect` on the host: %w", err))
 	}
+	if !stop() {
+		client.Close()
+		return nil, d.failed(ctx, nil)
+	}
+	_ = nc.SetDeadline(time.Time{})
+	d.done()
 	return &conn{
 		ReadWriteCloser: readWrite{stdout, stdin},
 		dialPreview:     client.DialContext,
-		closers:         []func() error{sess.Close, client.Close},
+		closers:         []func() error{client.Close, sess.Close},
 	}, nil
+}
+
+// dialLog times a dial's phases for the line it leaves in the log.
+type dialLog struct {
+	addr, phase string
+	start, at   time.Time
+	took        []string
+}
+
+func newDialLog(addr string) *dialLog {
+	now := time.Now()
+	return &dialLog{addr: addr, phase: "tcp", start: now, at: now}
+}
+
+func (d *dialLog) next(phase string) {
+	now := time.Now()
+	d.took = append(d.took, fmt.Sprintf("%s %dms", d.phase, now.Sub(d.at).Milliseconds()))
+	d.phase, d.at = phase, now
+}
+
+func (d *dialLog) done() {
+	d.next("")
+	log.Printf("hc dial %s: %s", d.addr, strings.Join(d.took, ", "))
+}
+
+// failed logs where the dial stopped. A dial ended by its context says so, whatever error the
+// closed socket gave.
+func (d *dialLog) failed(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		err = fmt.Errorf("ssh %s: %w", d.addr, ctx.Err())
+	}
+	d.next(d.phase)
+	log.Printf("hc dial %s failed in %s after %dms (%s): %v", d.addr, d.phase, time.Since(d.start).Milliseconds(), strings.Join(d.took, ", "), err)
+	return err
 }
 
 // withPort adds SSH's port when a host names none, so "box" and
@@ -178,16 +240,16 @@ func dialLocal() (io.ReadWriteCloser, error) {
 }
 
 // DialWithTOFU opens the transport a host names using tofu host-key verification.
-func DialWithTOFU(h Host, tofu *TOFUStore) (io.ReadWriteCloser, error) {
+func DialWithTOFU(ctx context.Context, h Host, tofu *TOFUStore) (io.ReadWriteCloser, error) {
 	if h.Target == "" || h.Target == "local" {
 		return dialLocal()
 	}
-	return dialSSH(h, tofu)
+	return dialSSH(ctx, h, tofu)
 }
 
 // Dial opens the transport a host names using an ephemeral TOFU store.
 func Dial(h Host) (io.ReadWriteCloser, error) {
-	return DialWithTOFU(h, nil)
+	return DialWithTOFU(context.Background(), h, nil)
 }
 
 // readWrite pairs a reader and a writer into one stream.

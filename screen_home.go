@@ -128,7 +128,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 			},
 			Children: []core.Node{
 				core.View{
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 					Children: []core.Node{
 						SessionRow(cx, a, func() AggregatedTerminal { return item().Primary }, func() bool {
 							return u.activeSession.Get() == item().Primary.Key
@@ -143,7 +143,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 						return core.View{
 							Style: core.Style{
 								Padding:    core.Edges{Right: 10, Left: 2},
-								FlexShrink: 0,
+								FlexShrink: core.NoShrink,
 							},
 							Children: []core.Node{
 								core.Icon{
@@ -414,7 +414,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 			pal := a.paletteOf(cx)
 			return core.Style{
 				FlexGrow:   1,
-				FlexShrink: 1,
+				FlexShrink: core.Shrink(1),
 				MinHeight:  core.Pt(0),
 				Background: pal.Bg,
 			}
@@ -515,11 +515,11 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 				},
 			},
 			// Main scrollable feed wrapped in dragdrop.Area for long-press drag-to-reorder
-			core.View{TestID: "home-rise-feed", Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Animated: homeRise(cx, rising, 2)}, Children: []core.Node{dragdrop.Area{
+			core.View{TestID: "home-rise-feed", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Animated: homeRise(cx, rising, 2)}, Children: []core.Node{dragdrop.Area{
 				Children: []core.Node{
 					core.Scroll{
 						EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
-						Style:       core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+						Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 						Children: []core.Node{
 							core.View{
 								Style: core.Style{

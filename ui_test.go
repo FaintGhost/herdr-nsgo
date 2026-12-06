@@ -1,7 +1,11 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
+	"errors"
+	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -78,6 +82,9 @@ func TestUIOnboardingColdStartAndManualAdd(t *testing.T) {
 	// 0 hosts -> cold-start onboarding screen.
 	app.Find("id:screen-onboarding")
 	app.Find("text:连接你的第一台 herdr 机器")
+	if n := len(app.Query("id:onboarding-qr-btn")) + len(app.Query("text:/扫码|配对码/")); n != 0 {
+		t.Fatal("onboarding still offers QR pairing")
+	}
 
 	// Tap manual add -> opens add instance form.
 	app.Press("id:onboarding-manual-btn")
@@ -131,7 +138,7 @@ func TestUIInboxReactiveSearchFilter(t *testing.T) {
 	}
 }
 
-func TestUIInstancesPoolTOFUAndQR(t *testing.T) {
+func TestUIInstancesPoolTOFU(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		_, node := testSeededApp(cx)
 		return node
@@ -143,12 +150,11 @@ func TestUIInstancesPoolTOFUAndQR(t *testing.T) {
 	app.Find("text:mac-mini")
 	app.Find("text:SHA256:krFake")
 
-	// Open QR pairing modal and verify paste input exists.
-	app.Press("id:instances-qr-btn")
-	app.Find("id:qr-modal")
-	app.Type("id:qr-paste-input", "herdr://pair?v=1&host=100.1.2.3&port=22&user=alice&label=studio&fp=SHA256:abc123")
-	app.Press("id:qr-apply-btn")
-	app.Find("id:instance-card-studio")
+	// Machines are added over SSH, as the official app does: nothing offers a QR code no desktop shows.
+	if n := len(app.Query("id:instances-qr-btn")) + len(app.Query("text:/扫码/")); n != 0 {
+		t.Fatal("the instances page still offers QR pairing")
+	}
+	app.Find("id:instances-add-btn")
 }
 
 func TestUINewSessionSheetTemplatesAndShell(t *testing.T) {
@@ -959,14 +965,6 @@ func TestSyntaxHighlightingAndInboxCompletionReports(t *testing.T) {
 }
 
 func TestThemeAndMultiFontWorkshopAndOSC7501(t *testing.T) {
-	// 1. VTScreen direct OSC 7501 parsing
-	scr := NewVTScreen(80, 24)
-	scr.Write([]byte("\x1b]7501;{\"state\":\"working\",\"title\":\"编译中\",\"msg\":\"android_arm64\",\"progress\":65}\x07"))
-	oscSt := scr.OSCStatus()
-	if oscSt == nil || oscSt.State != "working" || oscSt.Title != "编译中" || oscSt.Progress == nil || *oscSt.Progress != 65 {
-		t.Fatalf("unexpected VTScreen OSC 7501 status: %+v", oscSt)
-	}
-
 	// 2. UI verification: OSC 7501 Title + Progress bar on Home + Theme Workshop + Fonts Workshop
 	var appRef *App
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
@@ -1130,5 +1128,188 @@ func TestStaleClaudeClearRotationSelfHealsAndClearsSpinner(t *testing.T) {
 	items := ctrl.Items()
 	if len(items) != 2 || items[1].Text != "正在处理最新 #664" {
 		t.Fatalf("expected stale working session to self-heal to new #664 JSONL, got %+v", items)
+	}
+}
+
+// A machine can be turned off for now from its card: the phone stops connecting to it and relaying
+// through it, and its card stays, saying so, with the switch to turn it back on.
+func TestInstancePauseSwitch(t *testing.T) {
+	var a *App
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		var node core.Node
+		a, node = testSeededApp(cx)
+		a.pool = NewCorePool(func(context.Context, Host) (io.ReadWriteCloser, error) { return nil, errors.New("offline in tests") }, func() {})
+		return node
+	}, nsgotest.Size(390, 844))
+	app.Press("id:tab-instances")
+	app.Press("id:inst-keep-kr")
+	for _, h := range a.Hosts() {
+		if h.ID == "kr" && h.IsEnabled() {
+			t.Fatal("turning the switch off left kr enabled")
+		}
+	}
+	app.Find("id:instance-paused-kr")
+	app.Find("text:/已暂时断开/")
+	app.Press("id:inst-keep-kr")
+	for _, h := range a.Hosts() {
+		if h.ID == "kr" && !h.IsEnabled() {
+			t.Fatal("turning the switch back on left kr off")
+		}
+	}
+	if n := len(app.Query("id:instance-paused-kr")); n != 0 {
+		t.Fatal("kr still shows as turned off")
+	}
+}
+
+// The session header says, quietly, which route the session takes and how fast it is.
+func TestSessionShowsRoute(t *testing.T) {
+	var a *App
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		var node core.Node
+		a, node = testSeededApp(cx)
+		a.routeViews.Set(map[string][]RouteView{"core-mac": {
+			{ID: "direct:mac@100.64.0.10:22", Instance: "mac", Address: "100.64.0.10:22", MedianMS: 32, Alive: true, Current: true},
+			{ID: "relay:kr", Relayed: true, Instance: "kr", MedianMS: 80, Alive: true},
+		}})
+		return node
+	}, nsgotest.Size(390, 844))
+	app.Press("id:session-row-mac::t1")
+	app.Find("id:screen-session")
+	if got := app.Find("id:session-route-tag").Text; got != "直连 · 32ms" {
+		t.Fatalf("route tag %q", got)
+	}
+	app.Post(func() {
+		a.routeViews.Set(map[string][]RouteView{"core-mac": {
+			{ID: "direct:mac@100.64.0.10:22", Instance: "mac", Address: "100.64.0.10:22", MedianMS: 140, Alive: true},
+			{ID: "relay:kr", Relayed: true, Instance: "kr", MedianMS: 80, Alive: true, Current: true},
+		}})
+	})
+	app.Settle()
+	if got := app.Find("id:session-route-tag").Text; got != "经 kr-prod · 80ms" {
+		t.Fatalf("route tag %q after the relay took over", got)
+	}
+}
+
+// Each machine's card lists its routes with their speed, the one in use marked, a dead one said so.
+func TestInstancesListRoutes(t *testing.T) {
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a, node := testSeededApp(cx)
+		a.routeViews.Set(map[string][]RouteView{"core-mac": {
+			{ID: "direct:mac@100.64.0.10:22", Instance: "mac", Address: "100.64.0.10:22", MedianMS: 32, Alive: true, Current: true},
+			{ID: "relay:kr", Relayed: true, Instance: "kr", MedianMS: 80, Alive: true},
+			{ID: "direct:mac@192.168.1.5:22", Instance: "mac", Address: "192.168.1.5:22"},
+		}})
+		return node
+	}, nsgotest.Size(390, 844))
+	app.Press("id:tab-instances")
+	app.Find("text:/^100\\.64\\.0\\.10:22 · 32ms · 在用$/")
+	app.Find("text:/^经 kr-prod · 80ms$/")
+	app.Find("text:/^192\\.168\\.1\\.5:22 · 连不上$/")
+}
+
+// A machine the Mac relays but the phone has no direct record of is offered on the Mac's card; one
+// tap looks it up through the Mac and opens the add form filled in, its host keys pinned.
+func TestSuggestPrefillsForm(t *testing.T) {
+	var a *App
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		var node core.Node
+		a, node = testSeededApp(cx)
+		snaps := a.instances.Get()
+		for i := range snaps {
+			if snaps[i].InstanceID == "mac" {
+				snaps[i].Machines = []MachineView{{Name: "us-contabo", ID: "core-us", Target: "us-contabo"}, {Name: "kr", ID: "core-kr"}}
+			}
+		}
+		a.instances.Set(snaps)
+		a.discover = func(via string, m MachineView) (Host, error) {
+			if via != "mac" || m.ID != "core-us" {
+				t.Errorf("looked up %s via %s", m.Name, via)
+			}
+			return hostFromFacts(m, machineFacts{User: "root", Port: 22,
+				Addresses: []string{"100.70.1.2:22", "203.0.113.9:22"}, Fingerprints: []string{"SHA256:edKey", "SHA256:ecKey"}}), nil
+		}
+		return node
+	}, nsgotest.Size(390, 844))
+	app.Press("id:tab-instances")
+	if n := len(app.Query("id:suggest-mac-kr")); n != 0 {
+		t.Fatal("kr is offered though the phone already reaches it directly")
+	}
+	app.ScrollIntoView("id:suggest-mac-us-contabo")
+	app.Press("id:suggest-mac-us-contabo")
+	app.WaitFor("id:instance-form", 3*time.Second)
+	for id, want := range map[string]string{"form-label": "us-contabo", "form-target": "100.70.1.2:22", "form-alt-targets": "203.0.113.9:22", "form-user": "root", "form-fp": "SHA256:edKey,SHA256:ecKey"} {
+		if got := app.Find("id:" + id).Text; got != want {
+			t.Errorf("%s = %q, want %q", id, got, want)
+		}
+	}
+	if n := len(app.Query("text:/没查到指纹/")); n != 0 {
+		t.Error("says no fingerprint was found, though two were")
+	}
+}
+
+// When the first direct try is refused for the phone's key, the form offers to authorize it through
+// the relay: it asks first, says which file on which machine changes, and adds the key only once.
+func TestAuthorizeViaRelayAsksFirst(t *testing.T) {
+	var a *App
+	var execs []ExecParams
+	authorized := false
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		var node core.Node
+		a, node = testSeededApp(cx)
+		snaps := a.instances.Get()
+		for i := range snaps {
+			if snaps[i].InstanceID == "mac" {
+				snaps[i].Machines = []MachineView{{Name: "us-contabo", ID: "core-us", Target: "us-contabo"}}
+			}
+		}
+		a.instances.Set(snaps)
+		a.discover = func(via string, m MachineView) (Host, error) {
+			return hostFromFacts(m, machineFacts{User: "root", Port: 22, Addresses: []string{"100.70.1.2:22"}}), nil
+		}
+		a.testConn = func(Host) (HelloResult, int64, error) {
+			if !authorized {
+				return HelloResult{}, 0, errors.New("ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey]")
+			}
+			return HelloResult{Version: "0.1.21", Core: CoreInfo{Name: "us-contabo"}}, 40, nil
+		}
+		a.relayExec = func(via string, p ExecParams) (ExecResult, error) {
+			if via != "mac" {
+				t.Errorf("ran through %q", via)
+			}
+			execs = append(execs, p)
+			authorized = true
+			code := int32(0)
+			return ExecResult{Code: &code}, nil
+		}
+		return node
+	}, nsgotest.Size(390, 844))
+	app.Press("id:tab-instances")
+	app.ScrollIntoView("id:suggest-mac-us-contabo")
+	app.Press("id:suggest-mac-us-contabo")
+	app.WaitFor("id:instance-form", 3*time.Second)
+	if n := len(app.Query("id:form-authorize-btn")); n != 0 {
+		t.Fatal("offers to authorize before anything was refused")
+	}
+	app.ScrollIntoView("id:form-test-btn")
+	app.Press("id:form-test-btn")
+	app.WaitFor("id:form-authorize-btn", 3*time.Second)
+	app.ScrollIntoView("id:form-authorize-btn")
+	app.Press("id:form-authorize-btn")
+	app.Find("id:authorize-confirm")
+	app.Find("text:/us-contabo.*~\\/\\.ssh\\/authorized_keys/")
+	app.Press("id:authorize-cancel")
+	if len(execs) != 0 {
+		t.Fatal("cancelling still wrote to the machine")
+	}
+	app.Press("id:form-authorize-btn")
+	app.Press("id:authorize-confirm-btn")
+	app.WaitFor("text:/^成功/", 3*time.Second)
+	if len(execs) != 1 {
+		t.Fatalf("%d writes, want one", len(execs))
+	}
+	p := execs[0]
+	key, _ := base64.StdEncoding.DecodeString(p.Input)
+	if p.On != "us-contabo" || !strings.Contains(p.Line, "grep -qxF") || strings.TrimSpace(string(key)) != strings.TrimSpace(a.localPubKey.Get()) {
+		t.Fatalf("authorized with %+v (key %q)", p, key)
 	}
 }

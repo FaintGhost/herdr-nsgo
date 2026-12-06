@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -44,6 +45,27 @@ func pressAnimStyle(v *core.AnimatedValue) *core.AnimatedStyle {
 }
 
 // AppName returns the detected agent/harness name from Status.App or Foreground.Name.
+// WorkingRecord is one of a terminal's subagents or background tasks that core reports working.
+type WorkingRecord struct{ ID, Title string }
+
+// WorkingRecords lists the subagents and background tasks core reports working for this terminal,
+// ordered by id so the list does not reshuffle between updates. A record without a title shows its id.
+func (t Terminal) WorkingRecords() []WorkingRecord {
+	var out []WorkingRecord
+	for id, r := range t.Records {
+		if r.State != "working" {
+			continue
+		}
+		title := strings.TrimSpace(r.Title)
+		if title == "" {
+			title = id
+		}
+		out = append(out, WorkingRecord{ID: id, Title: title})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
 func (t Terminal) AppName() string {
 	if t.Status != nil && t.Status.App != "" {
 		return t.Status.App
@@ -60,7 +82,7 @@ func HarnessIconBadge(cx *core.Scope, a *App, _ func() string) core.Node {
 		StyleFunc: func() core.Style {
 			pal := a.paletteOf(cx)
 			return core.Style{
-				FlexShrink:     0,
+				FlexShrink:     core.NoShrink,
 				Width:          core.Pt(24),
 				Height:         core.Pt(24),
 				CornerRadius:   Tokens.RadiusKey,
@@ -121,7 +143,7 @@ func HarnessBrandIcon(cx *core.Scope, a *App, termFn func() Terminal, keyStr str
 					return core.Style{
 						Width:      core.Pt(size),
 						Height:     core.Pt(size),
-						FlexShrink: 0,
+						FlexShrink: core.NoShrink,
 						Color:      a.paletteOf(cx).Text,
 					}
 				},
@@ -254,7 +276,7 @@ func StatusBadge(cx *core.Scope, a *App, stateFn func() string) core.Node {
 			pal := a.paletteOf(cx)
 			fg, _, _ := stateColor(pal, stateFn())
 			return core.Style{
-				FlexShrink: 0,
+				FlexShrink: core.NoShrink,
 				Color:      fg,
 				FontSize:   Tokens.FontMonoMeta,
 				FontWeight: core.FontWeightMedium,
@@ -306,7 +328,7 @@ func ActionButtonFunc(cx *core.Scope, a *App, testID string, textFn func() strin
 				bg = core.Transparent
 			}
 			return core.Style{
-				FlexShrink:     0,
+				FlexShrink:     core.NoShrink,
 				MinHeight:      core.Pt(Tokens.SizeTouch),
 				Padding:        core.Symmetric(Tokens.Space2, Tokens.Space4),
 				CornerRadius:   Tokens.RadiusCtrl,
@@ -357,7 +379,7 @@ func IconTap(cx *core.Scope, a *App, testID, label string, svg *core.SVG, onPres
 			}
 		},
 		Style: core.Style{
-			FlexShrink:     0,
+			FlexShrink:     core.NoShrink,
 			Width:          core.Pt(Tokens.SizeTouch),
 			Height:         core.Pt(Tokens.SizeTouch),
 			CornerRadius:   Tokens.RadiusCtrl,
@@ -409,7 +431,7 @@ func IconButton(cx *core.Scope, a *App, testID, label string, svg *core.SVG, pri
 		StyleFunc: func() core.Style {
 			pal := a.paletteOf(cx)
 			return core.Style{
-				FlexShrink:     0,
+				FlexShrink:     core.NoShrink,
 				Width:          core.Pt(36),
 				Height:         core.Pt(36),
 				CornerRadius:   Tokens.RadiusPill,
@@ -468,7 +490,7 @@ func FilterPill(cx *core.Scope, a *App, testID string, labelFn func() string, ac
 				bg = pal.Accent
 			}
 			return core.Style{
-				FlexShrink:   0,
+				FlexShrink:   core.NoShrink,
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
 				Gap:          core.Points(6),
@@ -643,7 +665,7 @@ func SessionRowWithDivider(cx *core.Scope, a *App, itemFn func() AggregatedTermi
 						Height:       core.Pt(8),
 						CornerRadius: 4,
 						Margin:       core.Edges{Top: 6},
-						FlexShrink:   0,
+						FlexShrink:   core.NoShrink,
 						Background:   stateDotColor(pal, itemFn().Terminal.StateWord()),
 					}
 				},
@@ -651,7 +673,7 @@ func SessionRowWithDivider(cx *core.Scope, a *App, itemFn func() AggregatedTermi
 			core.View{
 				Style: core.Style{
 					FlexGrow:   1,
-					FlexShrink: 1,
+					FlexShrink: core.Shrink(1),
 					MinWidth:   core.Pt(0),
 					Gap:        core.Points(3),
 				},
@@ -668,7 +690,7 @@ func SessionRowWithDivider(cx *core.Scope, a *App, itemFn func() AggregatedTermi
 							core.View{
 								Style: core.Style{
 									FlexGrow:   1,
-									FlexShrink: 1,
+									FlexShrink: core.Shrink(1),
 									MinWidth:   core.Pt(0),
 									Direction:  core.Row,
 									AlignItems: core.AlignCenter,
@@ -682,7 +704,7 @@ func SessionRowWithDivider(cx *core.Scope, a *App, itemFn func() AggregatedTermi
 										StyleFunc: func() core.Style {
 											return core.Style{
 												FlexGrow:   1,
-												FlexShrink: 1,
+												FlexShrink: core.Shrink(1),
 												MinWidth:   core.Pt(0),
 												Color:      a.paletteOf(cx).Text,
 												FontSize:   Tokens.FontRowTitle,
@@ -707,7 +729,7 @@ func SessionRowWithDivider(cx *core.Scope, a *App, itemFn func() AggregatedTermi
 									pal := a.paletteOf(cx)
 									fg, _, _ := stateColor(pal, itemFn().Terminal.StateWord())
 									return core.Style{
-										FlexShrink: 0,
+										FlexShrink: core.NoShrink,
 										Color:      fg,
 										FontSize:   Tokens.FontMonoMeta,
 										FontWeight: core.FontWeightMedium,
@@ -885,7 +907,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 							AlignItems: core.AlignCenter,
 							Gap:        Tokens.Space2,
 							FlexGrow:   1,
-							FlexShrink: 1,
+							FlexShrink: core.Shrink(1),
 							MinWidth:   core.Pt(0),
 						},
 						Children: []core.Node{
@@ -896,7 +918,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 										Width:        core.Pt(8),
 										Height:       core.Pt(8),
 										CornerRadius: 4,
-										FlexShrink:   0,
+										FlexShrink:   core.NoShrink,
 										Background:   stateDotColor(pal, itemFn().Terminal.StateWord()),
 									}
 								},
@@ -910,7 +932,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 								},
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FlexShrink: 1,
+										FlexShrink: core.Shrink(1),
 										MinWidth:   core.Pt(0),
 										Color:      a.paletteOf(cx).Text,
 										FontSize:   Tokens.FontRowTitle,
@@ -925,7 +947,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 								},
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FlexShrink: 1,
+										FlexShrink: core.Shrink(1),
 										MinWidth:   core.Pt(0),
 										Color:      a.paletteOf(cx).TextMuted,
 										FontSize:   Tokens.FontMonoMeta,
@@ -941,7 +963,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 							pal := a.paletteOf(cx)
 							fg, _, _ := stateColor(pal, itemFn().Terminal.StateWord())
 							return core.Style{
-								FlexShrink: 0,
+								FlexShrink: core.NoShrink,
 								Color:      fg,
 								FontSize:   Tokens.FontMonoMeta,
 								FontWeight: core.FontWeightMedium,
@@ -1005,7 +1027,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 									bg = pal.SurfaceRaised
 								}
 								return core.Style{
-									FlexShrink:     0,
+									FlexShrink:     core.NoShrink,
 									Height:         core.Pt(36),
 									Padding:        core.Symmetric(0, Tokens.Space3),
 									CornerRadius:   Tokens.RadiusCtrl,
@@ -1045,7 +1067,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 								},
 								Children: []core.Node{
 									core.View{
-										Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+										Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 										Children: []core.Node{
 											compactBtn("approve-allow-"+keyStr, "允许", ActionPrimary, func() {
 												a.InlineApprove(itemFn().Key, true)
@@ -1053,7 +1075,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 										},
 									},
 									core.View{
-										Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+										Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 										Children: []core.Node{
 											compactBtn("approve-deny-"+keyStr, "拒绝", ActionDanger, func() {
 												a.InlineApprove(itemFn().Key, false)
@@ -1073,7 +1095,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 										StyleFunc: func() core.Style {
 											pal := a.paletteOf(cx)
 											return core.Style{
-												FlexShrink:     0,
+												FlexShrink:     core.NoShrink,
 												Width:          core.Pt(36),
 												Height:         core.Pt(36),
 												CornerRadius:   Tokens.RadiusCtrl,
@@ -1095,12 +1117,12 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 							},
 							core.Show{
 								When: func() bool {
-									p, ok, _ := a.CachedPrompt(itemFn().Key)
-									return ok && p.Kind == PromptKindPermission && len(p.Options) >= 3
+									p, ok, _ := a.CachedPrompt(itemFn().Key, nil)
+									return ok && len(p.Options) >= 3
 								},
 								Then: func(cx *core.Scope) core.Node {
 									promptFn := func() InteractivePrompt {
-										p, _, _ := a.CachedPrompt(itemFn().Key)
+										p, _, _ := a.CachedPrompt(itemFn().Key, nil)
 										return p
 									}
 									return core.View{
@@ -1260,7 +1282,7 @@ func KeycapBar(cx *core.Scope, a *App, items []KeycapItem) core.Node {
 					bw = 0
 				}
 				return core.Style{
-					FlexShrink:     0,
+					FlexShrink:     core.NoShrink,
 					MinHeight:      core.Pt(Tokens.SizeKey),
 					MinWidth:       core.Pt(38),
 					Padding:        core.Symmetric(core.Points(6), core.Points(10)),
@@ -1349,9 +1371,9 @@ func topHeaderWith(cx *core.Scope, a *App, titleFn func() string, left core.Node
 		titleSize = Tokens.FontSession
 	}
 	// With something after it, the title keeps its width and that item shrinks instead.
-	var titleShrink float32 = 1
+	titleShrink := core.Shrink(1)
 	if afterTitle != nil {
-		titleShrink = 0
+		titleShrink = core.NoShrink
 	}
 	leftChildren = append(leftChildren, core.Text{
 		MaxLines:    1,
@@ -1401,7 +1423,7 @@ func topHeaderWith(cx *core.Scope, a *App, titleFn func() string, left core.Node
 							AlignItems: core.AlignCenter,
 							Gap:        Tokens.Space2,
 							FlexGrow:   1,
-							FlexShrink: 1,
+							FlexShrink: core.Shrink(1),
 							MinWidth:   core.Pt(0),
 						},
 						Children: leftChildren,
@@ -1411,7 +1433,7 @@ func topHeaderWith(cx *core.Scope, a *App, titleFn func() string, left core.Node
 							Direction:  core.Row,
 							AlignItems: core.AlignCenter,
 							Gap:        core.Points(2),
-							FlexShrink: 0,
+							FlexShrink: core.NoShrink,
 						},
 						Children: right,
 					},
@@ -1508,7 +1530,7 @@ func SheetListRowFunc(cx *core.Scope, a *App, testID string, titleFn, valueFn fu
 						if danger {
 							fg = pal.Danger
 						}
-						return core.Style{Width: core.Pt(18), Height: core.Pt(18), FlexShrink: 0, Color: fg}
+						return core.Style{Width: core.Pt(18), Height: core.Pt(18), FlexShrink: core.NoShrink, Color: fg}
 					},
 				})
 			}
@@ -1523,7 +1545,7 @@ func SheetListRowFunc(cx *core.Scope, a *App, testID string, titleFn, valueFn fu
 					}
 					return core.Style{
 						FlexGrow:   1,
-						FlexShrink: 1,
+						FlexShrink: core.Shrink(1),
 						MinWidth:   core.Pt(0),
 						Color:      fg,
 						FontSize:   Tokens.FontRowTitle,
@@ -1540,7 +1562,7 @@ func SheetListRowFunc(cx *core.Scope, a *App, testID string, titleFn, valueFn fu
 							ContentFunc: valueFn,
 							StyleFunc: func() core.Style {
 								return core.Style{
-									FlexShrink: 0,
+									FlexShrink: core.NoShrink,
 									Color:      a.paletteOf(cx).TextMuted,
 									FontSize:   Tokens.FontMonoMeta,
 									FontFamily: core.FontMonospace,
@@ -1554,7 +1576,7 @@ func SheetListRowFunc(cx *core.Scope, a *App, testID string, titleFn, valueFn fu
 				kids = append(kids, core.Icon{
 					SVG: iconChevronR,
 					StyleFunc: func() core.Style {
-						return core.Style{Width: core.Pt(15), Height: core.Pt(15), FlexShrink: 0, Color: a.paletteOf(cx).TextMuted}
+						return core.Style{Width: core.Pt(15), Height: core.Pt(15), FlexShrink: core.NoShrink, Color: a.paletteOf(cx).TextMuted}
 					},
 				})
 			}
@@ -1581,7 +1603,7 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 	// Sheet header: 18px title + circular 32x32 Lucide X close button (ui.Sheet renders the top drag handle)
 	children = append(children, core.View{
 		Style: core.Style{
-			FlexShrink:     0,
+			FlexShrink:     core.NoShrink,
 			Direction:      core.Row,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifySpaceBetween,
@@ -1593,7 +1615,7 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 				Content:  title,
 				StyleFunc: func() core.Style {
 					return core.Style{
-						FlexShrink: 1,
+						FlexShrink: core.Shrink(1),
 						MinWidth:   core.Pt(0),
 						Color:      a.paletteOf(cx).Text,
 						FontSize:   core.Points(18),
@@ -1612,7 +1634,7 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 				StyleFunc: func() core.Style {
 					pal := a.paletteOf(cx)
 					return core.Style{
-						FlexShrink:     0,
+						FlexShrink:     core.NoShrink,
 						Width:          core.Pt(32),
 						Height:         core.Pt(32),
 						CornerRadius:   Tokens.RadiusPill,
@@ -1634,24 +1656,28 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 	})
 	if len(header) > 0 {
 		children = append(children, core.View{
-			Style:    core.Style{FlexShrink: 0, Gap: Tokens.Space2},
+			Style:    core.Style{FlexShrink: core.NoShrink, Gap: Tokens.Space2},
 			Children: header,
 		})
 	}
-	children = append(children, core.Scroll{
-		HideIndicator: true,
-		EdgeEffects:   core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
-		Style:         core.Style{FlexShrink: 1, MinHeight: core.Pt(0)},
-		Children: []core.Node{
-			core.View{
-				Style:    core.Style{Gap: Tokens.Space3, Padding: core.Edges{Bottom: Tokens.Space3}},
-				Children: body,
+	// A sheet of fields and no body has no scroll: on Android a focused field inside it scrolls
+	// out of sight as the sheet rises with the keyboard.
+	if len(body) > 0 {
+		children = append(children, core.Scroll{
+			HideIndicator: true,
+			EdgeEffects:   core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
+			Style:         core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
+			Children: []core.Node{
+				core.View{
+					Style:    core.Style{Gap: Tokens.Space3, Padding: core.Edges{Bottom: Tokens.Space3}},
+					Children: body,
+				},
 			},
-		},
-	})
+		})
+	}
 	if len(footer) > 0 {
 		children = append(children, core.View{
-			Style:    core.Style{FlexShrink: 0, Gap: Tokens.Space2, Padding: core.Edges{Top: Tokens.Space1}},
+			Style:    core.Style{FlexShrink: core.NoShrink, Gap: Tokens.Space2, Padding: core.Edges{Top: Tokens.Space1}},
 			Children: footer,
 		})
 	}
@@ -1673,6 +1699,8 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 				Borders:      core.Edges{Top: 1, Left: 1, Right: 1},
 				BorderColor:  pal.Border,
 				Gap:          Tokens.Space3,
+				// The sheet's content rises above the software keyboard, its surface reaching under it.
+				PaddingEnv: core.EnvEdges{Bottom: core.EnvKeyboard},
 			}
 		},
 		Children: children,
@@ -1699,7 +1727,7 @@ func SyncStatusBanner(cx *core.Scope, a *App) core.Node {
 						Direction:    core.Row,
 						AlignItems:   core.AlignCenter,
 						Gap:          core.Points(6),
-						FlexShrink:   1,
+						FlexShrink:   core.Shrink(1),
 						MinWidth:     core.Pt(0),
 						Background:   pal.Surface,
 						BorderWidth:  1,
@@ -1723,7 +1751,7 @@ func SyncStatusBanner(cx *core.Scope, a *App) core.Node {
 						},
 						StyleFunc: func() core.Style {
 							return core.Style{
-								FlexShrink: 1,
+								FlexShrink: core.Shrink(1),
 								MinWidth:   core.Pt(0),
 								Color:      a.paletteOf(cx).TextSecondary,
 								FontSize:   Tokens.FontMonoMeta,
@@ -1948,7 +1976,7 @@ func FloatingToastOverlay(cx *core.Scope, a *App) core.Node {
 										Background:     bg,
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
-										FlexShrink:     0,
+										FlexShrink:     core.NoShrink,
 									}
 								},
 								Children: []core.Node{
@@ -2009,7 +2037,7 @@ func FloatingToastOverlay(cx *core.Scope, a *App) core.Node {
 										FontSize:   Tokens.FontCaption,
 										FontWeight: core.FontWeightMedium,
 										LineHeight: 18,
-										FlexShrink: 1,
+										FlexShrink: core.Shrink(1),
 									}
 								},
 							},
@@ -2024,7 +2052,7 @@ func FloatingToastOverlay(cx *core.Scope, a *App) core.Node {
 												Width:      core.Pt(13),
 												Height:     core.Pt(13),
 												Color:      a.paletteOf(cx).TextMuted,
-												FlexShrink: 0,
+												FlexShrink: core.NoShrink,
 											}
 										},
 									}
@@ -2141,7 +2169,7 @@ func CompletionReportCard(
 							AlignItems: core.AlignCenter,
 							Gap:        Tokens.Space2,
 							FlexGrow:   1,
-							FlexShrink: 1,
+							FlexShrink: core.Shrink(1),
 							MinWidth:   core.Pt(0),
 						},
 						Children: []core.Node{
@@ -2151,7 +2179,7 @@ func CompletionReportCard(
 										Width:        core.Pt(8),
 										Height:       core.Pt(8),
 										CornerRadius: 4,
-										FlexShrink:   0,
+										FlexShrink:   core.NoShrink,
 										Background:   a.paletteOf(cx).Running,
 									}
 								},
@@ -2162,7 +2190,7 @@ func CompletionReportCard(
 								ContentFunc: func() string { return itemFn().Terminal.Label() },
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FlexShrink: 1,
+										FlexShrink: core.Shrink(1),
 										MinWidth:   core.Pt(0),
 										Color:      a.paletteOf(cx).Text,
 										FontSize:   Tokens.FontRowTitle,
@@ -2175,7 +2203,7 @@ func CompletionReportCard(
 								ContentFunc: func() string { return itemFn().InstanceName },
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FlexShrink: 1,
+										FlexShrink: core.Shrink(1),
 										MinWidth:   core.Pt(0),
 										Color:      a.paletteOf(cx).TextMuted,
 										FontSize:   Tokens.FontMonoMeta,
@@ -2189,7 +2217,7 @@ func CompletionReportCard(
 						Content: "已完成",
 						StyleFunc: func() core.Style {
 							return core.Style{
-								FlexShrink: 0,
+								FlexShrink: core.NoShrink,
 								Color:      a.paletteOf(cx).Running,
 								FontSize:   Tokens.FontMonoMeta,
 								FontWeight: core.FontWeightMedium,

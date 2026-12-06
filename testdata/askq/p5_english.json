@@ -1,0 +1,1 @@
+{"questions":[{"question":"Which caching layer should we use?","header":"Cache","multiSelect":false,"options":[{"label":"In-memory LRU","description":"Zero dependencies, fast"},{"label":"SQLite","description":"Persists across restarts"}]}]}
