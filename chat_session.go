@@ -2140,10 +2140,11 @@ func isTransientReadErr(err error) bool {
 	}
 	// Remote RPC errors (not_found, invalid_params, permission_denied) are authoritative file errors;
 	// transport/offline/context errors ("instance offline", EOF, SSH reset, timeout) are transient
-	// and must never downgrade a Chat session into plain-text VT fallback.
+	// and must never downgrade a Chat session into plain-text VT fallback. So is a relay that has lost
+	// the machine for now (machine_unknown, unavailable): it could not ask it.
 	var rpcErr *RPCError
 	if errors.As(err, &rpcErr) {
-		return false
+		return rpcErr.Kind() == "machine_unknown" || rpcErr.Kind() == "unavailable"
 	}
 	return true
 }
