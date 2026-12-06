@@ -377,3 +377,29 @@ func TestPutFileChunked(t *testing.T) {
 		t.Errorf("unexpected PutResult: %+v", res)
 	}
 }
+
+// A stream closed while its link dies does not hang either side: the stream's CLOSE write fails and
+// ends the link, while the link's end closes that same stream.
+func TestStreamCloseRacingLinkEndDoesNotHang(t *testing.T) {
+	for i := 0; i < 500; i++ {
+		cli, srv := net.Pipe()
+		c := newClient(cli, time.Hour)
+		st := newAttachStream(c, 7)
+		c.mu.Lock()
+		c.streams[7] = st
+		c.mu.Unlock()
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); <-start; st.Close() }()
+		go func() { defer wg.Done(); <-start; srv.Close() }()
+		close(start)
+		done := make(chan struct{})
+		go func() { wg.Wait(); c.Close(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("round %d: closing a stream while its link ended hung", i)
+		}
+	}
+}
