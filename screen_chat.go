@@ -257,7 +257,7 @@ func RenderChatSessionWithCallbacks(
 							core.Show{
 								When: func() bool {
 									_, _, ok := parentKeyOfCurrent()
-									return ok && onOpenSession != nil
+									return ok && onOpenSession != nil && !chatCtrl.pinned
 								},
 								Then: func(cx *core.Scope) core.Node {
 									return ActionButtonFunc(cx, a, "chat-back-parent-btn", func() string {
@@ -540,7 +540,7 @@ func RenderChatSessionWithCallbacks(
 								},
 							),
 							core.Show{
-								When: func() bool { return len(workingLines(termFn().Terminal, chatCtrl.Items())) > 0 },
+								When: func() bool { return !chatCtrl.pinned && len(workingLines(termFn().Terminal, chatCtrl.Items())) > 0 },
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
 										TestID: "chat-subagent-pill",
@@ -551,7 +551,20 @@ func RenderChatSessionWithCallbacks(
 												func() []WorkingRecord { return workingLines(termFn().Terminal, chatCtrl.Items()) },
 												func(r WorkingRecord) string { return r.ID },
 												func(cx *core.Scope, rFn func() WorkingRecord, _ func() int) core.Node {
+													// A pill opens its subagent's own chat once the machine has shown it has one.
+													opener := func() func() {
+														r := rFn()
+														return chatCtrl.subagentOpener(r.ID, r.Title)
+													}
 													return core.View{
+														TestID: "chat-subagent-" + rFn().ID,
+														Role:   core.RoleButton,
+														OnPress: func(core.PressEvent) {
+															if open := opener(); open != nil {
+																playSelectionHaptic(cx)
+																open()
+															}
+														},
 														StyleFunc: func() core.Style {
 															return core.Style{
 																AlignSelf:    core.AlignStart,
@@ -569,7 +582,13 @@ func RenderChatSessionWithCallbacks(
 																ContentFunc: func() string { return rFn().Title },
 																MaxLines:    1,
 																StyleFunc: func() core.Style {
-																	return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium}
+																	return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
+																},
+															},
+															core.Show{
+																When: func() bool { return opener() != nil },
+																Then: func(cx *core.Scope) core.Node {
+																	return ui.Icon(lucide.ChevronRight, 12, func() core.Color { return a.paletteOf(cx).TextMuted })
 																},
 															},
 														},
@@ -580,10 +599,15 @@ func RenderChatSessionWithCallbacks(
 									}
 								},
 							},
-							renderChatActivityRow(cx, a, func() string { return chatCtrl.activity(termFn().Terminal) }),
+							renderChatActivityRow(cx, a, func() string {
+								if chatCtrl.pinned {
+									return "" // the working line is the parent's
+								}
+								return chatCtrl.activity(termFn().Terminal)
+							}),
 							// Moshi-inspired Subagent Strip (SessionChatSubagentStrip)
 							core.Show{
-								When: func() bool { return len(childSubsessions()) > 0 },
+								When: func() bool { return !chatCtrl.pinned && len(childSubsessions()) > 0 },
 								Then: func(cx *core.Scope) core.Node {
 									return renderSubagentStrip(cx, a, childSubsessions, onOpenSession)
 								},
@@ -591,6 +615,9 @@ func RenderChatSessionWithCallbacks(
 							// Inline multi-option permission / AskUserQuestion card anchored directly at conversation bottom
 							core.Show{
 								When: func() bool {
+									if chatCtrl.pinned {
+										return false // answering goes to the parent's terminal, never from a subagent's chat
+									}
 									if termFn().Terminal.NeedsYou() {
 										return true
 									}
@@ -820,7 +847,8 @@ func workingLines(t Terminal, items []ChatTurnItem) []WorkingRecord {
 		return recs
 	}
 	if n := workingSubagents(items); n > 0 && t.StateWord() == "working" {
-		return []WorkingRecord{{ID: "transcript", Title: fmt.Sprintf("%d 个子 agent 在工作", n)}}
+		// Counted from the transcript, this line is no one subagent: its id never names a file.
+		return []WorkingRecord{{ID: "(transcript)", Title: fmt.Sprintf("%d 个子 agent 在工作", n)}}
 	}
 	return nil
 }
@@ -1127,6 +1155,65 @@ type indexedChatTool struct {
 	Tool  ChatToolCall
 }
 
+// renderOpenSubagentRow is the row that opens the chat of the subagent an Agent call started, shown
+// once the machine has shown it has a transcript. In a tool card it sits under a separator; under a
+// collapsed group's summary it stands on its own.
+func renderOpenSubagentRow(cx *core.Scope, a *App, chatCtrl *ChatSessionController, testID string, tc func() ChatToolCall, inCard bool) core.Node {
+	opener := func() func() {
+		t := tc()
+		if t.AgentID == "" {
+			return nil
+		}
+		return chatCtrl.subagentOpener(t.AgentID, nonEmpty(t.Target, "子 agent"))
+	}
+	return core.Show{
+		When: func() bool { return opener() != nil },
+		Then: func(cx *core.Scope) core.Node {
+			label := "查看子 agent 对话"
+			if !inCard {
+				label += " · " + singleLineClip(nonEmpty(tc().Target, "子 agent"), 40)
+			}
+			return core.View{
+				TestID: testID,
+				Role:   core.RoleButton,
+				Label:  label,
+				OnPress: func(core.PressEvent) {
+					if open := opener(); open != nil {
+						playSelectionHaptic(cx)
+						open()
+					}
+				},
+				StyleFunc: func() core.Style {
+					st := core.Style{
+						Direction:  core.Row,
+						AlignItems: core.AlignCenter,
+						Gap:        core.Points(6),
+						MinHeight:  core.Pt(Tokens.SizeTouch),
+						Padding:    core.Symmetric(0, core.Points(12)),
+					}
+					if inCard {
+						st.Borders = core.Edges{Top: 1}
+						st.BorderColor = a.paletteOf(cx).Separator
+					} else {
+						st.Padding = core.Symmetric(0, core.Points(2))
+					}
+					return st
+				},
+				Children: []core.Node{
+					core.Text{
+						Content:  label,
+						MaxLines: 1,
+						StyleFunc: func() core.Style {
+							return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Color: a.paletteOf(cx).Accent, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium}
+						},
+					},
+					ui.Icon(lucide.ChevronRight, 12, func() core.Color { return a.paletteOf(cx).Accent }),
+				},
+			}
+		},
+	}
+}
+
 func renderToolDiffBlock(_ *core.Scope, tc ChatToolCall, maxH core.Points) core.Node {
 	oldVal := tc.DiffOld
 	newVal := tc.DiffNew
@@ -1253,6 +1340,25 @@ func renderChatToolGroup(
 					}
 				},
 			},
+			// A collapsed group still offers the chats of the subagents its Agent calls started.
+			core.Show{When: func() bool { return !listed() }, Then: func(cx *core.Scope) core.Node {
+				return core.Each(
+					func() []indexedChatTool {
+						var out []indexedChatTool
+						for i, tc := range itemFn().Tools {
+							if tc.AgentID != "" {
+								out = append(out, indexedChatTool{Key: fmt.Sprintf("%s#%d", groupID, i), Index: i, Tool: tc})
+							}
+						}
+						return out
+					},
+					func(it indexedChatTool) string { return it.Key },
+					func(cx *core.Scope, entryFn func() indexedChatTool, _ func() int) core.Node {
+						tc := func() ChatToolCall { return entryFn().Tool }
+						return renderOpenSubagentRow(cx, a, chatCtrl, fmt.Sprintf("chat-open-subagent-%s-%d", groupID, entryFn().Index), tc, false)
+					},
+				)
+			}},
 			core.Show{When: listed, Then: func(cx *core.Scope) core.Node {
 				return core.View{Style: core.Style{Gap: core.Points(5)}, Children: []core.Node{core.Each(
 					func() []indexedChatTool {
@@ -1393,6 +1499,8 @@ func renderChatToolGroup(
 										},
 									},
 								},
+								// An Agent call opens the chat of the subagent it started.
+								renderOpenSubagentRow(cx, a, chatCtrl, fmt.Sprintf("chat-open-subagent-%s-%d", groupID, initEntry.Index), getTC, true),
 								core.Show{
 									When: func() bool { return chatCtrl.IsExpanded(expandKey) },
 									Then: func(cx *core.Scope) core.Node {

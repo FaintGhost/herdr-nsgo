@@ -311,6 +311,18 @@ func (c *ChatSessionController) activity(t Terminal) string {
 		return activityLabel(phase)
 	}
 	if t.StateWord() == "working" {
+		c.mu.Lock()
+		screen := c.activityScreen
+		c.mu.Unlock()
+		if screen != nil && DetectHarnessKind(t) == "claude" {
+			msg := ""
+			if t.Status != nil {
+				msg = t.Status.Msg
+			}
+			if line := claudeSpinnerActivity(screen(), msg); line != "" {
+				return line
+			}
+		}
 		if t.Status != nil && t.Status.Msg != "" {
 			return firstLine(t.Status, t)
 		}
