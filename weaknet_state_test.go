@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -494,5 +495,34 @@ func TestTranscriptSearchDefiniteMissShowsTerminal(t *testing.T) {
 	_ = ctrl.RefreshSync(context.Background())
 	if src, reason := ctrl.Source(), ctrl.NoTranscriptReason(); src != SourceVTFallback || reason == "" {
 		t.Fatalf("definite miss: source=%q reason=%q, want the terminal and a reason", src, reason)
+	}
+}
+
+// The subagents and background tasks core reports working for a session show in its chat by title,
+// and leave it once they stop.
+func TestChatShowsWorkingRecords(t *testing.T) {
+	p := openChatPane(t, nil)
+	setRecords := func(recs map[string]Status) {
+		terms := slices.Clone(p.app.aggTerms.Get())
+		for i := range terms {
+			if terms[i].Key == (TermKey{InstanceID: "mac", Addr: "t1"}) {
+				terms[i].Terminal.Records = recs
+			}
+		}
+		p.app.aggTerms.Set(terms)
+		p.h.Settle()
+	}
+	setRecords(map[string]Status{
+		"a3bf65574d9663d2c": {App: "claude-code", State: "working", Title: "Fix RBAC follow-ups and login rate limit"},
+		"b9uwq9wvj":         {App: "claude-code", State: "done", Title: "Run full test suite in background"},
+	})
+	p.h.Find("id:chat-subagent-pill")
+	p.h.Find("text:Fix RBAC follow-ups and login rate limit")
+	if p.h.Exists("text:Run full test suite in background") {
+		t.Fatal("a finished record still shows as working")
+	}
+	setRecords(nil)
+	if p.h.Exists("id:chat-subagent-pill") {
+		t.Fatal("the working pill stayed after every record stopped")
 	}
 }

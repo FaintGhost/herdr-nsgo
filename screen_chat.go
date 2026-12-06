@@ -540,33 +540,42 @@ func RenderChatSessionWithCallbacks(
 								},
 							),
 							core.Show{
-								When: func() bool {
-									return termFn().Terminal.StateWord() == "working" && workingSubagents(chatCtrl.Items()) > 0
-								},
+								When: func() bool { return len(workingLines(termFn().Terminal, chatCtrl.Items())) > 0 },
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
 										TestID: "chat-subagent-pill",
 										Role:   core.RoleStatus,
-										StyleFunc: func() core.Style {
-											pal := a.paletteOf(cx)
-											return core.Style{
-												AlignSelf:    core.AlignStart,
-												Direction:    core.Row,
-												AlignItems:   core.AlignCenter,
-												Gap:          core.Points(6),
-												Padding:      core.Symmetric(core.Points(4), core.Points(10)),
-												CornerRadius: Tokens.RadiusPill,
-												Background:   pal.SurfaceRaised,
-											}
-										},
+										Style:  core.Style{AlignSelf: core.AlignStart, Direction: core.Column, Gap: core.Points(6)},
 										Children: []core.Node{
-											ui.Spinner{Size: 11, Variant: ui.SpinnerSpokes, Label: "子 agent 在工作", Tint: func() core.Color { return a.paletteOf(cx).Running }},
-											core.Text{
-												ContentFunc: func() string { return fmt.Sprintf("%d 个子 agent 在工作", workingSubagents(chatCtrl.Items())) },
-												StyleFunc: func() core.Style {
-													return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium}
+											core.Each(
+												func() []WorkingRecord { return workingLines(termFn().Terminal, chatCtrl.Items()) },
+												func(r WorkingRecord) string { return r.ID },
+												func(cx *core.Scope, rFn func() WorkingRecord, _ func() int) core.Node {
+													return core.View{
+														StyleFunc: func() core.Style {
+															return core.Style{
+																AlignSelf:    core.AlignStart,
+																Direction:    core.Row,
+																AlignItems:   core.AlignCenter,
+																Gap:          core.Points(6),
+																Padding:      core.Symmetric(core.Points(4), core.Points(10)),
+																CornerRadius: Tokens.RadiusPill,
+																Background:   a.paletteOf(cx).SurfaceRaised,
+															}
+														},
+														Children: []core.Node{
+															ui.Spinner{Size: 11, Variant: ui.SpinnerSpokes, Label: "在后台工作", Tint: func() core.Color { return a.paletteOf(cx).Running }},
+															core.Text{
+																ContentFunc: func() string { return rFn().Title },
+																MaxLines:    1,
+																StyleFunc: func() core.Style {
+																	return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium}
+																},
+															},
+														},
+													}
 												},
-											},
+											),
 										},
 									}
 								},
@@ -801,6 +810,19 @@ func renderPulseDot(cx *core.Scope, colorFn func() core.Color) core.Node {
 			return core.Style{Background: colorFn()}
 		},
 	}
+}
+
+// workingLines is what the chat shows as working in the background: each subagent and background task
+// core reports working, by title; or, from a core that reports none, how many subagents the transcript
+// has started and not finished while the agent works.
+func workingLines(t Terminal, items []ChatTurnItem) []WorkingRecord {
+	if recs := t.WorkingRecords(); len(recs) > 0 {
+		return recs
+	}
+	if n := workingSubagents(items); n > 0 && t.StateWord() == "working" {
+		return []WorkingRecord{{ID: "transcript", Title: fmt.Sprintf("%d 个子 agent 在工作", n)}}
+	}
+	return nil
 }
 
 func renderSubagentStrip(

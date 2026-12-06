@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -44,6 +45,27 @@ func pressAnimStyle(v *core.AnimatedValue) *core.AnimatedStyle {
 }
 
 // AppName returns the detected agent/harness name from Status.App or Foreground.Name.
+// WorkingRecord is one of a terminal's subagents or background tasks that core reports working.
+type WorkingRecord struct{ ID, Title string }
+
+// WorkingRecords lists the subagents and background tasks core reports working for this terminal,
+// ordered by id so the list does not reshuffle between updates. A record without a title shows its id.
+func (t Terminal) WorkingRecords() []WorkingRecord {
+	var out []WorkingRecord
+	for id, r := range t.Records {
+		if r.State != "working" {
+			continue
+		}
+		title := strings.TrimSpace(r.Title)
+		if title == "" {
+			title = id
+		}
+		out = append(out, WorkingRecord{ID: id, Title: title})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
 func (t Terminal) AppName() string {
 	if t.Status != nil && t.Status.App != "" {
 		return t.Status.App

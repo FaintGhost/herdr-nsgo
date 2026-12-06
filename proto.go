@@ -47,6 +47,8 @@ type Terminal struct {
 	Labels     map[string]string `json:"labels"`
 	Reason     *string           `json:"reason"`
 	Template   *string           `json:"template"`
+	// Records holds the agent's own subagents and background tasks, each with its status, by id.
+	Records map[string]Status `json:"records"`
 }
 
 // SplitMachineAddr splits a federated terminal address ("kr/t12") into ("kr", "t12"),
@@ -370,15 +372,15 @@ func (r ExecResult) StderrText() string {
 
 // Host is a saved way to reach a core (kept compatible with v0.1.0 fields).
 type Host struct {
-	ID       string `json:"id,omitempty"`
-	Label    string `json:"label"`
-	Target   string `json:"target"` // host:port, or "local"
+	ID     string `json:"id,omitempty"`
+	Label  string `json:"label"`
+	Target string `json:"target"` // host:port, or "local"
 	// AltTargets are the machine's other addresses (a LAN address beside a Tailscale one), separated
 	// by commas or spaces: all are dialed at once and the faster carries the machine. One string keeps
 	// Host comparable.
 	AltTargets string `json:"alt_targets,omitempty"`
-	User     string `json:"user"`
-	Password string `json:"password,omitempty"`
+	User       string `json:"user"`
+	Password   string `json:"password,omitempty"`
 	// Key is an OpenSSH private key, used before Password.
 	Key string `json:"key,omitempty"`
 	// CoreID is the machine's core, when known before connecting (a machine added from a relay's
