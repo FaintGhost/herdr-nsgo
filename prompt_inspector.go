@@ -94,9 +94,9 @@ var (
 )
 
 // ParseInteractivePrompt parses the permission dialog at the bottom of a live terminal screen
-// (terminal.read lines=0). It fails closed (returns ok=false) on fewer than 2 valid options, no
-// recognizable cursor/dialog structure, or a question dialog: a question is answered from the
-// transcript (readAskDialog), never from rows scraped off the screen.
+// (terminal.read lines=0). It fails closed (returns ok=false) on fewer than 2 valid options, no ❯
+// on an option row, or a question dialog: a question is answered from the transcript
+// (readAskDialog), never from rows scraped off the screen.
 func ParseInteractivePrompt(screen, harness, statusKind string) (InteractivePrompt, bool) {
 	if statusKind == "question" {
 		return InteractivePrompt{}, false
@@ -106,8 +106,6 @@ func ParseInteractivePrompt(screen, harness, statusKind string) (InteractiveProm
 	if len(rawLines) == 0 {
 		return InteractivePrompt{}, false
 	}
-
-	lowScreen := strings.ToLower(norm)
 
 	var (
 		opts         []PromptOption
@@ -224,15 +222,9 @@ func ParseInteractivePrompt(screen, harness, statusKind string) (InteractiveProm
 		headerLines = append(headerLines, trimmed)
 	}
 
-	if len(opts) < 2 {
+	// Without ❯ on one of its rows, Enter would confirm whichever row the dialog's cursor is on.
+	if len(opts) < 2 || cursor < 0 {
 		return InteractivePrompt{}, false
-	}
-	if cursor < 0 {
-		// Require an explicit cursor marker for safety unless this is a verified numbered dialog with clear footer cue.
-		if !hasDialogFooterCue(lowScreen) {
-			return InteractivePrompt{}, false
-		}
-		cursor = 0
 	}
 
 	// Checkboxes, Submit/Next and "Type something" rows, or a Review header belong to a question dialog.
@@ -282,15 +274,6 @@ func isPromptFooterHint(trimmed string) bool {
 		"space to toggle", "tab to switch", "n to add a note",
 	} {
 		if strings.Contains(low, kw) {
-			return true
-		}
-	}
-	return false
-}
-
-func hasDialogFooterCue(lowScreen string) bool {
-	for _, kw := range []string{"enter to select", "enter to confirm", "esc to cancel", "to navigate", "do you want to proceed"} {
-		if strings.Contains(lowScreen, kw) {
 			return true
 		}
 	}
