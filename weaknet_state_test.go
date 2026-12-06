@@ -277,3 +277,128 @@ func TestChatPaneSlowFirstAttachIsNotRestartedByPoolUpdates(t *testing.T) {
 		t.Fatalf("attaches=%d, want 1: pool updates restarted an attach that was on its way", n)
 	}
 }
+
+// linkBackend is a pane's machine whose link can drop file reads, commands, or both.
+type linkBackend struct {
+	mu        sync.Mutex
+	term      AggregatedTerminal
+	path      string
+	listing   string // what the transcript search prints
+	readsDown bool
+	execDown  bool
+	execHangs bool // commands wait out the call's deadline
+}
+
+func (b *linkBackend) up() {
+	b.mu.Lock()
+	b.readsDown, b.execDown, b.execHangs = false, false, false
+	b.mu.Unlock()
+}
+
+func (b *linkBackend) FindTerminal(key TermKey) (AggregatedTerminal, bool) {
+	return b.term, key == b.term.Key
+}
+
+func (b *linkBackend) FileRead(_ context.Context, _ string, p FileReadParams) (FileReadResult, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.readsDown {
+		return FileReadResult{}, errors.New("instance offline")
+	}
+	if p.Path != b.path {
+		return FileReadResult{}, makeRPCError(-32004, "not_found", "not found")
+	}
+	lines := []string{
+		`{"type":"user","uuid":"u1","message":{"role":"user","content":"hi"}}`,
+		`{"type":"assistant","uuid":"a1","message":{"role":"assistant","content":[{"type":"text","text":"done"}]}}`,
+	}
+	return FileReadResult{Text: strings.Join(lines, "\n"), First: 1, Last: len(lines), Lines: len(lines)}, nil
+}
+
+func (b *linkBackend) MachineExec(ctx context.Context, _ string, p ExecParams) (ExecResult, error) {
+	b.mu.Lock()
+	down, hangs, listing := b.execDown, b.execHangs, b.listing
+	b.mu.Unlock()
+	switch {
+	case hangs:
+		<-ctx.Done()
+		return ExecResult{}, ctx.Err()
+	case down:
+		return ExecResult{}, errors.New("connection lost: EOF")
+	case strings.Contains(p.Line, `printf %s "$HOME"`):
+		return ExecResult{Stdout: base64.StdEncoding.EncodeToString([]byte("/home/dev"))}, nil
+	}
+	return ExecResult{Stdout: base64.StdEncoding.EncodeToString([]byte(listing))}, nil
+}
+
+func (b *linkBackend) ReadTerminal(context.Context, TermKey, int) (ReadResult, error) {
+	return ReadResult{}, nil
+}
+
+// linkPane is a pane running app whose transcript is at path, found by a search that prints listing.
+func linkPane(app, path, listing string) (TermKey, *linkBackend) {
+	key := TermKey{InstanceID: "mac", Addr: "t1"}
+	return key, &linkBackend{
+		term: AggregatedTerminal{Key: key, Terminal: Terminal{
+			Address: "t1", Cwd: "/repo", Argv: []string{app}, CreatedMS: 1796090000 * 1000,
+			Foreground: &Foreground{PID: 501, Name: app, Cwd: "/repo"},
+		}},
+		path:    path,
+		listing: listing,
+	}
+}
+
+// A transcript search the link could not finish is not "no transcript": the chat keeps syncing, and shows
+// the transcript as soon as the link answers.
+func TestTranscriptSearchOnDroppedLinkKeepsSyncing(t *testing.T) {
+	const (
+		claudePath = "/home/dev/.claude/projects/-repo/s1.jsonl"
+		codexPath  = "/home/dev/.codex/sessions/2026/12/06/rollout-s1.jsonl"
+		piPath     = "/home/dev/.pi/agent/sessions/--repo--/2026-12-06_s1.jsonl"
+		ompPath    = "/home/dev/.omp/agent/sessions/-repo/2026-12-06_s1.jsonl"
+		agyPath    = "/home/dev/.gemini/antigravity/brain/s1/transcript.jsonl"
+	)
+	for _, tc := range []struct {
+		name, app, path, listing       string
+		readsDown, execDown, execHangs bool
+	}{
+		{name: "claude offline", app: "claude", path: claudePath, listing: "S\t" + claudePath + "\n", readsDown: true, execDown: true},
+		{name: "claude commands fail", app: "claude", path: claudePath, listing: "S\t" + claudePath + "\n", execDown: true},
+		{name: "claude search times out", app: "claude", path: claudePath, listing: "S\t" + claudePath + "\n", execHangs: true},
+		{name: "codex commands fail", app: "codex", path: codexPath, listing: "S\t" + codexPath + "\n", execDown: true},
+		{name: "pi commands fail", app: "pi", path: piPath, listing: "D\t1796090100\t" + piPath + "\n", execDown: true},
+		{name: "omp commands fail", app: "omp", path: ompPath, listing: "D\t1796090100\t" + ompPath + "\n", execDown: true},
+		{name: "antigravity commands fail", app: "agy", path: agyPath, listing: "S\t" + agyPath + "\n", execDown: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			key, be := linkPane(tc.app, tc.path, tc.listing)
+			be.readsDown, be.execDown, be.execHangs = tc.readsDown, tc.execDown, tc.execHangs
+			ctrl := NewChatSessionController(nil, key, be, NewTranscriptResolver(), func() string { return "vt" })
+			defer ctrl.Close()
+
+			ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+			_ = ctrl.RefreshSync(ctx)
+			cancel()
+			if src := ctrl.Source(); src != SourceLoading {
+				t.Fatalf("link down: source=%q reason=%q, want it still syncing", src, ctrl.NoTranscriptReason())
+			}
+
+			be.up()
+			_ = ctrl.RefreshSync(context.Background())
+			if src := ctrl.Source(); src != SourceJSONL {
+				t.Fatalf("link back: source=%q reason=%q, want the transcript at once", src, ctrl.NoTranscriptReason())
+			}
+		})
+	}
+}
+
+// A search that answers and finds no transcript still shows the terminal and says why.
+func TestTranscriptSearchDefiniteMissShowsTerminal(t *testing.T) {
+	key, be := linkPane("claude", "/home/dev/.claude/projects/-repo/s1.jsonl", "")
+	ctrl := NewChatSessionController(nil, key, be, NewTranscriptResolver(), func() string { return "vt" })
+	defer ctrl.Close()
+	_ = ctrl.RefreshSync(context.Background())
+	if src, reason := ctrl.Source(), ctrl.NoTranscriptReason(); src != SourceVTFallback || reason == "" {
+		t.Fatalf("definite miss: source=%q reason=%q, want the terminal and a reason", src, reason)
+	}
+}
