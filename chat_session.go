@@ -1075,12 +1075,18 @@ func (o optimisticMsg) matches(text string) bool {
 // optimistic send echo deduplication, collapsible card expansion state, and VT fallback.
 // All NSGo signals are bound strictly to the root app scope passed to NewChatSessionController.
 type ChatSessionController struct {
-	cx         *core.Scope
-	key        TermKey
-	backend    TranscriptBackend
-	resolver   *TranscriptResolver
-	snapshots  *SnapshotStore
-	vtFallback func() string
+	cx *core.Scope
+	// pinned is a subagent's chat (NewSubagentChatController): it reads one file and never looks
+	// for the pane's session.
+	pinned bool
+	// subagentFiles is what is known of each subagent transcript, by path; openSubagent opens one.
+	subagentFiles map[string]subagentProbe
+	openSubagent  func(id, title string)
+	key           TermKey
+	backend       TranscriptBackend
+	resolver      *TranscriptResolver
+	snapshots     *SnapshotStore
+	vtFallback    func() string
 	// activityScreen reads the attached terminal's screen for the activity line, tracking its changes.
 	activityScreen func() string
 	noTranscript   string // one-line reason while source is SourceVTFallback
@@ -1525,7 +1531,7 @@ func (c *ChatSessionController) ManualRefreshAsync() {
 
 // recheckLatestPathIfChanged switches to a newer transcript file if the harness rotated sessions (e.g. `/clear`).
 func (c *ChatSessionController) recheckLatestPathIfChanged(ctx context.Context) bool {
-	if c.backend == nil || c.resolver == nil || c.isClosed() {
+	if c.pinned || c.backend == nil || c.resolver == nil || c.isClosed() {
 		return false
 	}
 	key := c.currentKey()
@@ -1659,8 +1665,8 @@ func (c *ChatSessionController) shouldPollWorking() bool {
 		c.bumpRev(false)
 	}
 
-	if hasOpt || cached || src == SourceLoading {
-		return true
+	if hasOpt || cached || src == SourceLoading || c.pinned {
+		return true // a subagent's chat is open only while someone reads it
 	}
 	if c.backend != nil {
 		if at, ok := c.backend.FindTerminal(c.currentKey()); ok {
@@ -2040,7 +2046,7 @@ func (c *ChatSessionController) RefreshSync(ctx context.Context) error {
 		return nil
 	}
 
-	if !hasResolved {
+	if !hasResolved && !c.pinned {
 		key := c.currentKey()
 		at, ok := c.backend.FindTerminal(key)
 		if ok {
@@ -2186,6 +2192,9 @@ func transportErr(err error) error {
 }
 
 func (c *ChatSessionController) invalidateResolvedOnHardErr(err error) {
+	if c.pinned {
+		return
+	}
 	var rpcErr *RPCError
 	if errors.As(err, &rpcErr) && rpcErr.Kind() == "not_found" {
 		c.resolver.Invalidate(c.currentKey())
@@ -2375,7 +2384,7 @@ func (c *ChatSessionController) tailJSONLFromLastLine(ctx context.Context, path 
 				return c.loadInitialJSONLWindow(ctx, path, format, on)
 			}
 			var rpcErr *RPCError
-			if errors.As(err, &rpcErr) && rpcErr.Kind() == "not_found" {
+			if errors.As(err, &rpcErr) && rpcErr.Kind() == "not_found" && !c.pinned {
 				c.resolver.Invalidate(c.currentKey())
 				if c.recheckLatestPathIfChanged(ctx) {
 					c.mu.Lock()
@@ -2393,8 +2402,8 @@ func (c *ChatSessionController) tailJSONLFromLastLine(ctx context.Context, path 
 				}
 				return nil
 			}
-			if isTransientReadErr(err) || limit <= 10 || (errors.As(err, &rpcErr) && rpcErr.Kind() == "invalid_params") {
-				break
+			if c.pinned || isTransientReadErr(err) || limit <= 10 || (errors.As(err, &rpcErr) && rpcErr.Kind() == "invalid_params") {
+				break // a subagent's chat keeps its file and tries it again on the next poll
 			}
 			limit /= 2
 		}

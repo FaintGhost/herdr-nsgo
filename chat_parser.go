@@ -65,6 +65,9 @@ type ChatToolCall struct {
 	DiffNew      string `json:"diff_new,omitempty"`
 	DiffPatch    string `json:"diff_patch,omitempty"`
 	RawInput     string `json:"raw_input,omitempty"`
+	// AgentID is the subagent a Claude Code Agent call started, whose transcript is
+	// <session>/subagents/agent-<AgentID>.jsonl.
+	AgentID string `json:"agent_id,omitempty"`
 }
 
 // HasDiff reports whether this tool call carries a structured file modification diff.
@@ -462,7 +465,7 @@ func extractToolTarget(name string, rawArgs any) (target, summary string) {
 	if len(m) == 0 {
 		return "", ""
 	}
-	for _, k := range []string{"file_path", "path", "Path", "command", "CommandLine", "cmd", "pattern", "query", "url", "Terminal", "terminal"} {
+	for _, k := range []string{"file_path", "path", "Path", "command", "CommandLine", "cmd", "pattern", "query", "url", "Terminal", "terminal", "description"} {
 		if val, ok := m[k]; ok {
 			switch tv := val.(type) {
 			case string:
@@ -783,6 +786,23 @@ func appendToolItem(items *[]ChatTurnItem, id string, sourceLine int, tc ChatToo
 	}
 }
 
+// claudeToolUseResult is what the chat takes from Claude Code's structured result of a tool call: the
+// agentId of an Agent call. The result is often plain text, or a tool's whole output; only an object's
+// agentId is kept.
+type claudeToolUseResult struct{ AgentID string }
+
+func (r *claudeToolUseResult) UnmarshalJSON(b []byte) error {
+	if len(b) == 0 || b[0] != '{' {
+		return nil
+	}
+	var v struct {
+		AgentID string `json:"agentId"`
+	}
+	_ = json.Unmarshal(b, &v)
+	r.AgentID = v.AgentID
+	return nil
+}
+
 func attachToolResult(items []ChatTurnItem, toolIdx map[string][2]int, callID, output string, isErr bool) bool {
 	loc, ok := toolIdx[callID]
 	if !ok || loc[0] >= len(items) || loc[1] >= len(items[loc[0]].Tools) {
@@ -829,8 +849,9 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 			Subtype   string `json:"subtype"`
 			// IsMeta marks what Claude Code injects into the conversation (a loaded skill's text,
 			// command caveats): never the user's words.
-			IsMeta  bool `json:"isMeta"`
-			Message struct {
+			IsMeta        bool                `json:"isMeta"`
+			ToolUseResult claudeToolUseResult `json:"toolUseResult"`
+			Message       struct {
 				ID      string          `json:"id"`
 				Model   string          `json:"model"`
 				Role    string          `json:"role"`
@@ -912,6 +933,11 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 				if b.Type == "tool_result" {
 					out := extractClaudeToolResultContent(b.Content)
 					attachToolResult(items, toolIdx, b.ToolUseID, out, b.IsError)
+					if id := env.ToolUseResult.AgentID; id != "" {
+						if loc, ok := toolIdx[b.ToolUseID]; ok && loc[0] < len(items) && loc[1] < len(items[loc[0]].Tools) {
+							items[loc[0]].Tools[loc[1]].AgentID = id
+						}
+					}
 					continue
 				}
 				if env.IsMeta {

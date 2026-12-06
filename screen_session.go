@@ -1002,10 +1002,69 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			core.View{
 				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Position: core.Relative, Overflow: core.Hidden, Animated: contentFade},
 				Children: []core.Node{
-					// Layer 1: Chat View (uses DisplayNone when in VT mode so Android View.GONE never blocks VT touches)
+					// A subagent's chat, read-only, over the session's: it has no composer, and back returns.
+					core.Each(
+						func() []*subagentChat {
+							if sc := u.subagentChat.Get(); sc != nil {
+								return []*subagentChat{sc}
+							}
+							return nil
+						},
+						func(sc *subagentChat) *subagentChat { return sc },
+						func(cx *core.Scope, sc func() *subagentChat, _ func() int) core.Node {
+							return core.View{
+								TestID: "subagent-chat",
+								StyleFunc: func() core.Style {
+									return core.Style{
+										Position:   core.Absolute,
+										Top:        core.Pt(0),
+										Right:      core.Pt(0),
+										Bottom:     core.Pt(0),
+										Left:       core.Pt(0),
+										ZIndex:     10,
+										Background: a.paletteOf(cx).Bg,
+									}
+								},
+								Children: []core.Node{
+									core.View{
+										Style: core.Style{
+											Direction:  core.Row,
+											AlignItems: core.AlignCenter,
+											Gap:        Tokens.Space2,
+											Padding:    core.Symmetric(Tokens.Space1, Tokens.PagePadX),
+										},
+										Children: []core.Node{
+											IconTap(cx, a, "subagent-chat-back", "返回会话", iconBack, u.closeSubagent),
+											core.Text{
+												Content:  sc().title,
+												MaxLines: 1,
+												StyleFunc: func() core.Style {
+													return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Color: a.paletteOf(cx).Text, FontSize: core.Points(15), FontWeight: core.FontWeightSemibold}
+												},
+											},
+											core.Text{
+												Content: "子 agent · 只读",
+												StyleFunc: func() core.Style {
+													return core.Style{FlexShrink: core.NoShrink, Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption}
+												},
+											},
+										},
+									},
+									core.View{
+										Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
+										Children: []core.Node{
+											RenderChatSessionWithCallbacks(cx, a, sc().ctrl, curTerm, nil, nil, nil, func() core.Points { return 24 }),
+										},
+									},
+								},
+							}
+						},
+					),
+					// Layer 1: Chat View (uses DisplayNone when in VT mode so Android View.GONE never blocks VT touches,
+					// and under a subagent's chat, whose reader must reach nothing of the session's)
 					core.View{
 						StyleFunc: func() core.Style {
-							if !isChatMode() {
+							if !isChatMode() || u.subagentChat.Get() != nil {
 								return core.Style{Display: core.DisplayNone}
 							}
 							return core.Style{
@@ -1206,7 +1265,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							}
 						},
 						StyleFunc: func() core.Style {
-							if !isChatMode() {
+							if !isChatMode() || u.subagentChat.Get() != nil {
 								return core.Style{Display: core.DisplayNone}
 							}
 							return core.Style{

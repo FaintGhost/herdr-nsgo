@@ -38,6 +38,8 @@ type uiController struct {
 	activeSession   *core.Signal[TermKey]
 	activeTerm      *core.Signal[*SessionTerminal]
 	activeChat      *core.Signal[*ChatSessionController]
+	// subagentChat is the subagent chat open over the session's, read-only, or nil.
+	subagentChat *core.Signal[*subagentChat]
 	sessionMode     *core.Signal[string] // "chat" or "vt"
 	sessionModes    map[TermKey]string   // per-session remembered mode during app session
 	autoTerminal    map[TermKey]string   // sessions shown as terminal because they have no transcript -> reason
@@ -85,6 +87,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		activeSession:   core.NewSignal(cx, TermKey{}),
 		activeTerm:      core.NewSignal[*SessionTerminal](cx, nil),
 		activeChat:      core.NewSignal[*ChatSessionController](cx, nil),
+		subagentChat:    core.NewSignal[*subagentChat](cx, nil),
 		sessionMode:     core.NewSignal(cx, "chat"),
 		sessionModes:    make(map[TermKey]string),
 		autoTerminal:    make(map[TermKey]string),
@@ -219,6 +222,10 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 
 		// Native Android hardware/gesture back press handling.
 		cx.OnBackPress(func() bool {
+			if u.subagentChat.Get() != nil {
+				u.closeSubagent()
+				return true
+			}
 			if u.showNewSession.Get() {
 				u.showNewSession.Set(false)
 				return true
@@ -454,6 +461,9 @@ func (u *uiController) setSessionMode(mode string) {
 		return
 	}
 	playSelectionHaptic(u.app.cx)
+	if mode != "chat" {
+		u.closeSubagent()
+	}
 	cur := u.activeSession.Get()
 	if cur != (TermKey{}) {
 		u.sessionModes[cur] = mode
@@ -699,6 +709,9 @@ func (u *uiController) migrateActiveSession(oldKey, nextKey TermKey, nextTerm Ag
 	if chat := u.activeChat.Get(); chat != nil {
 		chat.RebindKey(nextKey)
 	}
+	if sc := u.subagentChat.Get(); sc != nil {
+		sc.ctrl.RebindKey(nextKey) // same file, read over the session's new route
+	}
 	if st := u.activeTerm.Get(); st != nil {
 		st.RebindKey(nextKey)
 		if u.pendingAttach == nil {
@@ -736,6 +749,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 	if nextKey, _, migrated := u.app.ResolveRouteKey(key); migrated {
 		key = nextKey
 	}
+	u.closeSubagent()
 	prevKey := u.activeSession.Get()
 	if prevKey == (TermKey{}) {
 		u.openedFromRow = u.animateSessionSwitch(motionOpen)
@@ -829,6 +843,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 			chatCtrl.SeedFromSnapshot(u.app.snapshots, live)
 		}
 	}
+	chatCtrl.SetSubagentOpener(u.openSubagent)
 	chatCtrl.SetActivityScreen(func() string {
 		if st.rev != nil {
 			_ = st.rev.Get()
@@ -1002,6 +1017,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 
 // closeSession releases the active VT attach stream, parks Chat in the warm LRU, and updates persistent snapshot caches.
 func (u *uiController) closeSession() {
+	u.closeSubagent()
 	u.attachGen.Add(1)
 	u.pendingAttach = nil
 	curKey := u.activeSession.Get()
