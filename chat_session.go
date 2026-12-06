@@ -204,7 +204,11 @@ func (b *appTranscriptBackend) FileRead(ctx context.Context, instanceID string, 
 		return FileReadResult{}, errors.New("instance offline")
 	}
 	p.On = effOn
-	return c.FileRead(ctx, p)
+	fr, err := c.FileRead(ctx, p)
+	if isFileTooBigErr(err) {
+		return readLinesByShell(ctx, c.MachineExec, p)
+	}
+	return fr, err
 }
 
 func (b *appTranscriptBackend) MachineExec(ctx context.Context, instanceID string, p ExecParams) (ExecResult, error) {
