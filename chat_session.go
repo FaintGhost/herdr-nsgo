@@ -137,16 +137,19 @@ func (b *appTranscriptBackend) resolveClientAndOn(instanceID, requestedOn string
 	}
 	snaps, agg := b.app.snapshotsSafe()
 	if instanceID != "" {
-		// A machine is reached over the route the list shows its terminals on, the one ResolveTransport
-		// sends them over, so a transcript never takes a route its terminal does not.
+		// A machine is reached over a route the list shows its terminals on, as ResolveTransport sends
+		// them, so a transcript never takes a route its terminal does not: instanceID's own when the
+		// list holds it there, else any listed route to the machine.
 		if machine := machineCore(snaps, instanceID, requestedOn); machine != "" {
-			for _, it := range agg {
-				if it.PeerCoreID != machine {
-					continue
-				}
-				if c := b.app.pool.ClientFor(it.Key.InstanceID); c != nil {
-					on, _ := SplitMachineAddr(it.Key.Addr)
-					return c, on
+			for _, ownFirst := range []bool{true, false} {
+				for _, it := range agg {
+					if it.PeerCoreID != machine || ownFirst && it.Key.InstanceID != instanceID {
+						continue
+					}
+					if c := b.app.pool.ClientFor(it.Key.InstanceID); c != nil {
+						on, _ := SplitMachineAddr(it.Key.Addr)
+						return c, on
+					}
 				}
 			}
 		}
