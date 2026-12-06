@@ -2080,7 +2080,11 @@ func (c *ChatSessionController) RefreshSync(ctx context.Context) error {
 	c.verifyOnOpen = false
 	c.mu.Unlock()
 	if !verify {
-		return c.tailJSONLFromLastLine(ctx, curPath, curFmt, curOn, lastLine)
+		err := c.tailJSONLFromLastLine(ctx, curPath, curFmt, curOn, lastLine)
+		if err == nil {
+			err = c.backfillSparseWindowLocked(ctx)
+		}
+		return err
 	}
 	// Resumed from a snapshot: read the new lines and confirm the pane's session at the same time,
 	// so a reopen costs one round trip; a pane that now runs another session reloads from it.
@@ -2480,6 +2484,21 @@ func (c *ChatSessionController) tailJSONLFromLastLine(ctx context.Context, path 
 	return nil
 }
 
+// backfillSparseWindowLocked reads 250 earlier lines when the window shows too few turns and has room
+// to grow. The first read widens past bookkeeping, but a widening cut short (a timeout, a route
+// swap) left a window of bookkeeping alone that following the tail never fills; each refresh now
+// reaches back one step more until the turns show or the window spans chatMaxInitialLines.
+func (c *ChatSessionController) backfillSparseWindowLocked(ctx context.Context) error {
+	c.mu.Lock()
+	sparse := c.source == SourceJSONL && c.firstLine > 1 && len(c.parsedItems) < chatMinInitialItems &&
+		c.lastLine-c.firstLine+1 < chatMaxInitialLines
+	c.mu.Unlock()
+	if !sparse {
+		return nil
+	}
+	return c.loadOlderLocked(ctx)
+}
+
 // LoadOlder triggers an asynchronous fetch of the previous 250 JSONL lines.
 func (c *ChatSessionController) LoadOlder() {
 	c.mu.Lock()
@@ -2506,7 +2525,11 @@ func (c *ChatSessionController) LoadOlder() {
 func (c *ChatSessionController) LoadOlderSync(ctx context.Context) error {
 	c.syncMu.Lock()
 	defer c.syncMu.Unlock()
+	return c.loadOlderLocked(ctx)
+}
 
+// loadOlderLocked is LoadOlderSync for a caller that holds syncMu.
+func (c *ChatSessionController) loadOlderLocked(ctx context.Context) error {
 	c.mu.Lock()
 	if c.closed || c.source != SourceJSONL || c.firstLine <= 1 || c.resolvedPath == "" {
 		c.loadingOlder = false
