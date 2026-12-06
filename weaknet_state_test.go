@@ -329,7 +329,8 @@ type linkBackend struct {
 	pidText   string
 	readsDown bool
 	execDown  bool
-	execHangs bool // commands wait out the call's deadline
+	execHangs bool  // commands wait out the call's deadline
+	downErr   error // what a dropped read or command returns, when not the link's own error
 }
 
 func (b *linkBackend) up() {
@@ -345,6 +346,9 @@ func (b *linkBackend) FindTerminal(key TermKey) (AggregatedTerminal, bool) {
 func (b *linkBackend) FileRead(_ context.Context, _ string, p FileReadParams) (FileReadResult, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.readsDown && b.downErr != nil {
+		return FileReadResult{}, b.downErr
+	}
 	if b.readsDown {
 		return FileReadResult{}, errors.New("instance offline")
 	}
@@ -363,12 +367,14 @@ func (b *linkBackend) FileRead(_ context.Context, _ string, p FileReadParams) (F
 
 func (b *linkBackend) MachineExec(ctx context.Context, _ string, p ExecParams) (ExecResult, error) {
 	b.mu.Lock()
-	down, hangs, listing := b.execDown, b.execHangs, b.listing
+	down, hangs, listing, downErr := b.execDown, b.execHangs, b.listing, b.downErr
 	b.mu.Unlock()
 	switch {
 	case hangs:
 		<-ctx.Done()
 		return ExecResult{}, ctx.Err()
+	case down && downErr != nil:
+		return ExecResult{}, downErr
 	case down:
 		return ExecResult{}, errors.New("connection lost: EOF")
 	case strings.Contains(p.Line, `printf %s "$HOME"`):
@@ -407,7 +413,8 @@ func TestTranscriptSearchOnDroppedLinkKeepsSyncing(t *testing.T) {
 	for _, tc := range []struct {
 		name, app, path, listing       string
 		readsDown, execDown, execHangs bool
-		homeKnown                      bool // $HOME is cached, so the pid file is the first read
+		homeKnown                      bool  // $HOME is cached, so the pid file is the first read
+		downErr                        error // what the relay answers for a machine it lost
 	}{
 		{name: "claude offline", app: "claude", path: claudePath, listing: "S\t" + claudePath + "\n", readsDown: true, execDown: true},
 		{name: "claude commands fail", app: "claude", path: claudePath, listing: "S\t" + claudePath + "\n", execDown: true},
@@ -418,10 +425,16 @@ func TestTranscriptSearchOnDroppedLinkKeepsSyncing(t *testing.T) {
 		{name: "pi commands fail", app: "pi", path: piPath, listing: "D\t1796090100\t" + piPath + "\n", execDown: true},
 		{name: "omp commands fail", app: "omp", path: ompPath, listing: "D\t1796090100\t" + ompPath + "\n", execDown: true},
 		{name: "antigravity commands fail", app: "agy", path: agyPath, listing: "S\t" + agyPath + "\n", execDown: true},
+		{name: "claude, relay lost the machine", app: "claude", path: claudePath, listing: "S\t" + claudePath + "\n",
+			readsDown: true, execDown: true, downErr: makeRPCError(-32000, "machine_unknown", `unknown machine "mac-mini"`)},
+		{name: "claude, relay's machine unavailable", app: "claude", path: claudePath, listing: "S\t" + claudePath + "\n",
+			readsDown: true, execDown: true, downErr: makeRPCError(-32000, "unavailable", "unavailable")},
+		{name: "claude reads, relay lost the machine", app: "claude", path: claudePath, listing: "S\t" + claudePath + "\n",
+			readsDown: true, homeKnown: true, downErr: makeRPCError(-32000, "machine_unknown", `unknown machine "mac-mini"`)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			key, be := linkPane(tc.app, tc.path, tc.listing)
-			be.readsDown, be.execDown, be.execHangs = tc.readsDown, tc.execDown, tc.execHangs
+			be.readsDown, be.execDown, be.execHangs, be.downErr = tc.readsDown, tc.execDown, tc.execHangs, tc.downErr
 			resolver := NewTranscriptResolver()
 			if tc.homeKnown {
 				resolver.SetHome("mac", "", "/home/dev")
@@ -441,6 +454,33 @@ func TestTranscriptSearchOnDroppedLinkKeepsSyncing(t *testing.T) {
 			_ = ctrl.RefreshSync(context.Background())
 			if src := ctrl.Source(); src != SourceJSONL {
 				t.Fatalf("link back: source=%q reason=%q, want the transcript at once", src, ctrl.NoTranscriptReason())
+			}
+		})
+	}
+}
+
+// A chat showing its transcript keeps it while the relay has lost the machine, and reads on once it is back.
+func TestTranscriptKeptWhileRelayLostTheMachine(t *testing.T) {
+	for _, kind := range []string{"machine_unknown", "unavailable"} {
+		t.Run(kind, func(t *testing.T) {
+			key, be := linkPane("claude", "/home/dev/.claude/projects/-repo/s1.jsonl", "S\t/home/dev/.claude/projects/-repo/s1.jsonl\n")
+			ctrl := NewChatSessionController(nil, key, be, NewTranscriptResolver(), func() string { return "vt" })
+			defer ctrl.Close()
+			if _ = ctrl.RefreshSync(context.Background()); ctrl.Source() != SourceJSONL {
+				t.Fatalf("open: source=%q", ctrl.Source())
+			}
+			be.mu.Lock()
+			be.readsDown, be.execDown, be.downErr = true, true, makeRPCError(-32000, kind, kind)
+			be.mu.Unlock()
+			_ = ctrl.recheckLatestPathIfChanged(context.Background()) // a refresh press looks for a newer transcript first
+			_ = ctrl.RefreshSync(context.Background())
+			if src, n := ctrl.Source(), len(ctrl.Items()); src != SourceJSONL || n == 0 {
+				t.Fatalf("machine lost: source=%q items=%d, want the transcript kept", src, n)
+			}
+			be.up()
+			_ = ctrl.RefreshSync(context.Background())
+			if src, n := ctrl.Source(), len(ctrl.Items()); src != SourceJSONL || n == 0 {
+				t.Fatalf("machine back: source=%q items=%d", src, n)
 			}
 		})
 	}
