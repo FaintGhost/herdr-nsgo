@@ -1,0 +1,1 @@
+{"questions":[{"question":"接下来做哪些功能？可多选","header":"功能","multiSelect":true,"options":[{"label":"插件中心","description":"从 GitHub 导入插件"},{"label":"代理池","description":"多出口代理轮换"},{"label":"离线缓存","description":"断网时仍可浏览"}]}]}
