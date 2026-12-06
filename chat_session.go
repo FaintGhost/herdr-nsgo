@@ -1075,14 +1075,16 @@ func (o optimisticMsg) matches(text string) bool {
 // optimistic send echo deduplication, collapsible card expansion state, and VT fallback.
 // All NSGo signals are bound strictly to the root app scope passed to NewChatSessionController.
 type ChatSessionController struct {
-	cx           *core.Scope
-	key          TermKey
-	backend      TranscriptBackend
-	resolver     *TranscriptResolver
-	snapshots    *SnapshotStore
-	vtFallback   func() string
-	noTranscript string // one-line reason while source is SourceVTFallback
-	scrollHook   func(animated bool)
+	cx         *core.Scope
+	key        TermKey
+	backend    TranscriptBackend
+	resolver   *TranscriptResolver
+	snapshots  *SnapshotStore
+	vtFallback func() string
+	// activityScreen reads the attached terminal's screen for the activity line, tracking its changes.
+	activityScreen func() string
+	noTranscript   string // one-line reason while source is SourceVTFallback
+	scrollHook     func(animated bool)
 
 	syncMu     sync.Mutex
 	loopCtx    context.Context
@@ -1428,6 +1430,15 @@ func (c *ChatSessionController) RebindKey(nextKey TermKey) {
 }
 
 // SetVTFallback re-binds the VT fallback source when reusing a warm cached controller.
+// SetActivityScreen gives the activity line the attached terminal's screen. fn reads the screen's
+// change signal, so the line follows Claude Code's working line as it ticks.
+func (c *ChatSessionController) SetActivityScreen(fn func() string) {
+	c.mu.Lock()
+	c.activityScreen = fn
+	c.mu.Unlock()
+	c.bumpRev(false)
+}
+
 func (c *ChatSessionController) SetVTFallback(fn func() string) {
 	c.mu.Lock()
 	c.vtFallback = fn

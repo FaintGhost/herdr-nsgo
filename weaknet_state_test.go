@@ -526,3 +526,20 @@ func TestChatShowsWorkingRecords(t *testing.T) {
 		t.Fatal("the working pill stayed after every record stopped")
 	}
 }
+
+// While Claude Code works, the chat's activity line shows its working line from the terminal: the
+// verb it picked, the turn's time and what core says it is doing, and follows the line as it ticks.
+func TestChatActivityShowsClaudeSpinner(t *testing.T) {
+	p := openChatPane(t, nil)
+	st := p.ui.activeTerm.Get()
+	show := func(line, want string) {
+		t.Helper()
+		st.Screen().Write([]byte("\x1b[2J\x1b[H⏺ Running 1 shell command…\r\n\r\n" + line + "\r\n\r\n❯ "))
+		st.bumpRevImmediate()
+		if !p.until(func() bool { return p.h.Exists("text:" + want) }) {
+			t.Fatalf("after %q the activity line never read %q", line, want)
+		}
+	}
+	show("· Tinkering… (1m 46s · ↓ 6.1k tokens)", "Tinkering… · 1m 46s · Running go test -race ./...")
+	show("✻ Brewing… (1m 47s · ↓ 6.2k tokens)", "Brewing… · 1m 47s · Running go test -race ./...")
+}

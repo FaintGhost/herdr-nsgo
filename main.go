@@ -829,6 +829,12 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 			chatCtrl.SeedFromSnapshot(u.app.snapshots, live)
 		}
 	}
+	chatCtrl.SetActivityScreen(func() string {
+		if st.rev != nil {
+			_ = st.rev.Get()
+		}
+		return st.Screen().PlainText()
+	})
 	chatCtrl.SetContextWindowLookup(func(model string) int {
 		ck := chatCtrl.Key()
 		at, _ := u.app.FindTerminalSafe(ck)
