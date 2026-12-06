@@ -865,3 +865,43 @@ func chatQuestionCardAnswersTheDialog(t *testing.T, late bool) {
 		t.Fatalf("the dialog recorded %q after %q (unmeasured %q)", recorded, sent, unmeasured)
 	}
 }
+
+// A real question dialog is never offered as a permission card, even when the status does not say
+// question: its rows would answer without the transcript's question behind them.
+func TestRealQuestionScreensNeverParseAsAPermission(t *testing.T) {
+	screens := map[string]string{}
+	files, _ := filepath.Glob(filepath.Join("testdata", "askq", "*.txt"))
+	for _, f := range files {
+		screens[filepath.Base(f)] = askqFixture(t, filepath.Base(f))
+	}
+	captures, _ := filepath.Glob(filepath.Join("testdata", "askq", "*.keys.json"))
+	for _, f := range captures {
+		name := strings.TrimSuffix(filepath.Base(f), ".keys.json")
+		for i, s := range loadAskCapture(t, name).Steps {
+			if s.Status != nil && s.Status.Kind == "question" {
+				screens[fmt.Sprintf("%s.%02d", name, i)] = s.Text
+			}
+		}
+	}
+	var transients map[string][]string
+	if err := json.Unmarshal([]byte(askqFixture(t, "transients.json")), &transients); err != nil {
+		t.Fatal(err)
+	}
+	for name, frames := range transients {
+		for i, f := range frames {
+			screens[fmt.Sprintf("%s transient %d", name, i)] = f
+		}
+	}
+	if len(screens) < 40 {
+		t.Fatalf("only %d question screens found", len(screens))
+	}
+	for name, screen := range screens {
+		for _, harness := range []string{"claude", "pi"} {
+			for _, statusKind := range []string{"", "permission"} {
+				if p, ok := ParseInteractivePrompt(screen, harness, statusKind); ok {
+					t.Errorf("%s (%s, status %q) parses as a permission card offering %+v", name, harness, statusKind, p.Options)
+				}
+			}
+		}
+	}
+}
