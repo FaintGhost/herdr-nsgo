@@ -26,7 +26,7 @@ type dialed struct {
 func (w *coreWorker) dialRace(ctx context.Context) (io.ReadWriteCloser, string, error) {
 	addrs := w.host.Addresses()
 	if len(addrs) <= 1 {
-		rw, err := w.pool.dial(w.host)
+		rw, err := w.pool.dial(ctx, w.host)
 		addr := w.host.Target
 		if len(addrs) == 1 {
 			addr = addrs[0]
@@ -36,7 +36,7 @@ func (w *coreWorker) dialRace(ctx context.Context) (io.ReadWriteCloser, string, 
 	results := make(chan dialed, len(addrs))
 	for _, a := range addrs {
 		go func(a string) {
-			rw, err := w.pool.dial(hostAt(w.host, a))
+			rw, err := w.pool.dial(ctx, hostAt(w.host, a))
 			results <- dialed{rw, a, err}
 		}(a)
 	}
@@ -135,7 +135,7 @@ func (w *coreWorker) dialAlt(ctx context.Context, addr string) {
 		delete(w.altDialing, addr)
 		w.mu.Unlock()
 	}()
-	rw, err := w.pool.dial(hostAt(w.host, addr))
+	rw, err := w.pool.dial(ctx, hostAt(w.host, addr))
 	if err != nil {
 		return
 	}

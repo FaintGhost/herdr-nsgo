@@ -36,7 +36,7 @@ func sshConnectCommand() string {
 }
 
 // dialSSH runs `hc connect` on the far side using TOFU host key pinning.
-func dialSSH(h Host, tofu *TOFUStore) (io.ReadWriteCloser, error) {
+func dialSSH(ctx context.Context, h Host, tofu *TOFUStore) (io.ReadWriteCloser, error) {
 	auth, err := authFor(h)
 	if err != nil {
 		return nil, err
@@ -178,16 +178,16 @@ func dialLocal() (io.ReadWriteCloser, error) {
 }
 
 // DialWithTOFU opens the transport a host names using tofu host-key verification.
-func DialWithTOFU(h Host, tofu *TOFUStore) (io.ReadWriteCloser, error) {
+func DialWithTOFU(ctx context.Context, h Host, tofu *TOFUStore) (io.ReadWriteCloser, error) {
 	if h.Target == "" || h.Target == "local" {
 		return dialLocal()
 	}
-	return dialSSH(h, tofu)
+	return dialSSH(ctx, h, tofu)
 }
 
 // Dial opens the transport a host names using an ephemeral TOFU store.
 func Dial(h Host) (io.ReadWriteCloser, error) {
-	return DialWithTOFU(h, nil)
+	return DialWithTOFU(context.Background(), h, nil)
 }
 
 // readWrite pairs a reader and a writer into one stream.

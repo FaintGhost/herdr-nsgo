@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"io"
@@ -1145,7 +1146,7 @@ func TestInstancePauseSwitch(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		var node core.Node
 		a, node = testSeededApp(cx)
-		a.pool = NewCorePool(func(Host) (io.ReadWriteCloser, error) { return nil, errors.New("offline in tests") }, func() {})
+		a.pool = NewCorePool(func(context.Context, Host) (io.ReadWriteCloser, error) { return nil, errors.New("offline in tests") }, func() {})
 		return node
 	}, nsgotest.Size(390, 844))
 	app.Press("id:tab-instances")

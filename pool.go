@@ -649,14 +649,20 @@ func (fc *FrameCache) Len() int {
 	return fc.order.Len()
 }
 
-// DialFunc opens a raw JSON-RPC stream to a core host.
-type DialFunc func(Host) (io.ReadWriteCloser, error)
+// DialFunc opens a raw JSON-RPC stream to a core host. Cancelling ctx abandons the dial.
+type DialFunc func(ctx context.Context, h Host) (io.ReadWriteCloser, error)
 
 // CorePool maintains concurrent framed + events.subscribe connections to multiple herdr-core instances.
 type CorePool struct {
 	dial       DialFunc
 	onChange   func()
 	onNeedsYou func(AggregatedTerminal)
+
+	// linkDeadAfter is how long a link may owe an answer with nothing coming back before its
+	// client gives it up. dialPatience is how long a dial may run before a wake starts it over.
+	// Tests shorten both.
+	linkDeadAfter time.Duration
+	dialPatience  time.Duration
 
 	mu      sync.Mutex
 	workers map[string]*coreWorker
@@ -708,12 +714,14 @@ type coreWorker struct {
 // NewCorePool creates a concurrent multi-instance connection pool.
 func NewCorePool(dial DialFunc, onChange func()) *CorePool {
 	return &CorePool{
-		dial:        dial,
-		onChange:    onChange,
-		workers:     make(map[string]*coreWorker),
-		selectors:   make(map[string]*routeSelector),
-		chosenRoute: make(map[string]string),
-		stopProbe:   make(chan struct{}),
+		dial:          dial,
+		onChange:      onChange,
+		linkDeadAfter: 10 * time.Second,
+		dialPatience:  8 * time.Second,
+		workers:       make(map[string]*coreWorker),
+		selectors:     make(map[string]*routeSelector),
+		chosenRoute:   make(map[string]string),
+		stopProbe:     make(chan struct{}),
 	}
 }
 

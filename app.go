@@ -305,9 +305,9 @@ func NewApp(cx *core.Scope) *App {
 	})
 	a.ensureLocalKey()
 
-	a.pool = NewCorePool(func(h Host) (io.ReadWriteCloser, error) {
+	a.pool = NewCorePool(func(ctx context.Context, h Host) (io.ReadWriteCloser, error) {
 		resolved := a.resolveCredentials(h)
-		return DialWithTOFU(resolved, a.tofu)
+		return DialWithTOFU(ctx, resolved, a.tofu)
 	}, func() {
 		a.syncPoolToSignals()
 	})
@@ -941,7 +941,7 @@ func (a *App) TestConnection(ctx context.Context, h Host) (HelloResult, int64, e
 	}
 	start := time.Now()
 	resolved := a.resolveCredentials(h)
-	rw, err := DialWithTOFU(resolved, a.tofu.CloneTemporary())
+	rw, err := DialWithTOFU(ctx, resolved, a.tofu.CloneTemporary())
 	if err != nil {
 		return HelloResult{}, 0, err
 	}
