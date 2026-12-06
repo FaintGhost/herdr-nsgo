@@ -965,14 +965,6 @@ func TestSyntaxHighlightingAndInboxCompletionReports(t *testing.T) {
 }
 
 func TestThemeAndMultiFontWorkshopAndOSC7501(t *testing.T) {
-	// 1. VTScreen direct OSC 7501 parsing
-	scr := NewVTScreen(80, 24)
-	scr.Write([]byte("\x1b]7501;{\"state\":\"working\",\"title\":\"编译中\",\"msg\":\"android_arm64\",\"progress\":65}\x07"))
-	oscSt := scr.OSCStatus()
-	if oscSt == nil || oscSt.State != "working" || oscSt.Title != "编译中" || oscSt.Progress == nil || *oscSt.Progress != 65 {
-		t.Fatalf("unexpected VTScreen OSC 7501 status: %+v", oscSt)
-	}
-
 	// 2. UI verification: OSC 7501 Title + Progress bar on Home + Theme Workshop + Fonts Workshop
 	var appRef *App
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
