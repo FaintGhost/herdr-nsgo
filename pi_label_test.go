@@ -71,8 +71,8 @@ func TestPiLabelLeftByASubSessionFallsBackToTheLiveFile(t *testing.T) {
 		"01a22b69-busy":  now,                     // a live sub-session, labeled on its own terminal
 	}, map[string]bool{"01a22b69-busy": true})
 
-	got, ok := NewTranscriptResolver().Resolve(t.Context(), TermKey{InstanceID: "kr", Addr: "t11f"}, piTerm(cwd, "01a22a1d-child", now.Add(-90*time.Minute)), backend)
-	if !ok || got.Path != paths["01a216ff-main"] {
+	got, err := NewTranscriptResolver().Resolve(t.Context(), TermKey{InstanceID: "kr", Addr: "t11f"}, piTerm(cwd, "01a22a1d-child", now.Add(-90*time.Minute)), backend)
+	if err != nil || got.Path != paths["01a216ff-main"] {
 		t.Fatalf("resolved %q, want the parent's own session %q", got.Path, paths["01a216ff-main"])
 	}
 }
@@ -87,8 +87,8 @@ func TestPiLabelWrittenAtLastStatusIsTrusted(t *testing.T) {
 		"01a2ffff-solo": now,
 	}, nil)
 
-	got, ok := NewTranscriptResolver().Resolve(t.Context(), TermKey{InstanceID: "kr", Addr: "t11f"}, piTerm(cwd, "01a216ff-main", now.Add(-2*time.Hour)), backend)
-	if !ok || got.Path != paths["01a216ff-main"] {
+	got, err := NewTranscriptResolver().Resolve(t.Context(), TermKey{InstanceID: "kr", Addr: "t11f"}, piTerm(cwd, "01a216ff-main", now.Add(-2*time.Hour)), backend)
+	if err != nil || got.Path != paths["01a216ff-main"] {
 		t.Fatalf("resolved %q, want the labeled session %q", got.Path, paths["01a216ff-main"])
 	}
 }
