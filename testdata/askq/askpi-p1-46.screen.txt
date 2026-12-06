@@ -1,0 +1,40 @@
+ 最小，但分组之间的阅读顺序会变得不直观"},
+ {"label": "保持单列，加宽到 720pt",
+ "description": "不改结构，只放宽最大宽度并加
+ 大留白，几乎零风险，但宽屏问题只缓解不解决
+ "}]}]}
+
+
+ The user wants me to call ask_user_question
+ exactly once with the given JSON, no other
+ tools. The route skill says plain questions
+ need no skill. Just do it.
+
+
+ Ask 布局
+
+
+──────────────────────────────────────────────
+
+  布局
+
+ 设置页桌面端采用哪种布局？目前是 6 张卡片单
+ 列堆叠，宽屏下两侧留白很多，信息密度偏低
+
+❯ 1. 左侧分组导航 + 右侧详情 (推荐)
+     和 macOS 系统设置一致：左栏列出分组，右栏
+     显示当前分组的全部选项，宽屏利用率最高，
+     改动集中在 screen_settings.go
+  2. 两列卡片网格
+     保留现有卡片样式，只把单列改成自适应两列
+     ，改动最小，但分组之间的阅读顺序会变得不
+     直观
+  3. 保持单列，加宽到 720pt
+     不改结构，只放宽最大宽度并加大留白，几乎
+     零风险，但宽屏问题只缓解不解决
+  4. Type something.
+
+──────────────────────────────────────────────
+
+ Enter to select · ↑/↓ to navigate · n to add…
+/Volumes/ExternalSSD/workspace/herdr-nsgo ⎇ f…
