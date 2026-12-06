@@ -355,3 +355,24 @@ func TestLiveCoreChatSessionEndToEnd(t *testing.T) {
 	}
 	t.Logf("live_e2e_summary agent_kinds=%d jsonl_resolved=%d", len(byKind), resolvedJSONLCount)
 }
+
+// A terminal keeps the alma.session label of the agent it ran before: a Claude resumed where Pi ran is
+// read by its own --resume, not by the Pi session the label still names.
+func TestSessionIDIgnoresAnotherHarnessLabel(t *testing.T) {
+	claude := func(label string) Terminal {
+		return Terminal{
+			Status:     &Status{App: "claude-code"},
+			Foreground: &Foreground{Name: "claude", Argv: []string{"/root/.local/bin/claude", "--resume", "d6358249-1304-474e-83d6-50f32db42c0e"}},
+			Labels:     map[string]string{"alma.session": label},
+		}
+	}
+	for label, want := range map[string]string{
+		"pi:id:01a1ff2a-6424-72d5-ac7b-46c18bf4bdd2":     "d6358249-1304-474e-83d6-50f32db42c0e",
+		"claude:id:4a53248e-0000-4000-8000-000000000000": "4a53248e-0000-4000-8000-000000000000",
+		"": "d6358249-1304-474e-83d6-50f32db42c0e",
+	} {
+		if got := extractSessionIDFromTerm(claude(label)); got != want {
+			t.Errorf("label %q: session %q, want %q", label, got, want)
+		}
+	}
+}

@@ -396,9 +396,12 @@ func isLikelySessionID(s string) bool {
 
 func extractSessionIDFromTerm(t Terminal) string {
 	if t.Labels != nil {
+		// The label outlives the agent that set it ("pi:id:…" stays on a terminal now running Claude), so
+		// it counts only when it names the agent running now.
 		if alma := strings.TrimSpace(t.Labels["alma.session"]); alma != "" {
 			parts := strings.Split(alma, ":")
-			if last := strings.TrimSpace(parts[len(parts)-1]); isLikelySessionID(last) {
+			labelKind := DetectHarnessKind(Terminal{Argv: parts[:1]})
+			if last := strings.TrimSpace(parts[len(parts)-1]); isLikelySessionID(last) && (labelKind == "" || labelKind == DetectHarnessKind(t)) {
 				return last
 			}
 		}
