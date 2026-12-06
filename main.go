@@ -52,7 +52,7 @@ type uiController struct {
 	// Warm in-memory ChatSessionController LRU for 0ms parent<->child & recent session switching.
 	warmChats     map[TermKey]*ChatSessionController
 	warmOrder     []TermKey
-	pendingAttach func() // deferred VT attach triggered early if user switches to VT mode
+	pendingAttach func() // chat mode's deferred first VT attach; set until the session's newest attach has an outcome
 
 	// Off-UI-thread prefetched transcripts for child sub-sessions / parent session.
 	prefetchMu    sync.Mutex
@@ -487,7 +487,6 @@ func (u *uiController) showMode(mode string) {
 	u.sessionMode.Set(mode)
 	if mode == "vt" {
 		if fn := u.pendingAttach; fn != nil {
-			u.pendingAttach = nil
 			fn()
 			return
 		}
@@ -856,10 +855,19 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 
 	attachWithMode := func(obs bool, cols, rows int) {
 		gen := u.attachGen.Add(1)
+		// Once the newest attach has an outcome, the pool sync and the switch to the terminal may attach again.
+		settled := func() {
+			u.app.post(func() {
+				if u.attachGen.Load() == gen {
+					u.pendingAttach = nil
+				}
+			})
+		}
 		curKey := st.Key()
 		client, effAddr, effKey := u.app.ResolveTransport(curKey)
 		if client == nil {
 			st.SetDiag("实例未在线（client=nil），等待重连…")
+			settled()
 			return
 		}
 		if cols <= 0 {
@@ -874,6 +882,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 			initHist = 250
 		}
 		go func(hist int, attachKey TermKey, attachAddr string) {
+			defer settled()
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
 			stream, res, err := client.Attach(ctx, AttachParams{
