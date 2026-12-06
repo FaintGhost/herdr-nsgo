@@ -48,11 +48,12 @@ type uiController struct {
 	editingHost     *core.Signal[Host]
 	suggestedFrom   *core.Signal[Suggestion] // the relay suggestion the add form was opened from
 	attachGen       atomic.Uint64
+	attachBusy      atomic.Uint64 // the attach generation with no answer yet, the deferred first attach included; 0 when none
 
 	// Warm in-memory ChatSessionController LRU for 0ms parent<->child & recent session switching.
 	warmChats     map[TermKey]*ChatSessionController
 	warmOrder     []TermKey
-	pendingAttach func() // chat mode's deferred first VT attach; set until the session's newest attach has an outcome
+	pendingAttach func() // chat mode's deferred first VT attach until it fires; the switch to the terminal fires it early
 
 	// Off-UI-thread prefetched transcripts for child sub-sessions / parent session.
 	prefetchMu    sync.Mutex
@@ -155,7 +156,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		}
 		// Re-attach VT live ANSI stream automatically after SSH reconnects so VT never stays
 		// frozen on a dead stream or temporary plain-text read fallback.
-		if st := u.activeTerm.Get(); st != nil && !st.Attached() && u.pendingAttach == nil && app.clientForKey(cur) != nil {
+		if st := u.activeTerm.Get(); st != nil && !st.Attached() && u.attachBusy.Load() == 0 && app.clientForKey(cur) != nil {
 			st.ReattachIfDetached(app.vtFontSize.Get())
 		}
 	})
@@ -488,9 +489,8 @@ func (u *uiController) showMode(mode string) {
 	if mode == "vt" {
 		if fn := u.pendingAttach; fn != nil {
 			fn()
-			return
 		}
-		if st := u.activeTerm.Get(); st != nil && !st.Attached() {
+		if st := u.activeTerm.Get(); st != nil && !st.Attached() && u.attachBusy.Load() == 0 {
 			st.ReattachIfDetached(u.app.vtFontSize.Get())
 		}
 		return
@@ -855,14 +855,8 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 
 	attachWithMode := func(obs bool, cols, rows int) {
 		gen := u.attachGen.Add(1)
-		// Once the newest attach has an outcome, the pool sync and the switch to the terminal may attach again.
-		settled := func() {
-			u.app.post(func() {
-				if u.attachGen.Load() == gen {
-					u.pendingAttach = nil
-				}
-			})
-		}
+		u.attachBusy.Store(gen)
+		settled := func() { u.attachBusy.CompareAndSwap(gen, 0) }
 		curKey := st.Key()
 		client, effAddr, effKey := u.app.ResolveTransport(curKey)
 		if client == nil {
@@ -994,10 +988,14 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 	if mode == "chat" {
 		// Defer VT attach briefly in Chat mode so the JSONL first paint gets 100% of SSH channel priority.
 		openGen := u.attachGen.Add(1)
+		u.attachBusy.Store(openGen)
 		var fired atomic.Bool
 		doAttach := func() {
 			if !fired.CompareAndSwap(false, true) {
 				return
+			}
+			if u.activeTerm.GetUntracked() == st {
+				u.pendingAttach = nil
 			}
 			if u.attachGen.Load() != openGen {
 				return
