@@ -1071,8 +1071,8 @@ type ChatSessionController struct {
 	syncMu     sync.Mutex
 	loopCtx    context.Context
 	cancel     context.CancelFunc
-	refreshing atomic.Bool
-	manualSync atomic.Bool
+	refreshing atomic.Bool // a refresh runner is running
+	manualSync atomic.Bool // a refresh press is waiting or being served; only the runner clears it
 	optSeq     atomic.Uint64
 
 	mu                 sync.Mutex
@@ -1485,33 +1485,15 @@ func (c *ChatSessionController) IsActivelySyncing() bool {
 }
 
 // ManualRefreshAsync triggers a user-visible animated refresh and re-verifies the active JSONL path
-// in case the agent rotated to a new transcript (e.g. after `/clear` or `/resume`).
+// in case the agent rotated to a new transcript (e.g. after `/clear` or `/resume`). A press while a
+// refresh runs is served by that runner once it finishes.
 func (c *ChatSessionController) ManualRefreshAsync() {
 	if c.isClosed() {
 		return
 	}
 	c.manualSync.Store(true)
 	c.bumpRev(false)
-	if !c.refreshing.CompareAndSwap(false, true) {
-		return
-	}
-	c.mu.Lock()
-	parentCtx := c.loopCtx
-	c.mu.Unlock()
-	if parentCtx == nil {
-		parentCtx = context.Background()
-	}
-	go func() {
-		defer func() {
-			c.refreshing.Store(false)
-			c.manualSync.Store(false)
-			c.bumpRev(false)
-		}()
-		ctx, cancel := context.WithTimeout(parentCtx, 25*time.Second)
-		defer cancel()
-		c.recheckLatestPathIfChanged(ctx)
-		_ = c.RefreshSync(ctx)
-	}()
+	c.RefreshAsync()
 }
 
 // recheckLatestPathIfChanged switches to a newer transcript file if the harness rotated sessions (e.g. `/clear`).
@@ -1976,6 +1958,8 @@ func (c *ChatSessionController) rebuildMergedLocked() {
 }
 
 // RefreshAsync triggers a non-overlapping background refresh tied to the controller's lifecycle context.
+// Its runner refreshes until no press is waiting: a press stores manualSync before it tries to start a
+// runner, and the runner stops running before it looks at manualSync, so one of them serves the press.
 func (c *ChatSessionController) RefreshAsync() {
 	if c.isClosed() || !c.refreshing.CompareAndSwap(false, true) {
 		return
@@ -1987,10 +1971,23 @@ func (c *ChatSessionController) RefreshAsync() {
 		parentCtx = context.Background()
 	}
 	go func() {
-		defer c.refreshing.Store(false)
-		ctx, cancel := context.WithTimeout(parentCtx, 25*time.Second)
-		defer cancel()
-		_ = c.RefreshSync(ctx)
+		for {
+			manual := c.manualSync.Load()
+			ctx, cancel := context.WithTimeout(parentCtx, 25*time.Second)
+			if manual {
+				c.recheckLatestPathIfChanged(ctx)
+			}
+			_ = c.RefreshSync(ctx)
+			cancel()
+			if manual {
+				c.manualSync.Store(false)
+				c.bumpRev(false)
+			}
+			c.refreshing.Store(false)
+			if !c.manualSync.Load() || !c.refreshing.CompareAndSwap(false, true) {
+				return
+			}
+		}
 	}()
 }
 
