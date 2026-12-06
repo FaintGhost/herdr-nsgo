@@ -2,6 +2,9 @@ package main
 
 import (
 	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -98,5 +101,45 @@ func TestHostsLearnCoreIDs(t *testing.T) {
 	got[0].Enabled = &paused
 	if s := suggestedMachines([]InstanceSnapshot{{InstanceID: "kr", CoreID: "core-kr", Online: true, Machines: []MachineView{{Name: "mac-mini", ID: "core-mac"}}}}, got); len(s) != 0 {
 		t.Fatalf("a turned-off machine was suggested again: %+v", s)
+	}
+}
+
+// Both authorize commands, run by a real shell: each adds the key once, and never glues it onto a
+// last line that lacks its newline (that would break the key already there).
+func TestAuthorizeCommandsInRealShell(t *testing.T) {
+	key := `ssh-ed25519 AAAAphone herdr-nsgo 'q' "q" $x`
+	viaRelay := func(home string) *exec.Cmd {
+		cmd := exec.Command("sh", "-c", authorizeLine)
+		cmd.Stdin = strings.NewReader(key + "\n")
+		return cmd
+	}
+	pasted := func(home string) *exec.Cmd { return exec.Command("sh", "-c", AuthorizedKeysCommand(key)) }
+	for name, run := range map[string]func(string) *exec.Cmd{"relay": viaRelay, "copied": pasted} {
+		for _, existing := range []string{"", "ssh-ed25519 AAAAexisting laptop", "ssh-ed25519 AAAAexisting laptop\n"} {
+			home := t.TempDir()
+			ak := filepath.Join(home, ".ssh", "authorized_keys")
+			if existing != "" {
+				if err := os.MkdirAll(filepath.Dir(ak), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(ak, []byte(existing), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for i := 0; i < 2; i++ {
+				cmd := run(home)
+				cmd.Env = append(os.Environ(), "HOME="+home)
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("%s run %d: %v %s", name, i, err, out)
+				}
+			}
+			want := key + "\n"
+			if existing != "" {
+				want = "ssh-ed25519 AAAAexisting laptop\n" + want
+			}
+			if raw, _ := os.ReadFile(ak); string(raw) != want {
+				t.Fatalf("%s over %q: authorized_keys\n%q\nwant\n%q", name, existing, raw, want)
+			}
+		}
 	}
 }

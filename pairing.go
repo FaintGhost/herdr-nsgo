@@ -35,10 +35,15 @@ func GenerateED25519Key() (privPEM, pubLine string, err error) {
 	return privPEM, pubLine, nil
 }
 
-// AuthorizedKeysCommand formats a single-line shell command to authorize pubLine on a remote host.
+// addKeyLine adds the key in $k to the account's authorized_keys once. A key already there is left as
+// it is, and a last line without its newline gets one first, so the new key never glues onto it.
+const addKeyLine = `mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && ` +
+	`{ grep -qxF "$k" ~/.ssh/authorized_keys || { [ -z "$(tail -c1 ~/.ssh/authorized_keys)" ] || echo >> ~/.ssh/authorized_keys; printf '%s\n' "$k" >> ~/.ssh/authorized_keys; }; }`
+
+// AuthorizedKeysCommand formats a single-line shell command that authorizes pubLine on a remote host.
 func AuthorizedKeysCommand(pubLine string) string {
 	clean := strings.TrimSpace(pubLine)
-	return fmt.Sprintf(`mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo %q >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys`, clean)
+	return `k='` + strings.ReplaceAll(clean, `'`, `'\''`) + `' && ` + addKeyLine
 }
 
 // TOFURecord stores one pinned SSH host key fingerprint.

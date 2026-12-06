@@ -220,9 +220,9 @@ func (a *App) DiscoverHost(via string, m MachineView) (Host, error) {
 	return hostFromFacts(m, f), nil
 }
 
-// authorizeLine adds the public key it reads on stdin to the account's authorized_keys, once: a key
-// already there is left as it is. The key never passes through the shell's quoting.
-const authorizeLine = `k=$(cat) && mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && { grep -qxF "$k" ~/.ssh/authorized_keys || printf '%s\n' "$k" >> ~/.ssh/authorized_keys; }`
+// authorizeLine adds the public key it reads on stdin to the account's authorized_keys, once. The key
+// never passes through the shell's quoting.
+const authorizeLine = `k=$(cat) && ` + addKeyLine
 
 // AuthorizeViaRelay adds this phone's public key to machine's authorized_keys through the instance
 // via that relays it. The caller asks the person first.
