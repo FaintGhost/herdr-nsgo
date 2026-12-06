@@ -811,8 +811,9 @@ func hostChanged(a, b Host) bool {
 	return a.Target != b.Target || a.AltTargets != b.AltTargets || a.User != b.User || a.Password != b.Password || a.Key != b.Key || a.PinnedFP != b.PinnedFP || a.Label != b.Label || a.UseLocalKey != b.UseLocalKey || a.CredRev != b.CredRev
 }
 
-// WakeAll immediately resets backoff, wakes offline workers, and 500ms-pings online workers
-// so half-open mobile TCP sockets after sleep or Wi-Fi↔5G handoff reconnect cleanly.
+// WakeAll resets backoff, wakes offline workers, and resyncs online ones. A link left half-open by
+// sleep or a Wi-Fi↔5G handoff owes the resync an answer, and its client's watchdog closes it; a
+// slow link that answers stays up.
 func (p *CorePool) WakeAll() {
 	p.mu.Lock()
 	workers := make([]*coreWorker, 0, len(p.workers))
@@ -831,11 +832,6 @@ func (p *CorePool) WakeAll() {
 		w.mu.Unlock()
 		if c != nil {
 			w.triggerResync()
-			go func(client *Client) {
-				if !client.Ping(500 * time.Millisecond) {
-					_ = client.Close()
-				}
-			}(c)
 		}
 	}
 }

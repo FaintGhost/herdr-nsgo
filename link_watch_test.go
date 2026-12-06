@@ -338,3 +338,15 @@ func TestWakeKeepsASlowLink(t *testing.T) {
 	}
 	keepsLink(t, pool, dials, c)
 }
+
+// A wake still drops a link that went silent while the phone slept: the resync it sends leaves
+// the link owing an answer.
+func TestWakeDropsASilentLink(t *testing.T) {
+	dial, links := badLinks(t)
+	pool, dials := linkPool(t, 500*time.Millisecond, dial)
+	(<-links).mode.Store(linkHole)
+	pool.WakeAll()
+	waitUntil(t, 3*time.Second, "the wake to drop the silent link and dial again", func() bool {
+		return instanceState(pool, "kr") == stateOnline && dials.Load() == 2
+	})
+}
