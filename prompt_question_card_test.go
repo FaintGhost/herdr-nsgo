@@ -421,6 +421,11 @@ func (h *askTerminal) serve(conn net.Conn) {
 			result = map[string]any{"text": h.current().text, "complete": true}
 		case "terminal.keys":
 			h.mu.Lock()
+			// A TUI can read the keys of one call as one chunk of input. The runs sent one key per
+			// call, except Claude runs of down.
+			if keys := req.Params.Keys; len(keys) > 1 && (h.harness != "claude" || slices.ContainsFunc(keys, func(k string) bool { return k != "down" })) {
+				h.sim.refuse("keys " + strings.Join(keys, ",") + " in one call")
+			}
 			for _, k := range req.Params.Keys {
 				h.sent = append(h.sent, k)
 				h.sim.key(k)
