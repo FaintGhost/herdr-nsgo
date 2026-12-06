@@ -137,28 +137,16 @@ func (b *appTranscriptBackend) resolveClientAndOn(instanceID, requestedOn string
 	}
 	snaps, agg := b.app.snapshotsSafe()
 	if instanceID != "" {
-		// Relay -> Direct fast-path: if requesting a remote machine via a relay (requestedOn != "")
-		// and a direct online connection to that exact peer CoreID exists, skip the relay hop!
-		if requestedOn != "" {
-			var peerCoreID string
-			for _, s := range snaps {
-				if s.InstanceID == instanceID {
-					for _, m := range s.Machines {
-						if m.Name == requestedOn && m.ID != "" {
-							peerCoreID = m.ID
-							break
-						}
-					}
-					break
+		// A machine is reached over the route the list shows its terminals on, the one ResolveTransport
+		// sends them over, so a transcript never takes a route its terminal does not.
+		if machine := machineCore(snaps, instanceID, requestedOn); machine != "" {
+			for _, it := range agg {
+				if it.PeerCoreID != machine {
+					continue
 				}
-			}
-			if peerCoreID != "" {
-				for _, s := range snaps {
-					if s.Online && s.CoreID == peerCoreID {
-						if dc := b.app.pool.ClientFor(s.InstanceID); dc != nil {
-							return dc, ""
-						}
-					}
+				if c := b.app.pool.ClientFor(it.Key.InstanceID); c != nil {
+					on, _ := SplitMachineAddr(it.Key.Addr)
+					return c, on
 				}
 			}
 		}
@@ -167,13 +155,7 @@ func (b *appTranscriptBackend) resolveClientAndOn(instanceID, requestedOn string
 			return c, requestedOn
 		}
 		// Direct -> Relay failover: locate an online relay whose machine ID matches the offline direct core's CoreID.
-		offlineCoreID := ""
-		for _, s := range snaps {
-			if s.InstanceID == instanceID {
-				offlineCoreID = s.CoreID
-				break
-			}
-		}
+		offlineCoreID := machineCore(snaps, instanceID, "")
 		for _, it := range agg {
 			if !it.Relayed || it.Key.InstanceID == "" {
 				continue

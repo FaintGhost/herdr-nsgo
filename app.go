@@ -1342,22 +1342,25 @@ func (a *App) canonicalForKeyLocked(key TermKey, snaps []InstanceSnapshot) strin
 		return cid
 	}
 	on, local := SplitMachineAddr(key.Addr)
-	if local == "" {
-		return ""
+	if core := machineCore(snaps, key.InstanceID, on); core != "" && local != "" {
+		return core + "::" + local
 	}
+	return ""
+}
+
+// machineCore is the CoreID of the machine that instanceID reaches as on: its own core when on is
+// empty, else the machine of that name it relays. Empty while that is not known yet.
+func machineCore(snaps []InstanceSnapshot, instanceID, on string) string {
 	for _, s := range snaps {
-		if s.InstanceID != key.InstanceID {
+		if s.InstanceID != instanceID {
 			continue
 		}
 		if on == "" {
-			if s.CoreID != "" {
-				return s.CoreID + "::" + local
-			}
-			return ""
+			return s.CoreID
 		}
 		for _, m := range s.Machines {
 			if m.Name == on && m.ID != "" {
-				return m.ID + "::" + local
+				return m.ID
 			}
 		}
 	}
