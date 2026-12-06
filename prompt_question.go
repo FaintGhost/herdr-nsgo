@@ -352,8 +352,9 @@ func driveAsk(ctx context.Context, tr PromptTransport, addr string, want AskDial
 	if err != nil {
 		return err
 	}
-	if len(keys) > 0 {
-		if _, err := tr.Keys(ctx, addr, keys...); err != nil {
+	// One key per call, as measured: a TUI may read the keys of one call as one chunk of input.
+	for _, k := range keys {
+		if _, err := tr.Keys(ctx, addr, k); err != nil {
 			return err
 		}
 	}
