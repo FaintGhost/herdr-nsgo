@@ -505,7 +505,8 @@ func (c *Client) HelloFramed(ctx context.Context) (HelloResult, error) {
 			"features":   []string{"resize_notifications", "automatic_input"},
 		},
 	}
-	c.owe()
+	// No debt for hello: its caller's deadline bounds it, and a watchdog ping sent before the reply
+	// would go out as a line on a stream hc is switching to frames, which makes hc hang up.
 	c.writeMu.Lock()
 	err := c.enc.Encode(msg)
 	c.writeMu.Unlock()
