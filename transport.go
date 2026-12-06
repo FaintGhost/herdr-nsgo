@@ -21,12 +21,18 @@ type conn struct {
 	closers     []func() error
 }
 
+// Close runs the closers first: over SSH the first is the client's, which closes the TCP socket.
+// Closing stdin or the session first would queue behind a write stuck on a full socket buffer, as
+// both go through the SSH transport's write lock.
 func (c *conn) Close() error {
-	err := c.ReadWriteCloser.Close()
+	var err error
 	for _, f := range c.closers {
 		if e := f(); e != nil && err == nil {
 			err = e
 		}
+	}
+	if e := c.ReadWriteCloser.Close(); e != nil && err == nil {
+		err = e
 	}
 	return err
 }
@@ -77,7 +83,7 @@ func dialSSH(ctx context.Context, h Host, tofu *TOFUStore) (io.ReadWriteCloser, 
 	return &conn{
 		ReadWriteCloser: readWrite{stdout, stdin},
 		dialPreview:     client.DialContext,
-		closers:         []func() error{sess.Close, client.Close},
+		closers:         []func() error{client.Close, sess.Close},
 	}, nil
 }
 

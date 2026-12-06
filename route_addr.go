@@ -139,7 +139,7 @@ func (w *coreWorker) dialAlt(ctx context.Context, addr string) {
 	if err != nil {
 		return
 	}
-	c := NewClient(rw)
+	c := newClient(rw, w.pool.linkDeadAfter)
 	c.OnEvent(func(ev Event) {
 		if w.isActive(c) {
 			w.applyEvent(ctx, c, ev)

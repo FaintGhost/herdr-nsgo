@@ -852,7 +852,7 @@ func (p *CorePool) ReconnectInstance(instanceID string) {
 	c := w.client
 	w.mu.Unlock()
 	if c != nil {
-		_ = c.Close()
+		_ = c.CloseFor("manual")
 	}
 	select {
 	case w.wakeCh <- struct{}{}:
@@ -958,7 +958,7 @@ func (w *coreWorker) stop() {
 	w.client = nil
 	w.mu.Unlock()
 	if c != nil {
-		_ = c.Close()
+		_ = c.CloseFor("stop")
 	}
 }
 
@@ -1024,7 +1024,7 @@ func (w *coreWorker) run(ctx context.Context) {
 			continue
 		}
 
-		c := NewClient(rw)
+		c := newClient(rw, w.pool.linkDeadAfter)
 		var initMu sync.Mutex
 		var pending []Event
 		ready := false
@@ -1158,7 +1158,7 @@ func (w *coreWorker) run(ctx context.Context) {
 		case <-ctx.Done():
 			settled.Stop()
 			connCancel()
-			_ = c.Close()
+			_ = c.CloseFor("stop")
 			w.mu.Lock()
 			if w.client == c {
 				w.client = nil // stopped while connecting: leave no closed client behind
