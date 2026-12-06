@@ -1963,7 +1963,7 @@ func (a *App) InspectPrompt(key TermKey, term Terminal, pq *PendingQuestion, for
 		}
 		if err != nil {
 			// On transient Read error, keep any existing valid cache entry intact instead of unmounting the card.
-			if prev, exists := a.promptCache[key]; exists && prev.valid {
+			if prev, exists := a.promptCache[key]; exists && prev.valid && promptShowsPendingQuestion(prev.prompt, pqCopy) {
 				a.mu.Unlock()
 				return
 			}
@@ -1974,7 +1974,7 @@ func (a *App) InspectPrompt(key TermKey, term Terminal, pq *PendingQuestion, for
 		var parsed InteractivePrompt
 		valid := false
 		if strings.TrimSpace(rr.Text) != "" {
-			if p, ok := ParseInteractivePrompt(rr.Text, harness, statusKind); ok {
+			if p, ok := ParseInteractivePrompt(rr.Text, harness, statusKind); ok && promptShowsPendingQuestion(p, pqCopy) {
 				if pqCopy != nil {
 					p = EnrichPromptFromJSONL(p, *pqCopy)
 				}

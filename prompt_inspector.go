@@ -565,6 +565,38 @@ func parsePendingQuestionJSON(toolID, toolName, raw string) PendingQuestion {
 	return out
 }
 
+// promptShowsPendingQuestion reports whether a screen-parsed prompt may stand for the transcript's
+// pending question. Its first rows must be one question's options in order, because a tap moves the
+// cursor by row index. Any rows after them must be the harness's own free-text, submit or
+// "Chat about this" rows. A review screen lists answers rather than options, so it always passes.
+func promptShowsPendingQuestion(p InteractivePrompt, pq *PendingQuestion) bool {
+	if pq == nil || len(pq.Questions) == 0 || p.Kind == PromptKindReview {
+		return true
+	}
+	sameLabel := func(a, b string) bool {
+		return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
+	}
+questions:
+	for _, q := range pq.Questions {
+		if len(p.Options) < len(q.Options) {
+			continue
+		}
+		for i, o := range p.Options {
+			var fits bool
+			if i < len(q.Options) {
+				fits = sameLabel(o.Label, q.Options[i].Label)
+			} else {
+				fits = o.NeedsText || o.IsSubmit || sameLabel(o.Label, "Chat about this")
+			}
+			if !fits {
+				continue questions
+			}
+		}
+		return true
+	}
+	return false
+}
+
 // EnrichPromptFromJSONL supplements a live-parsed TUI question prompt with full question text,
 // option descriptions, and multiSelect hints from the corresponding unanswered JSONL tool call,
 // while preserving the live TUI's exact option count, order, cursor, and fingerprint.
