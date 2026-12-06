@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// PromptKind distinguishes permission dialogs, interactive questions, and multi-question submit review tabs.
+// PromptKind distinguishes permission dialogs, AskUserQuestion questions, and their Review screen.
 type PromptKind string
 
 const (
@@ -29,7 +29,7 @@ const (
 	ToneDanger  OptionTone = "danger"
 )
 
-// PromptOption is one selectable row parsed live from a blocked harness TUI.
+// PromptOption is one selectable row of a prompt card.
 type PromptOption struct {
 	Index          int
 	KeyHint        string
@@ -39,22 +39,33 @@ type PromptOption struct {
 	Checked        bool
 	NeedsText      bool
 	InlineTextMode bool
-	IsSubmit       bool
 }
 
-// InteractivePrompt is the normalized live TUI permission or question dialog ready for UI rendering and safe driving.
+// InteractivePrompt is a card ready for UI rendering and safe driving: a permission dialog parsed
+// from the screen, or, with Ask set, the transcript's pending question as its dialog stands.
 type InteractivePrompt struct {
-	Kind         PromptKind
-	Harness      string
-	Title        string
-	Detail       string
-	Cursor       int
-	Options      []PromptOption
-	MultiSelect  bool
-	Tabs         []string
-	ActiveTab    int
-	CanSwitchTab bool
-	Fingerprint  string
+	Harness     string
+	Title       string
+	Detail      string
+	Cursor      int // permission: the ❯ row the screen showed
+	Options     []PromptOption
+	MultiSelect bool
+	Tabs        []string
+	ActiveTab   int
+	Fingerprint string
+	Ask         *AskDialog
+}
+
+// Kind is PromptKindPermission unless the card answers a transcript question.
+func (p InteractivePrompt) Kind() PromptKind {
+	switch {
+	case p.Ask == nil:
+		return PromptKindPermission
+	case p.Ask.review():
+		return PromptKindReview
+	default:
+		return PromptKindQuestion
+	}
 }
 
 // PendingQuestion holds structured metadata extracted from an unanswered AskUserQuestion / ask_question tool call.
@@ -74,18 +85,22 @@ type PendingQuestionItem struct {
 type PendingQuestionOption struct {
 	Label       string
 	Description string
+	Preview     string
 }
 
 var (
 	rePromptNumbered = regexp.MustCompile(`^(\d+)[.)]\s+(.+)$`)
 	rePromptCheckbox = regexp.MustCompile(`^(\[[ xX✓✔]\]|[☐☑☒])\s*(.*)$`)
-	reBracketTab     = regexp.MustCompile(`\[([^\[\]]+)\]`)
 )
 
-// ParseInteractivePrompt parses a live visible terminal screen (from terminal.read lines=0)
-// into a structured InteractivePrompt. It fails closed (returns ok=false) whenever fewer than
-// 2 valid options or no recognizable cursor/dialog structure is found.
+// ParseInteractivePrompt parses the permission dialog at the bottom of a live terminal screen
+// (terminal.read lines=0). It fails closed (returns ok=false) on fewer than 2 valid options, no
+// recognizable cursor/dialog structure, or a question dialog: a question is answered from the
+// transcript (readAskDialog), never from rows scraped off the screen.
 func ParseInteractivePrompt(screen, harness, statusKind string) (InteractivePrompt, bool) {
+	if statusKind == "question" {
+		return InteractivePrompt{}, false
+	}
 	norm := strings.ReplaceAll(screen, "\r\n", "\n")
 	rawLines := strings.Split(norm, "\n")
 	if len(rawLines) == 0 {
@@ -99,10 +114,8 @@ func ParseInteractivePrompt(screen, harness, statusKind string) (InteractiveProm
 		cursor       = -1
 		firstOptLine = -1
 		multiSelect  bool
+		questionRows bool
 		headerLines  []string
-		tabs         []string
-		activeTab    = -1
-		canSwitchTab bool
 	)
 
 	resetBlock := func() {
@@ -110,13 +123,8 @@ func ParseInteractivePrompt(screen, harness, statusKind string) (InteractiveProm
 		cursor = -1
 		firstOptLine = -1
 		multiSelect = false
+		questionRows = false
 		headerLines = nil
-		tabs = nil
-		activeTab = -1
-	}
-
-	if strings.Contains(lowScreen, "tab to switch") || strings.Contains(lowScreen, "←/→") {
-		canSwitchTab = true
 	}
 
 	// Scan top-to-bottom, resetting whenever a dialog rule or new prose header starts
@@ -132,16 +140,6 @@ func ParseInteractivePrompt(screen, harness, statusKind string) (InteractiveProm
 			if hasMeaningfulLinesAfter(rawLines, i+1) {
 				resetBlock()
 			}
-			continue
-		}
-
-		if tList, act := parseTabStripLine(trimmed); len(tList) >= 2 && act >= 0 {
-			if len(opts) > 0 {
-				resetBlock()
-			}
-			tabs = tList
-			activeTab = act
-			canSwitchTab = true
 			continue
 		}
 
@@ -190,7 +188,9 @@ func ParseInteractivePrompt(screen, harness, statusKind string) (InteractiveProm
 				cursor = idx
 			}
 			needsText, inlineText := classifyNeedsText(body, harness)
-			isSubmit := isSubmitLabel(body)
+			if isSubmitLabel(body) || strings.HasPrefix(strings.ToLower(body), "type something") {
+				questionRows = true
+			}
 			opts = append(opts, PromptOption{
 				Index:          idx,
 				KeyHint:        keyHint,
@@ -198,7 +198,6 @@ func ParseInteractivePrompt(screen, harness, statusKind string) (InteractiveProm
 				Checked:        checked,
 				NeedsText:      needsText,
 				InlineTextMode: inlineText,
-				IsSubmit:       isSubmit,
 			})
 			continue
 		}
@@ -236,46 +235,29 @@ func ParseInteractivePrompt(screen, harness, statusKind string) (InteractiveProm
 		cursor = 0
 	}
 
-	hasSubmitOpt := false
-	hasCancelOpt := false
-	for _, o := range opts {
-		if o.IsSubmit {
-			hasSubmitOpt = true
-		}
-		if isDenyOrCancelLabel(o.Label) {
-			hasCancelOpt = true
-		}
-	}
-	lowHeader := strings.ToLower(strings.Join(headerLines, "\n"))
-	isReview := !multiSelect && (strings.Contains(lowHeader, "review your answers") || (hasSubmitOpt && hasCancelOpt))
-
-	kind := PromptKindPermission
-	if isReview {
-		kind = PromptKindReview
-	} else if statusKind == "question" || multiSelect || canSwitchTab || hasQuestionHeader(headerLines) {
-		kind = PromptKindQuestion
+	// Checkboxes, Submit/Next and "Type something" rows, or a Review header belong to a question dialog.
+	if multiSelect || questionRows || strings.Contains(strings.ToLower(strings.Join(headerLines, "\n")), "review your answers") {
+		return InteractivePrompt{}, false
 	}
 
 	// Assign semantic tones & default key hints.
 	for i := range opts {
-		if opts[i].KeyHint == "" && !opts[i].IsSubmit && kind != PromptKindReview {
+		if opts[i].KeyHint == "" {
 			opts[i].KeyHint = fmt.Sprintf("%d", i+1)
 		}
-		opts[i].Tone = classifyOptionTone(opts[i], i, kind, harness)
+		opts[i].Tone = classifyOptionTone(opts[i].Label, i)
 	}
 
-	title, detail := extractPromptTitleAndDetail(headerLines, kind)
+	title, detail := "请求执行权限", ""
+	if len(headerLines) > 0 {
+		title, detail = headerLines[0], strings.Join(headerLines[1:], "\n")
+	}
 	p := InteractivePrompt{
-		Kind:         kind,
-		Harness:      harness,
-		Title:        title,
-		Detail:       detail,
-		Cursor:       cursor,
-		Options:      opts,
-		MultiSelect:  multiSelect,
-		Tabs:         tabs,
-		ActiveTab:    activeTab,
-		CanSwitchTab: canSwitchTab,
+		Harness: harness,
+		Title:   title,
+		Detail:  detail,
+		Cursor:  cursor,
+		Options: opts,
 	}
 	p.Fingerprint = computePromptFingerprint(p)
 	return p, true
@@ -290,44 +272,6 @@ func hasMeaningfulLinesAfter(lines []string, start int) bool {
 		return true
 	}
 	return false
-}
-
-func parseTabStripLine(trimmed string) ([]string, int) {
-	if !strings.Contains(trimmed, "[") || !strings.Contains(trimmed, "]") {
-		return nil, -1
-	}
-	// Avoid misclassifying checkbox lines like "[x] Unit tests".
-	if rePromptCheckbox.MatchString(trimmed) || rePromptNumbered.MatchString(trimmed) {
-		return nil, -1
-	}
-	parts := regexp.MustCompile(`\s{2,}`).Split(trimmed, -1)
-	if len(parts) < 2 || len(parts) > 6 {
-		return nil, -1
-	}
-	var tabs []string
-	active := -1
-	for i, part := range parts {
-		p := strings.TrimSpace(part)
-		if p == "" {
-			continue
-		}
-		if m := reBracketTab.FindStringSubmatch(p); m != nil && strings.HasPrefix(p, "[") && strings.HasSuffix(p, "]") {
-			active = len(tabs)
-			tabs = append(tabs, strings.TrimSpace(m[1]))
-		} else {
-			tabs = append(tabs, strings.Trim(p, "✓✔ "))
-		}
-		_ = i
-	}
-	if len(tabs) < 2 || active < 0 {
-		return nil, -1
-	}
-	return tabs, active
-}
-
-func isTabStripCandidate(trimmed string) bool {
-	tabs, act := parseTabStripLine(trimmed)
-	return len(tabs) >= 2 && act >= 0
 }
 
 func isPromptFooterHint(trimmed string) bool {
@@ -395,74 +339,19 @@ func classifyNeedsText(body, harness string) (needsText, inlineText bool) {
 	return false, false
 }
 
-func classifyOptionTone(opt PromptOption, idx int, kind PromptKind, _ string) OptionTone {
-	if isDenyOrCancelLabel(opt.Label) {
+func classifyOptionTone(label string, idx int) OptionTone {
+	if isDenyOrCancelLabel(label) {
 		return ToneDanger
 	}
-	if kind == PromptKindReview {
-		if opt.IsSubmit || idx == 0 {
-			return TonePrimary
-		}
-		return ToneNeutral
-	}
-	if kind == PromptKindPermission {
-		if idx == 0 {
-			return TonePrimary
-		}
-		return ToneNeutral
-	}
-	if opt.IsSubmit {
+	if idx == 0 {
 		return TonePrimary
 	}
 	return ToneNeutral
 }
 
-func hasQuestionHeader(lines []string) bool {
-	for _, ln := range lines {
-		if strings.HasSuffix(ln, "?") || strings.HasSuffix(ln, "？") {
-			low := strings.ToLower(ln)
-			if !strings.Contains(low, "do you want to proceed") && !strings.Contains(low, "allow ") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func extractPromptTitleAndDetail(headerLines []string, kind PromptKind) (title, detail string) {
-	if len(headerLines) == 0 {
-		switch kind {
-		case PromptKindReview:
-			return "确认提交回答", ""
-		case PromptKindQuestion:
-			return "等待回答", ""
-		default:
-			return "请求执行权限", ""
-		}
-	}
-	if kind == PromptKindQuestion {
-		// Prefer the last question-like line as the prompt title.
-		for i := len(headerLines) - 1; i >= 0; i-- {
-			if strings.HasSuffix(headerLines[i], "?") || strings.HasSuffix(headerLines[i], "？") {
-				title = headerLines[i]
-				if i > 0 {
-					detail = strings.Join(headerLines[:i], "\n")
-				}
-				return title, detail
-			}
-		}
-		return headerLines[len(headerLines)-1], strings.Join(headerLines[:len(headerLines)-1], "\n")
-	}
-	title = headerLines[0]
-	if len(headerLines) > 1 {
-		detail = strings.Join(headerLines[1:], "\n")
-	}
-	return title, detail
-}
-
 func computePromptFingerprint(p InteractivePrompt) string {
 	var b strings.Builder
-	b.WriteString(string(p.Kind))
+	b.WriteString(string(PromptKindPermission))
 	b.WriteByte('|')
 	b.WriteString(strings.ToLower(strings.TrimSpace(p.Title)))
 	b.WriteByte('|')
@@ -550,102 +439,18 @@ func parsePendingQuestionJSON(toolID, toolName, raw string) PendingQuestion {
 			var objOpt struct {
 				Label       string `json:"label"`
 				Description string `json:"description"`
+				Preview     string `json:"preview"`
 			}
 			if json.Unmarshal(rawOpt, &objOpt) == nil && strings.TrimSpace(objOpt.Label) != "" {
 				item.Options = append(item.Options, PendingQuestionOption{
 					Label:       strings.TrimSpace(objOpt.Label),
 					Description: strings.TrimSpace(objOpt.Description),
+					Preview:     objOpt.Preview,
 				})
 			}
 		}
 		if item.Question != "" || len(item.Options) > 0 {
 			out.Questions = append(out.Questions, item)
-		}
-	}
-	return out
-}
-
-// promptShowsPendingQuestion reports whether a screen-parsed prompt may stand for the transcript's
-// pending question. Its first rows must be one question's options in order, because a tap moves the
-// cursor by row index. Any rows after them must be the harness's own free-text, submit or
-// "Chat about this" rows. A review screen lists answers rather than options, so it always passes.
-func promptShowsPendingQuestion(p InteractivePrompt, pq *PendingQuestion) bool {
-	if pq == nil || len(pq.Questions) == 0 || p.Kind == PromptKindReview {
-		return true
-	}
-	sameLabel := func(a, b string) bool {
-		return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
-	}
-questions:
-	for _, q := range pq.Questions {
-		if len(p.Options) < len(q.Options) {
-			continue
-		}
-		for i, o := range p.Options {
-			var fits bool
-			if i < len(q.Options) {
-				fits = sameLabel(o.Label, q.Options[i].Label)
-			} else {
-				fits = o.NeedsText || o.IsSubmit || sameLabel(o.Label, "Chat about this")
-			}
-			if !fits {
-				continue questions
-			}
-		}
-		return true
-	}
-	return false
-}
-
-// EnrichPromptFromJSONL supplements a live-parsed TUI question prompt with full question text,
-// option descriptions, and multiSelect hints from the corresponding unanswered JSONL tool call,
-// while preserving the live TUI's exact option count, order, cursor, and fingerprint.
-func EnrichPromptFromJSONL(p InteractivePrompt, pq PendingQuestion) InteractivePrompt {
-	if len(pq.Questions) == 0 || p.Kind == PromptKindReview {
-		return p
-	}
-	out := p
-	out.Options = append([]PromptOption(nil), p.Options...)
-
-	// Match active question item by title similarity or ActiveTab index.
-	var matched *PendingQuestionItem
-	lowTitle := strings.ToLower(strings.TrimSpace(p.Title))
-	for i := range pq.Questions {
-		qLow := strings.ToLower(strings.TrimSpace(pq.Questions[i].Question))
-		if qLow != "" && lowTitle != "" && (strings.Contains(qLow, lowTitle) || strings.Contains(lowTitle, qLow)) {
-			matched = &pq.Questions[i]
-			break
-		}
-	}
-	if matched == nil && p.ActiveTab >= 0 && p.ActiveTab < len(pq.Questions) {
-		matched = &pq.Questions[p.ActiveTab]
-	}
-	if matched == nil && len(pq.Questions) == 1 {
-		matched = &pq.Questions[0]
-	}
-	if matched == nil {
-		return out
-	}
-
-	if matched.Question != "" && len(matched.Question) > len(out.Title) {
-		out.Title = matched.Question
-	}
-	if matched.MultiSelect {
-		out.MultiSelect = true
-	}
-	for i := range out.Options {
-		if out.Options[i].NeedsText || out.Options[i].IsSubmit {
-			continue
-		}
-		optLow := strings.ToLower(strings.TrimSpace(out.Options[i].Label))
-		for _, jqOpt := range matched.Options {
-			jqLow := strings.ToLower(strings.TrimSpace(jqOpt.Label))
-			if jqLow != "" && (optLow == jqLow || strings.HasPrefix(optLow, jqLow) || strings.HasPrefix(jqLow, optLow)) {
-				if jqOpt.Description != "" && out.Options[i].Description == "" {
-					out.Options[i].Description = jqOpt.Description
-				}
-				break
-			}
 		}
 	}
 	return out
@@ -663,10 +468,8 @@ type PromptTransport interface {
 type PromptSubmitRequest struct {
 	Expected        InteractivePrompt
 	OptionIndex     int    // target option for single-select / permission / review
-	SelectedIndices []int  // desired checked indices for multi-select submission
-	CustomText      string // optional free-text for NeedsText ("Other" / Claude option 3)
-	IsMultiSubmit   bool   // true when submitting a multi-select question
-	TabDelta        int    // non-zero to switch multi-question tabs (-1 = prev, +1 = next)
+	SelectedIndices []int  // multiSelect: the options to leave ticked before moving on
+	CustomText      string // optional free-text for NeedsText ("Type something." / Claude option 3)
 	RequireBlocked  bool   // enforce live terminal.StateWord() == "blocked"
 }
 
@@ -675,6 +478,9 @@ type PromptSubmitRequest struct {
 func DriveInteractivePrompt(ctx context.Context, tr PromptTransport, addr string, req PromptSubmitRequest) error {
 	if tr == nil {
 		return errors.New("实例未连接")
+	}
+	if req.Expected.Ask != nil {
+		return driveAsk(ctx, tr, addr, *req.Expected.Ask, req)
 	}
 	latest, err := tr.Get(ctx, addr)
 	if err != nil {
@@ -695,9 +501,6 @@ func DriveInteractivePrompt(ctx context.Context, tr PromptTransport, addr string
 	if latest.Status != nil {
 		statusKind = latest.Status.Kind
 	}
-	if statusKind == "" && (req.Expected.Kind == PromptKindQuestion || req.Expected.Kind == PromptKindReview) {
-		statusKind = "question"
-	}
 	harness := req.Expected.Harness
 	if harness == "" {
 		harness = DetectHarnessKind(latest)
@@ -710,99 +513,7 @@ func DriveInteractivePrompt(ctx context.Context, tr PromptTransport, addr string
 		return errors.New("选项已变化，已取消操作")
 	}
 
-	// 1. Multi-question tab navigation.
-	if req.TabDelta != 0 {
-		key := "tab"
-		n := req.TabDelta
-		if n < 0 {
-			key = "shift+tab"
-			n = -n
-		}
-		keys := make([]string, n)
-		for i := range keys {
-			keys[i] = key
-		}
-		_, err = tr.Keys(ctx, addr, keys...)
-		return err
-	}
-
-	// 2. Multi-select toggle diff + optional custom text + submit.
-	if req.IsMultiSubmit {
-		wantSet := make(map[int]bool, len(req.SelectedIndices))
-		for _, idx := range req.SelectedIndices {
-			wantSet[idx] = true
-		}
-		cur := live.Cursor
-		var batch []string
-		moveTo := func(target int) {
-			for cur < target {
-				batch = append(batch, "down")
-				cur++
-			}
-			for cur > target {
-				batch = append(batch, "up")
-				cur--
-			}
-		}
-		submitIdx := -1
-		otherIdx := -1
-		for _, o := range live.Options {
-			if o.IsSubmit {
-				submitIdx = o.Index
-				continue
-			}
-			if o.NeedsText {
-				otherIdx = o.Index
-				continue
-			}
-			if wantSet[o.Index] != o.Checked {
-				moveTo(o.Index)
-				batch = append(batch, "space")
-			}
-		}
-		custom := strings.TrimSpace(req.CustomText)
-		if custom != "" && otherIdx >= 0 {
-			moveTo(otherIdx)
-			if !live.Options[otherIdx].InlineTextMode {
-				batch = append(batch, "enter")
-			}
-			if len(batch) > 0 {
-				if _, err := tr.Keys(ctx, addr, batch...); err != nil {
-					return err
-				}
-			}
-			if _, err := tr.SendForced(ctx, addr, custom); err != nil {
-				return err
-			}
-			// If the harness did not auto-submit on custom text Enter (e.g. requires explicit Next/Submit row),
-			// verify via a quick screen read and trigger submitIdx only if still on the same question.
-			if submitIdx >= 0 {
-				if after, rerr := tr.Read(ctx, addr, 0); rerr == nil {
-					if still, ok := ParseInteractivePrompt(after.Text, harness, statusKind); ok && still.Fingerprint == live.Fingerprint {
-						var finish []string
-						for c := still.Cursor; c < submitIdx; c++ {
-							finish = append(finish, "down")
-						}
-						for c := still.Cursor; c > submitIdx; c-- {
-							finish = append(finish, "up")
-						}
-						finish = append(finish, "enter")
-						_, err := tr.Keys(ctx, addr, finish...)
-						return err
-					}
-				}
-			}
-			return nil
-		}
-		if submitIdx >= 0 {
-			moveTo(submitIdx)
-		}
-		batch = append(batch, "enter")
-		_, err := tr.Keys(ctx, addr, batch...)
-		return err
-	}
-
-	// 3. Single-select / permission / review choice.
+	// Single choice: move ❯ to the option and confirm it.
 	if req.OptionIndex < 0 || req.OptionIndex >= len(live.Options) {
 		return errors.New("所选项已失效，请刷新后重试")
 	}

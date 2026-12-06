@@ -449,9 +449,9 @@ func (h *askTerminal) serve(conn net.Conn) {
 // transcript's pending question pq.
 func (h *askTerminal) card(pq *PendingQuestion) (InteractivePrompt, bool) {
 	h.t.Helper()
-	h.app.InspectPrompt(h.key, h.term(), pq, true)
+	h.app.InspectPrompt(h.key, h.term(), true)
 	h.waitForRead()
-	p, offered, _ := h.app.CachedPrompt(h.key)
+	p, offered, _ := h.app.CachedPrompt(h.key, pq)
 	return p, offered
 }
 
@@ -459,7 +459,7 @@ func (h *askTerminal) waitForRead() {
 	h.t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		_, _, loading := h.app.CachedPrompt(h.key)
+		_, _, loading := h.app.CachedPrompt(h.key, nil)
 		if !loading && h.app.PromptInspectChecked(h.key) {
 			return
 		}
@@ -529,7 +529,6 @@ func (tp askTap) request(t *testing.T, card InteractivePrompt) PromptSubmitReque
 		for _, lbl := range tp.tick {
 			req.SelectedIndices = append(req.SelectedIndices, find(func(o PromptOption) bool { return sameText(o.Label, lbl) }, lbl))
 		}
-		req.IsMultiSubmit = true
 	default:
 		req.OptionIndex = find(func(o PromptOption) bool { return sameText(o.Label, tp.pick) }, tp.pick)
 	}
@@ -782,14 +781,14 @@ func TestQuestionCardFollowsTheTranscriptArrivingDuringARead(t *testing.T) {
 	h.mu.Lock()
 	h.holdRead = hold
 	h.mu.Unlock()
-	h.app.InspectPrompt(h.key, h.term(), nil, false)
-	h.app.InspectPrompt(h.key, h.term(), &pq, false)
+	// The read starts before the chat view has seen the transcript's question.
+	h.app.InspectPrompt(h.key, h.term(), false)
 	h.mu.Lock()
 	h.holdRead = nil
 	h.mu.Unlock()
 	close(hold)
 	h.waitForRead()
-	if card, offered, _ := h.app.CachedPrompt(h.key); !offered || card.Title != pq.Questions[0].Question {
+	if card, offered, _ := h.app.CachedPrompt(h.key, &pq); !offered || card.Title != pq.Questions[0].Question {
 		t.Fatalf("after the read the card is offered=%v %q, want the transcript's question", offered, card.Title)
 	}
 }
@@ -797,6 +796,17 @@ func TestQuestionCardFollowsTheTranscriptArrivingDuringARead(t *testing.T) {
 // On the phone, the chat view of a Claude Code session waiting on AskUserQuestion shows the
 // question card, and tapping through it answers the dialog on the computer.
 func TestChatQuestionCardAnswersTheDialog(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		name := "transcript first"
+		if late {
+			// Claude Code blocks on the question up to 0.11s before the tool_use reaches the transcript.
+			name = "transcript after the screen read"
+		}
+		t.Run(name, func(t *testing.T) { chatQuestionCardAnswersTheDialog(t, late) })
+	}
+}
+
+func chatQuestionCardAnswersTheDialog(t *testing.T, late bool) {
 	pq := askqPendingQuestion(t, "p7_single_then_multi.json")
 	input, _ := json.Marshal(json.RawMessage(askqFixture(t, "p7_single_then_multi.json")))
 	var ui *uiController
@@ -805,21 +815,38 @@ func TestChatQuestionCardAnswersTheDialog(t *testing.T) {
 		ui = ctrl
 		return node
 	})
-	h.app.transcriptResolver.SetHome("mac", "", "/Users/dev")
-	h.app.SetTranscriptBackend(&fakeTranscriptBackend{
+	const transcript = "::/Users/dev/.claude/projects/-repo/sess-askq.jsonl"
+	toolUse := `{"type":"assistant","uuid":"a1","message":{"id":"m1","model":"claude-haiku-5-5","role":"assistant","content":[{"type":"tool_use","id":"toolu_askq","name":"AskUserQuestion","input":` + string(input) + `}]}}`
+	lines := []string{`{"type":"user","uuid":"u1","message":{"role":"user","content":"Pick the badge"}}`}
+	if !late {
+		lines = append(lines, toolUse)
+	}
+	fb := &fakeTranscriptBackend{
 		terms: map[TermKey]AggregatedTerminal{h.key: {Key: h.key, Terminal: h.term()}},
 		files: map[string][]string{
 			"::/Users/dev/.claude/sessions/34488.json": {`{"pid":34488,"sessionId":"sess-askq","cwd":"/repo"}`},
-			"::/Users/dev/.claude/projects/-repo/sess-askq.jsonl": {
-				`{"type":"user","uuid":"u1","message":{"role":"user","content":"Pick the badge"}}`,
-				`{"type":"assistant","uuid":"a1","message":{"id":"m1","model":"claude-haiku-5-5","role":"assistant","content":[{"type":"tool_use","id":"toolu_askq","name":"AskUserQuestion","input":` + string(input) + `}]}}`,
-			},
+			transcript: lines,
 		},
-	})
+	}
+	h.app.transcriptResolver.SetHome("mac", "", "/Users/dev")
+	h.app.SetTranscriptBackend(fb)
 	ui.openSession(h.app.cx, h.key)
 	h.ui.Settle()
 	if chat := ui.activeChat.Get(); chat != nil {
 		_ = chat.RefreshSync(t.Context())
+	}
+	if late {
+		h.waitForRead()
+		h.ui.Settle()
+		if h.ui.Exists("id:chat-prompt-card-mac::t1") {
+			t.Fatal("the card stands before the transcript has a question")
+		}
+		fb.mu.Lock()
+		fb.files[transcript] = append(fb.files[transcript], toolUse)
+		fb.mu.Unlock()
+		if chat := ui.activeChat.Get(); chat != nil {
+			_ = chat.RefreshSync(t.Context())
+		}
 	}
 
 	h.ui.WaitFor("id:chat-prompt-card-mac::t1 >> text:Which color should the badge use?", 5*time.Second)

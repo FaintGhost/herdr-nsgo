@@ -31,60 +31,14 @@ func TestParseInteractivePromptIgnoresScrollbackListsAndPromptLines(t *testing.T
 	if !ok {
 		t.Fatal("expected bottom Agy permission dialog to parse cleanly")
 	}
-	if p.Kind != PromptKindPermission {
-		t.Fatalf("scrollback checkbox must not misclassify permission as %v", p.Kind)
+	if p.Kind() != PromptKindPermission {
+		t.Fatalf("scrollback checkbox must not misclassify permission as %v", p.Kind())
 	}
 	if len(p.Options) != 4 || p.Cursor != 0 {
 		t.Fatalf("expected strictly 4 bottom options with cursor 0, got cursor=%d len=%d opts=%+v", p.Cursor, len(p.Options), p.Options)
 	}
 	if p.Options[0].Label != "Allow once" || p.Options[3].Label != "Deny" {
 		t.Fatalf("unexpected bottom options: %+v", p.Options)
-	}
-}
-
-func TestParseInteractivePromptSingleQuestionMultiSelectNotMisclassifiedAsReview(t *testing.T) {
-	screen := strings.Join([]string{
-		"Which environments should we target?",
-		"❯ 1. [x] Staging",
-		"  2. [ ] Production",
-		"  3. Other",
-		"  Submit answers",
-		"Space to toggle · Enter to select · Esc to cancel",
-	}, "\n")
-
-	p, ok := ParseInteractivePrompt(screen, "claude", "question")
-	if !ok {
-		t.Fatal("expected single-question multi-select prompt to parse")
-	}
-	if p.Kind != PromptKindQuestion || !p.MultiSelect {
-		t.Fatalf("expected PromptKindQuestion+MultiSelect (NOT PromptKindReview), got kind=%v multi=%v", p.Kind, p.MultiSelect)
-	}
-}
-
-func TestDriveInteractivePromptPiSingleSelectWithoutOSCStatusDoesNotDrift(t *testing.T) {
-	// Pi rpiv-ask-user-question single-select whose title does NOT end in '?' and Status == nil.
-	piScreen := strings.Join([]string{
-		"Select target deployment strategy",
-		"❯ 1. Blue-green rollout",
-		"  2. Canary 10%",
-		"  3. Type something.",
-		"Enter to select · Esc to cancel",
-	}, "\n")
-	// InspectPrompt passes statusKind="question" when pq != nil.
-	parsed, ok := ParseInteractivePrompt(piScreen, "pi", "question")
-	if !ok || parsed.Kind != PromptKindQuestion {
-		t.Fatalf("expected PromptKindQuestion, got ok=%v kind=%v", ok, parsed.Kind)
-	}
-
-	tr := &fakePromptTransport{
-		term:   Terminal{Address: "t5", State: "running", Status: nil},
-		screen: piScreen,
-	}
-	if err := DriveInteractivePrompt(context.Background(), tr, "t5", PromptSubmitRequest{
-		Expected:    parsed,
-		OptionIndex: 1,
-	}); err != nil {
-		t.Fatalf("expected JSONL-triggered Pi single-select to match fingerprint without drift, got: %v", err)
 	}
 }
 

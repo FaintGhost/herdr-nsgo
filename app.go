@@ -212,7 +212,7 @@ type App struct {
 	catalogFetchInFly     map[string]bool
 	catalogFetchedAt      map[string]time.Time
 	promptCache           map[TermKey]promptCacheEntry
-	promptInFly           map[TermKey]bool
+	promptInFly           map[TermKey]promptRead
 	promptGen             map[TermKey]uint64
 	prevTermStates        map[TermKey]string
 	prevTermSigs       map[TermKey]string
@@ -278,7 +278,7 @@ func NewApp(cx *core.Scope) *App {
 		catalogFetchInFly:    make(map[string]bool),
 		catalogFetchedAt:     make(map[string]time.Time),
 		promptCache:          make(map[TermKey]promptCacheEntry),
-		promptInFly:          make(map[TermKey]bool),
+		promptInFly:          make(map[TermKey]promptRead),
 		promptGen:            make(map[TermKey]uint64),
 		prevTermStates:       make(map[TermKey]string),
 
@@ -1800,13 +1800,22 @@ func (a *App) PressTo(key TermKey, keys ...string) {
 	}()
 }
 
+// promptCacheEntry is the latest screen read of a blocked terminal. A question card is derived from
+// it and the transcript's pending question whenever either changes, so no read carries the question.
 type promptCacheEntry struct {
-	prompt    InteractivePrompt
+	screen    string
+	term      Terminal          // t as it stood when the read began
+	prompt    InteractivePrompt // the permission dialog on screen, when valid
 	valid     bool
 	checked   bool
-	pendingQ  *PendingQuestion
 	checkedAt time.Time
 	sig       string
+}
+
+// promptRead is the screen read in flight for a terminal. A newer read supersedes it.
+type promptRead struct {
+	gen uint64
+	sig string
 }
 
 func (a *App) bumpPromptRev() {
@@ -1818,7 +1827,7 @@ func (a *App) bumpPromptRev() {
 	})
 }
 
-// SetTestPrompt seeds a parsed InteractivePrompt directly into cache (for UI unit tests).
+// SetTestPrompt seeds a parsed permission InteractivePrompt directly into cache (for UI unit tests).
 func (a *App) SetTestPrompt(key TermKey, p InteractivePrompt) {
 	if a == nil {
 		return
@@ -1832,8 +1841,11 @@ func (a *App) SetTestPrompt(key TermKey, p InteractivePrompt) {
 	a.bumpPromptRev()
 }
 
-// CachedPrompt returns the latest live-parsed InteractivePrompt for key plus loading state.
-func (a *App) CachedPrompt(key TermKey) (prompt InteractivePrompt, ok bool, loading bool) {
+// CachedPrompt returns the card for key from its latest screen read, plus whether a read is in
+// flight. While the terminal is blocked on a question, the card answers pq, the transcript's
+// pending question, as its dialog stands on screen, or there is none. Otherwise it is the
+// permission dialog on screen.
+func (a *App) CachedPrompt(key TermKey, pq *PendingQuestion) (prompt InteractivePrompt, ok bool, loading bool) {
 	if a == nil || key == (TermKey{}) {
 		return InteractivePrompt{}, false, false
 	}
@@ -1842,12 +1854,21 @@ func (a *App) CachedPrompt(key TermKey) (prompt InteractivePrompt, ok bool, load
 	}
 	a.mu.Lock()
 	ent, exists := a.promptCache[key]
-	inFly := a.promptInFly[key]
+	_, loading = a.promptInFly[key]
 	a.mu.Unlock()
-	if exists && ent.valid {
-		return ent.prompt, true, inFly
+	switch {
+	case !exists:
+		return InteractivePrompt{}, false, loading
+	case !askBlocked(ent.term):
+		return ent.prompt, ent.valid, loading
+	case pq == nil:
+		return InteractivePrompt{}, false, loading
 	}
-	return InteractivePrompt{}, false, inFly
+	d, ok := readAskDialog(ent.screen, DetectHarnessKind(ent.term), *pq)
+	if !ok {
+		return InteractivePrompt{}, false, loading
+	}
+	return askPrompt(d, ent.screen), true, loading
 }
 
 // PromptInspectChecked reports whether at least one live terminal.read check completed for key.
@@ -1875,41 +1896,25 @@ func (a *App) ClearPromptCache(key TermKey) {
 	}
 	a.promptGen[key]++
 	_, had := a.promptCache[key]
+	_, reading := a.promptInFly[key]
 	delete(a.promptCache, key)
+	delete(a.promptInFly, key)
 	a.mu.Unlock()
-	if had {
+	if had || reading {
 		a.bumpPromptRev()
 	}
 }
 
-// InspectPrompt asynchronously reads the visible TUI screen for key and parses real permission
-// or ask_user_question options, deduplicated by status signature and a 1.8s throttle window.
-func (a *App) InspectPrompt(key TermKey, term Terminal, pq *PendingQuestion, force bool) {
+// InspectPrompt asynchronously reads the visible TUI screen of a blocked terminal, deduplicated by
+// status signature and a 1.8s throttle window. A forced call, or one whose status differs from the
+// read in flight, starts a read that supersedes it.
+func (a *App) InspectPrompt(key TermKey, term Terminal, force bool) {
 	if a == nil || key == (TermKey{}) {
 		return
 	}
 	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil {
 		return
-	}
-
-	a.mu.Lock()
-	if a.promptInFly == nil {
-		a.promptInFly = make(map[TermKey]bool)
-	}
-	if a.promptCache == nil {
-		a.promptCache = make(map[TermKey]promptCacheEntry)
-	}
-	if a.promptGen == nil {
-		a.promptGen = make(map[TermKey]uint64)
-	}
-	// Preserve previously cached JSONL PendingQuestion enrichment when background callers pass pq == nil.
-	effectivePQ := pq
-	if effectivePQ == nil {
-		if prev, ok := a.promptCache[key]; ok && prev.pendingQ != nil {
-			cp := *prev.pendingQ
-			effectivePQ = &cp
-		}
 	}
 	sig := term.StateWord()
 	if term.Status != nil {
@@ -1918,22 +1923,28 @@ func (a *App) InspectPrompt(key TermKey, term Terminal, pq *PendingQuestion, for
 	if term.StatusMS != nil {
 		sig += fmt.Sprintf("|%d", *term.StatusMS)
 	}
-	if effectivePQ != nil {
-		sig += "|pq:" + effectivePQ.ToolID
-	}
 
-	if a.promptInFly[key] {
-		a.mu.Unlock()
-		return
+	a.mu.Lock()
+	if a.promptInFly == nil {
+		a.promptInFly = make(map[TermKey]promptRead)
+	}
+	if a.promptCache == nil {
+		a.promptCache = make(map[TermKey]promptCacheEntry)
+	}
+	if a.promptGen == nil {
+		a.promptGen = make(map[TermKey]uint64)
 	}
 	if !force {
-		if ent, exists := a.promptCache[key]; exists && ent.sig == sig && time.Since(ent.checkedAt) < 1800*time.Millisecond {
+		rd, reading := a.promptInFly[key]
+		ent, cached := a.promptCache[key]
+		if (reading && rd.sig == sig) || (!reading && cached && ent.sig == sig && time.Since(ent.checkedAt) < 1800*time.Millisecond) {
 			a.mu.Unlock()
 			return
 		}
 	}
-	a.promptInFly[key] = true
+	a.promptGen[key]++
 	gen := a.promptGen[key]
+	a.promptInFly[key] = promptRead{gen: gen, sig: sig}
 	a.mu.Unlock()
 	a.bumpPromptRev()
 
@@ -1942,56 +1953,30 @@ func (a *App) InspectPrompt(key TermKey, term Terminal, pq *PendingQuestion, for
 	if term.Status != nil {
 		statusKind = term.Status.Kind
 	}
-	if statusKind == "" && effectivePQ != nil {
-		statusKind = "question"
-	}
 
-	go func(pqCopy *PendingQuestion, reqGen uint64) {
-		defer func() {
-			a.mu.Lock()
-			delete(a.promptInFly, key)
-			a.mu.Unlock()
-			a.bumpPromptRev()
-		}()
+	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		rr, err := c.Read(ctx, effAddr, 0)
 		a.mu.Lock()
-		if a.promptGen[key] != reqGen {
+		if a.promptGen[key] != gen {
 			a.mu.Unlock()
 			return
 		}
-		if err != nil {
-			// On transient Read error, keep any existing valid cache entry intact instead of unmounting the card.
-			if prev, exists := a.promptCache[key]; exists && prev.valid && promptShowsPendingQuestion(prev.prompt, pqCopy) {
-				a.mu.Unlock()
-				return
+		delete(a.promptInFly, key)
+		if err == nil {
+			ent := promptCacheEntry{screen: rr.Text, term: term, checked: true, checkedAt: time.Now(), sig: sig}
+			if strings.TrimSpace(rr.Text) != "" {
+				ent.prompt, ent.valid = ParseInteractivePrompt(rr.Text, harness, statusKind)
 			}
-			a.promptCache[key] = promptCacheEntry{valid: false, checked: true, pendingQ: pqCopy, checkedAt: time.Now(), sig: sig}
-			a.mu.Unlock()
-			return
-		}
-		var parsed InteractivePrompt
-		valid := false
-		if strings.TrimSpace(rr.Text) != "" {
-			if p, ok := ParseInteractivePrompt(rr.Text, harness, statusKind); ok && promptShowsPendingQuestion(p, pqCopy) {
-				if pqCopy != nil {
-					p = EnrichPromptFromJSONL(p, *pqCopy)
-				}
-				parsed = p
-				valid = true
-			}
-		}
-		a.promptCache[key] = promptCacheEntry{
-			prompt:    parsed,
-			valid:     valid,
-			checked:   true,
-			pendingQ:  pqCopy,
-			checkedAt: time.Now(),
-			sig:       sig,
+			a.promptCache[key] = ent
+		} else if _, exists := a.promptCache[key]; !exists {
+			// A failed read keeps the last screen: a card it no longer fits fails when derived or driven.
+			a.promptCache[key] = promptCacheEntry{checked: true, checkedAt: time.Now(), sig: sig}
 		}
 		a.mu.Unlock()
-	}(effectivePQ, gen)
+		a.bumpPromptRev()
+	}()
 }
 
 // SubmitPromptChoice verifies the live terminal screen and sends exact TUI inputs for a multi-option
@@ -2010,6 +1995,15 @@ func (a *App) SubmitPromptChoice(key TermKey, req PromptSubmitRequest, onDone fu
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
 		err := DriveInteractivePrompt(ctx, c, effAddr, req)
+		// Re-read the screen either way: the dialog moved on after a tap, or before one that was
+		// refused. The second read lands after the frames a harness draws while it redraws.
+		for _, after := range []time.Duration{220 * time.Millisecond, 900 * time.Millisecond} {
+			time.AfterFunc(after, func() {
+				if at, ok := a.FindTerminalSafe(effKey); ok && at.Terminal.StateWord() == "blocked" {
+					a.InspectPrompt(effKey, at.Terminal, true)
+				}
+			})
+		}
 		if err != nil {
 			a.notifyToast(explain(err))
 			if onDone != nil {
@@ -2017,19 +2011,11 @@ func (a *App) SubmitPromptChoice(key TermKey, req PromptSubmitRequest, onDone fu
 			}
 			return
 		}
-		if req.TabDelta == 0 {
-			if req.IsMultiSubmit {
-				a.notifyToast("已提交回答")
-			} else if req.OptionIndex >= 0 && req.OptionIndex < len(req.Expected.Options) {
-				lbl := singleLineClip(req.Expected.Options[req.OptionIndex].Label, 28)
-				a.notifyToast("已选择：" + lbl)
-			}
-		}
-		// Immediately refresh screen state (critical for multi-question flows advancing to the next tab/review).
-		if at, ok := a.FindTerminalSafe(effKey); ok {
-			time.AfterFunc(220*time.Millisecond, func() {
-				a.InspectPrompt(effKey, at.Terminal, nil, true)
-			})
+		if req.Expected.MultiSelect {
+			a.notifyToast("已记录选择")
+		} else if req.OptionIndex >= 0 && req.OptionIndex < len(req.Expected.Options) {
+			lbl := singleLineClip(req.Expected.Options[req.OptionIndex].Label, 28)
+			a.notifyToast("已选择：" + lbl)
 		}
 		if onDone != nil {
 			a.post(func() { onDone(nil) })
