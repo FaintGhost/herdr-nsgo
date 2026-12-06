@@ -98,6 +98,14 @@ func TestRefreshPressDuringSlowRefreshStopsSpinning(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the background refresh never read")
 	}
+	// The agent moves to a new transcript (`/clear`); only the press looks for it.
+	rotated := "/Users/dev/.claude/projects/-repo/sess-2.jsonl"
+	fb.mu.Lock()
+	fb.files[rotated] = []string{`{"type":"user","uuid":"u2","message":{"role":"user","content":"after clear"}}`}
+	fb.execHook = func(p ExecParams) (ExecResult, error) {
+		return ExecResult{Stdout: base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("M\t%d\t%s\n", 1796090200, rotated)))}, nil
+	}
+	fb.mu.Unlock()
 	ctrl.ManualRefreshAsync()
 	if !ctrl.IsActivelySyncing() {
 		t.Fatal("a refresh press does not show the spinner")
@@ -110,6 +118,9 @@ func TestRefreshPressDuringSlowRefreshStopsSpinning(t *testing.T) {
 			t.Fatalf("still spinning 3s after the slow read answered (source=%q)", ctrl.Source())
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+	if items := ctrl.Items(); len(items) == 0 || items[len(items)-1].Text != "after clear" {
+		t.Fatalf("the press was not served: the chat shows %+v, want the rotated transcript", items)
 	}
 }
 
@@ -314,6 +325,8 @@ type linkBackend struct {
 	term      AggregatedTerminal
 	path      string
 	listing   string // what the transcript search prints
+	pidFile   string // ~/.claude/sessions/<pid>.json, when the pane has one
+	pidText   string
 	readsDown bool
 	execDown  bool
 	execHangs bool // commands wait out the call's deadline
@@ -334,6 +347,9 @@ func (b *linkBackend) FileRead(_ context.Context, _ string, p FileReadParams) (F
 	defer b.mu.Unlock()
 	if b.readsDown {
 		return FileReadResult{}, errors.New("instance offline")
+	}
+	if p.Path == b.pidFile && b.pidFile != "" {
+		return FileReadResult{Text: b.pidText, First: 1, Last: 1, Lines: 1}, nil
 	}
 	if p.Path != b.path {
 		return FileReadResult{}, makeRPCError(-32004, "not_found", "not found")
@@ -391,9 +407,12 @@ func TestTranscriptSearchOnDroppedLinkKeepsSyncing(t *testing.T) {
 	for _, tc := range []struct {
 		name, app, path, listing       string
 		readsDown, execDown, execHangs bool
+		homeKnown                      bool // $HOME is cached, so the pid file is the first read
 	}{
 		{name: "claude offline", app: "claude", path: claudePath, listing: "S\t" + claudePath + "\n", readsDown: true, execDown: true},
 		{name: "claude commands fail", app: "claude", path: claudePath, listing: "S\t" + claudePath + "\n", execDown: true},
+		{name: "claude pid-file read fails", app: "claude", path: claudePath, readsDown: true, homeKnown: true,
+			listing: "M\t1796090100\t/home/dev/.claude/projects/-repo/a.jsonl\nM\t1796090100\t/home/dev/.claude/projects/-repo/b.jsonl\n"},
 		{name: "claude search times out", app: "claude", path: claudePath, listing: "S\t" + claudePath + "\n", execHangs: true},
 		{name: "codex commands fail", app: "codex", path: codexPath, listing: "S\t" + codexPath + "\n", execDown: true},
 		{name: "pi commands fail", app: "pi", path: piPath, listing: "D\t1796090100\t" + piPath + "\n", execDown: true},
@@ -403,7 +422,12 @@ func TestTranscriptSearchOnDroppedLinkKeepsSyncing(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			key, be := linkPane(tc.app, tc.path, tc.listing)
 			be.readsDown, be.execDown, be.execHangs = tc.readsDown, tc.execDown, tc.execHangs
-			ctrl := NewChatSessionController(nil, key, be, NewTranscriptResolver(), func() string { return "vt" })
+			resolver := NewTranscriptResolver()
+			if tc.homeKnown {
+				resolver.SetHome("mac", "", "/home/dev")
+				be.pidFile, be.pidText = "/home/dev/.claude/sessions/501.json", `{"sessionId":"s1","cwd":"/repo"}`
+			}
+			ctrl := NewChatSessionController(nil, key, be, resolver, func() string { return "vt" })
 			defer ctrl.Close()
 
 			ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
