@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -17,7 +18,7 @@ import (
 // Critical 1: a "finished" event must not freeze the connection reader while the pool resyncs.
 func TestPoolResyncDoesNotBlockReader(t *testing.T) {
 	var pushEvent atomic.Value // func(Event)
-	dialer := func(h Host) (io.ReadWriteCloser, error) {
+	dialer := func(_ context.Context, h Host) (io.ReadWriteCloser, error) {
 		cli, srv := net.Pipe()
 		fakeFramedServer(t, srv, func(method string, params json.RawMessage, writeFrame func(uint32, FrameKind, []byte)) (any, error) {
 			switch method {

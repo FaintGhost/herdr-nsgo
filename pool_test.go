@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -348,7 +349,7 @@ func TestPoolEventsUpdateWithoutPolling(t *testing.T) {
 	var mu sync.Mutex
 	var pushEvent func(Event)
 
-	dialer := func(h Host) (io.ReadWriteCloser, error) {
+	dialer := func(_ context.Context, h Host) (io.ReadWriteCloser, error) {
 		cli, srv := net.Pipe()
 		fakeFramedServer(t, srv, func(method string, params json.RawMessage, writeFrame func(uint32, FrameKind, []byte)) (any, error) {
 			switch method {

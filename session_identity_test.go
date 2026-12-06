@@ -88,7 +88,11 @@ func (f *identityFixture) resolver() *TranscriptResolver {
 func (f *identityFixture) resolve(t *testing.T, r *TranscriptResolver) (ResolvedTranscript, bool) {
 	t.Helper()
 	at, _ := f.be.FindTerminal(f.key)
-	return r.Resolve(context.Background(), f.key, at.Terminal, f.be)
+	res, err := r.Resolve(context.Background(), f.key, at.Terminal, f.be)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res, res.Path != ""
 }
 
 func TestClaudeResolveTwoSessionsSameFolderUsesPidFile(t *testing.T) {
@@ -152,9 +156,9 @@ func TestClaudeResolveFollowsClearViaPidFile(t *testing.T) {
 	f.addSession("sess-c", paneCreatedSec+600, "after clear")
 	f.setPidFile("sess-c")
 	at, _ := f.be.FindTerminal(f.key)
-	res, ok := r.ResolveLatestForStale(context.Background(), f.key, at.Terminal, f.be)
-	if !ok || res.Path != identityPath("sess-c") {
-		t.Fatalf("after /clear resolved %q (ok=%v), want %q", res.Path, ok, identityPath("sess-c"))
+	res, err := r.ResolveLatestForStale(context.Background(), f.key, at.Terminal, f.be)
+	if err != nil || res.Path != identityPath("sess-c") {
+		t.Fatalf("after /clear resolved %q (err=%v), want %q", res.Path, err, identityPath("sess-c"))
 	}
 }
 
@@ -219,9 +223,12 @@ func resolveOther(t *testing.T, be *fakeTranscriptBackend, key TermKey) (Resolve
 	r := NewTranscriptResolver()
 	r.SetHome("vps", "", "/home/dev")
 	at, _ := be.FindTerminal(key)
-	res, ok := r.Resolve(context.Background(), key, at.Terminal, be)
+	res, err := r.Resolve(context.Background(), key, at.Terminal, be)
+	if err != nil {
+		t.Fatal(err)
+	}
 	miss, _ := r.Miss(key)
-	return res, ok, miss
+	return res, res.Path != "", miss
 }
 
 func TestCodexResolveAmbiguousTwoSessionsSameCwd(t *testing.T) {

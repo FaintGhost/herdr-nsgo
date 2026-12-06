@@ -1,0 +1,31 @@
+{
+ "addr": "t6j",
+ "steps": [
+  {
+   "step": "initial",
+   "status": {
+    "app": "claude-code",
+    "kind": "question",
+    "msg": "answer: Which caching layer should we use? (In-memory LRU · SQLite)",
+    "state": "blocked"
+   },
+   "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Pro\n ▝▝   ▝▝   /Volumes/ExternalSSD/workspace/herdr-nsgo\n\n\n❯ This is a UI test askk-c-single. Call the AskUserQuestion tool exactly once, passing exactly this\n  JSON as its input, without changing any text. Do not call any other tool and do not write\n  anything before the call. After the tool returns, reply with only the word DONE.\n  {\"questions\": [{\"question\": \"Which caching layer should we use?\", \"header\": \"Cache\",\n  \"multiSelect\": false, \"options\": [{\"label\": \"In-memory LRU\", \"description\": \"Zero dependencies,\n  fast\"}, {\"label\": \"SQLite\", \"description\": \"Persists across restarts\"}]}]}\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n ☐ Cache\n\nWhich caching layer should we use?\n\n❯ 1. In-memory LRU\n     Zero dependencies, fast\n  2. SQLite\n     Persists across restarts\n  3. Type something.\n────────────────────────────────────────────────────────────────────────────────────────────────────\n  4. Chat about this\n\nEnter to select · ↑/↓ to navigate · Esc to cancel"
+  },
+  {
+   "step": "2",
+   "status": {
+    "app": "claude-code",
+    "state": "working"
+   },
+   "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Pro\n ▝▝   ▝▝   /Volumes/ExternalSSD/workspace/herdr-nsgo\n\n\n❯ This is a UI test askk-c-single. Call the AskUserQuestion tool exactly once, passing exactly this\n  JSON as its input, without changing any text. Do not call any other tool and do not write\n  anything before the call. After the tool returns, reply with only the word DONE.\n  {\"questions\": [{\"question\": \"Which caching layer should we use?\", \"header\": \"Cache\",\n  \"multiSelect\": false, \"options\": [{\"label\": \"In-memory LRU\", \"description\": \"Zero dependencies,\n  fast\"}, {\"label\": \"SQLite\", \"description\": \"Persists across restarts\"}]}]}\n\n⏺ Answered Claude's questions:\n  ⎿  · Which caching layer should we use? → SQLite\n\n⏺ DONE\n\n\n\n\n\n\n\n\n\n✳ Julienning… (running Stop hook · 5s · ↓ 216 tokens)\n                              Advisor Tool (experimental) is on and may use more tokens · /advisor\n────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · 1 monitor · esc to interrupt · ← for agents · ↓ to manage"
+  },
+  {
+   "step": "final",
+   "status": {
+    "app": "claude-code",
+    "state": "done"
+   },
+   "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Haiku 5.5 · Claude Pro\n ▝▝   ▝▝   /Volumes/ExternalSSD/workspace/herdr-nsgo\n\n\n❯ This is a UI test askk-c-single. Call the AskUserQuestion tool exactly once, passing exactly this\n  JSON as its input, without changing any text. Do not call any other tool and do not write\n  anything before the call. After the tool returns, reply with only the word DONE.\n  {\"questions\": [{\"question\": \"Which caching layer should we use?\", \"header\": \"Cache\",\n  \"multiSelect\": false, \"options\": [{\"label\": \"In-memory LRU\", \"description\": \"Zero dependencies,\n  fast\"}, {\"label\": \"SQLite\", \"description\": \"Persists across restarts\"}]}]}\n\n⏺ Answered Claude's questions:\n  ⎿  · Which caching layer should we use? → SQLite\n\n⏺ DONE\n\n✻ Baked for 5s · done 5:32 PM · 1 monitor still running\n\n\n\n\n\n\n\n\n                              Advisor Tool (experimental) is on and may use more tokens · /advisor\n────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · 1 monitor · ↓ to manage"
+  }
+ ]
+}

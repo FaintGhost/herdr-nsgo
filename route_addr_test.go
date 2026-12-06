@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net"
@@ -29,7 +30,7 @@ func TestHostAltTargetsCompat(t *testing.T) {
 
 // addrServers serves one fake core per address; dialDelay holds a dial back, pingDelay a round trip.
 func addrServers(t *testing.T, dialDelay, pingDelay map[string]time.Duration) DialFunc {
-	return func(h Host) (io.ReadWriteCloser, error) {
+	return func(_ context.Context, h Host) (io.ReadWriteCloser, error) {
 		time.Sleep(dialDelay[h.Target])
 		cli, srv := net.Pipe()
 		target := h.Target

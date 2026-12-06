@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net"
@@ -53,7 +54,7 @@ func TestPoolProbesRoutesAndPicksFaster(t *testing.T) {
 	directDelay := 80 * time.Millisecond
 	var connsMu sync.Mutex
 	conns := map[string]net.Conn{}
-	dialer := func(h Host) (io.ReadWriteCloser, error) {
+	dialer := func(_ context.Context, h Host) (io.ReadWriteCloser, error) {
 		cli, srv := net.Pipe()
 		connsMu.Lock()
 		conns[h.ID] = cli
@@ -118,7 +119,7 @@ func TestPoolProbesRoutesAndPicksFaster(t *testing.T) {
 
 // A machine turned off for now is gone from the phone: no other machine relays it either.
 func TestPausedMachineNotRelayed(t *testing.T) {
-	dialer := func(h Host) (io.ReadWriteCloser, error) {
+	dialer := func(_ context.Context, h Host) (io.ReadWriteCloser, error) {
 		cli, srv := net.Pipe()
 		fakeFramedServerAs(t, srv, "core-"+h.ID, func(method string, _ json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
 			switch method {

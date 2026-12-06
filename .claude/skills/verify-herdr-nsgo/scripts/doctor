@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# doctor: read-only. Is the running instance ours, built from this checkout, and drivable?
+set -uo pipefail
+source "$(dirname "$0")/common.sh"
+auto="$HERE/auto"
+ok=1
+fail() { echo "doctor: FAIL $*"; ok=0; }
+
+pid="$(cat "$STATE/dev.pid" 2>/dev/null || true)"
+[[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null || fail "no nsgo dev started by launch is running"
+[[ -f "$SESSION" ]] || fail "no $SESSION"
+st="$("$auto" status 2>&1)" || fail "status: $st"
+jq -e '.app and (.building|not) and (.build_error // "" | length == 0)' <<<"$st" >/dev/null 2>&1 || fail "app not up: $st"
+win="$("$auto" windows 2>&1)" || fail "windows: $win"
+title="$(jq -r '.windows[0].title // empty' <<<"$win" 2>/dev/null)"
+[[ "$title" == "$APP_NAME" ]] || fail "window title '$title' is not $APP_NAME: not our isolated instance"
+snap="$("$auto" snapshot 2>&1)" || fail "snapshot: $snap (see SKILL.md › Gotchas: automation stopped following)"
+screen="$(grep -o 'id=screen-[a-z]*' <<<"$snap" | head -1)"
+
+echo "doctor: commit $(git -C "$ROOT" rev-parse --short HEAD)$(git -C "$ROOT" diff --quiet || echo '+dirty') nsgo $(cd "$ROOT" && go list -m -f '{{.Version}}' github.com/nsgo-dev/nsgo)"
+echo "doctor: dev pid ${pid:-?} url $(sed -n 's/^url: *//p' "$SESSION" 2>/dev/null) app-id $APP_ID window '$title' screen ${screen:-?}"
+((ok)) && echo "doctor: OK" || exit 1

@@ -137,27 +137,18 @@ func (b *appTranscriptBackend) resolveClientAndOn(instanceID, requestedOn string
 	}
 	snaps, agg := b.app.snapshotsSafe()
 	if instanceID != "" {
-		// Relay -> Direct fast-path: if requesting a remote machine via a relay (requestedOn != "")
-		// and a direct online connection to that exact peer CoreID exists, skip the relay hop!
-		if requestedOn != "" {
-			var peerCoreID string
-			for _, s := range snaps {
-				if s.InstanceID == instanceID {
-					for _, m := range s.Machines {
-						if m.Name == requestedOn && m.ID != "" {
-							peerCoreID = m.ID
-							break
-						}
+		// A machine is reached over a route the list shows its terminals on, as ResolveTransport sends
+		// them, so a transcript never takes a route its terminal does not: instanceID's own when the
+		// list holds it there, else any listed route to the machine.
+		if machine := machineCore(snaps, instanceID, requestedOn); machine != "" {
+			for _, ownFirst := range []bool{true, false} {
+				for _, it := range agg {
+					if it.PeerCoreID != machine || ownFirst && it.Key.InstanceID != instanceID {
+						continue
 					}
-					break
-				}
-			}
-			if peerCoreID != "" {
-				for _, s := range snaps {
-					if s.Online && s.CoreID == peerCoreID {
-						if dc := b.app.pool.ClientFor(s.InstanceID); dc != nil {
-							return dc, ""
-						}
+					if c := b.app.pool.ClientFor(it.Key.InstanceID); c != nil {
+						on, _ := SplitMachineAddr(it.Key.Addr)
+						return c, on
 					}
 				}
 			}
@@ -167,13 +158,7 @@ func (b *appTranscriptBackend) resolveClientAndOn(instanceID, requestedOn string
 			return c, requestedOn
 		}
 		// Direct -> Relay failover: locate an online relay whose machine ID matches the offline direct core's CoreID.
-		offlineCoreID := ""
-		for _, s := range snaps {
-			if s.InstanceID == instanceID {
-				offlineCoreID = s.CoreID
-				break
-			}
-		}
+		offlineCoreID := machineCore(snaps, instanceID, "")
 		for _, it := range agg {
 			if !it.Relayed || it.Key.InstanceID == "" {
 				continue
@@ -348,12 +333,12 @@ func (r *TranscriptResolver) RebindKey(oldKey, newKey TermKey) {
 	}
 }
 
-func (r *TranscriptResolver) resolveHome(ctx context.Context, backend TranscriptBackend, instanceID, on string) string {
+func (r *TranscriptResolver) resolveHome(ctx context.Context, backend TranscriptBackend, instanceID, on string) (string, error) {
 	cacheKey := instanceID + "::" + on
 	r.mu.Lock()
 	if h := r.homeDirs[cacheKey]; h != "" {
 		r.mu.Unlock()
-		return h
+		return h, nil
 	}
 	r.mu.Unlock()
 
@@ -363,13 +348,13 @@ func (r *TranscriptResolver) resolveHome(ctx context.Context, backend Transcript
 		Timeout: 4.0,
 	})
 	if err != nil {
-		return ""
+		return "", transportErr(err)
 	}
 	h := strings.TrimRight(strings.TrimSpace(er.StdoutText()), "/")
 	if h != "" {
 		r.SetHome(instanceID, on, h)
 	}
-	return h
+	return h, nil
 }
 
 var reNonAlnum = regexp.MustCompile(`[^a-zA-Z0-9]+`)
@@ -474,11 +459,12 @@ func terminalPID(t Terminal) uint32 {
 	return 0
 }
 
-// Resolve attempts to locate the native JSONL transcript for key/term.
-func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term Terminal, backend TranscriptBackend) (ResolvedTranscript, bool) {
+// Resolve attempts to locate the native JSONL transcript for key/term. A zero Path with a nil error is a
+// definite miss; an error means the machine could not be asked, and nothing is cached for it.
+func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term Terminal, backend TranscriptBackend) (ResolvedTranscript, error) {
 	kind := DetectHarnessKind(term)
 	if kind == "" || kind == "other-agent" {
-		return ResolvedTranscript{}, false
+		return ResolvedTranscript{}, nil
 	}
 	curPID := terminalPID(term)
 	curTitle := strings.TrimSpace(term.Title)
@@ -489,33 +475,36 @@ func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term Term
 		sameTitle := curTitle == "" || hit.title == "" || hit.title == curTitle
 		if samePID && sameTitle {
 			r.mu.Unlock()
-			return hit.resolved, true
+			return hit.resolved, nil
 		}
 	}
 	if lastMiss, ok := r.missAt[key]; ok && time.Since(lastMiss) < 4*time.Second {
 		r.mu.Unlock()
-		return ResolvedTranscript{}, false
+		return ResolvedTranscript{}, nil
 	}
 	r.mu.Unlock()
 
 	on, _ := SplitMachineAddr(key.Addr)
 	var resolved ResolvedTranscript
-	var ok bool
 	var miss ResolveMiss
+	var err error
 
 	switch kind {
 	case "claude":
-		resolved, miss, ok = r.resolveClaude(ctx, key.InstanceID, on, terminalPIDs(term), term, backend)
+		resolved, miss, err = r.resolveClaude(ctx, key.InstanceID, on, terminalPIDs(term), term, backend)
 	case "omp", "pi":
-		resolved, miss, ok = r.resolvePiOmp(ctx, key, on, kind, term, backend)
+		resolved, miss, err = r.resolvePiOmp(ctx, key, on, kind, term, backend)
 	case "codex":
-		resolved, miss, ok = r.resolveCodex(ctx, key.InstanceID, on, term, backend)
+		resolved, miss, err = r.resolveCodex(ctx, key.InstanceID, on, term, backend)
 	case "antigravity":
-		resolved, miss, ok = r.resolveAntigravity(ctx, key.InstanceID, on, term, backend)
+		resolved, miss, err = r.resolveAntigravity(ctx, key.InstanceID, on, term, backend)
+	}
+	if err != nil {
+		return ResolvedTranscript{}, err
 	}
 
 	r.mu.Lock()
-	if ok && resolved.Path != "" {
+	if resolved.Path != "" {
 		r.byKey[key] = cachedTranscriptEntry{resolved: resolved, fgPID: curPID, title: curTitle, resolvedAt: time.Now()}
 		delete(r.missAt, key)
 		delete(r.misses, key)
@@ -528,25 +517,26 @@ func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term Term
 		}
 	}
 	r.mu.Unlock()
-	return resolved, ok
+	return resolved, nil
 }
 
 // ResolveLatestForStale drops the cached path and resolves again when an active session
 // stops growing its file (e.g. after Claude `/clear` or `/resume`). Claude rewrites
 // ~/.claude/sessions/<pid>.json with the new session id, so a fresh Resolve follows it;
 // it never jumps to whichever transcript in the folder changed last.
-func (r *TranscriptResolver) ResolveLatestForStale(ctx context.Context, key TermKey, term Terminal, backend TranscriptBackend) (ResolvedTranscript, bool) {
+func (r *TranscriptResolver) ResolveLatestForStale(ctx context.Context, key TermKey, term Terminal, backend TranscriptBackend) (ResolvedTranscript, error) {
 	kind := DetectHarnessKind(term)
 	if kind == "" || kind == "other-agent" || backend == nil {
-		return ResolvedTranscript{}, false
+		return ResolvedTranscript{}, nil
 	}
 	r.Invalidate(key)
 	return r.Resolve(ctx, key, term, backend)
 }
 
-func (r *TranscriptResolver) probeFileLines(ctx context.Context, backend TranscriptBackend, instanceID, on, path string) (int, bool) {
+// probeFileLines reports whether path exists and its line count.
+func (r *TranscriptResolver) probeFileLines(ctx context.Context, backend TranscriptBackend, instanceID, on, path string) (int, bool, error) {
 	if path == "" {
-		return 0, false
+		return 0, false, nil
 	}
 	fr, err := backend.FileRead(ctx, instanceID, FileReadParams{
 		Path:   path,
@@ -555,21 +545,20 @@ func (r *TranscriptResolver) probeFileLines(ctx context.Context, backend Transcr
 		On:     on,
 	})
 	if err == nil {
-		return fr.Lines, true
+		return fr.Lines, true, nil
 	}
-	var rpcErr *RPCError
-	if errors.As(err, &rpcErr) && rpcErr.Kind() == "invalid_params" && strings.Contains(rpcErr.Message, "the file has 0 lines") {
-		return 0, true
+	if isEmptyFileOffsetErr(err) {
+		return 0, true, nil
 	}
-	return 0, false
+	return 0, false, transportErr(err)
 }
 
-func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on string, pids []uint32, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, bool) {
+func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on string, pids []uint32, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, error) {
 	r.mu.Lock()
 	home := r.homeDirs[instanceID+"::"+on]
 	r.mu.Unlock()
 
-	tryPIDFile := func(pidMetaPath, homePrefix string) (ResolvedTranscript, bool) {
+	tryPIDFile := func(pidMetaPath, homePrefix string) (ResolvedTranscript, error) {
 		fr, err := backend.FileRead(ctx, instanceID, FileReadParams{
 			Path:   pidMetaPath,
 			Offset: 1,
@@ -577,14 +566,14 @@ func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on s
 			On:     on,
 		})
 		if err != nil {
-			return ResolvedTranscript{}, false
+			return ResolvedTranscript{}, transportErr(err)
 		}
 		var meta struct {
 			SessionID string `json:"sessionId"`
 			Cwd       string `json:"cwd"`
 		}
 		if json.Unmarshal([]byte(fr.Text), &meta) != nil || meta.SessionID == "" {
-			return ResolvedTranscript{}, false
+			return ResolvedTranscript{}, nil
 		}
 		cwd := nonEmpty(meta.Cwd, term.CurrentDir())
 		slug := claudeProjectSlug(cwd)
@@ -600,31 +589,36 @@ func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on s
 		} else {
 			jsonlPath = fmt.Sprintf(".claude/projects/%s/%s.jsonl", slug, meta.SessionID)
 		}
-		if lines, ok := r.probeFileLines(ctx, backend, instanceID, on, jsonlPath); ok {
-			return ResolvedTranscript{Path: jsonlPath, Format: FormatClaude, On: on, KnownLines: lines}, true
+		lines, ok, err := r.probeFileLines(ctx, backend, instanceID, on, jsonlPath)
+		if err != nil || !ok {
+			return ResolvedTranscript{}, err
 		}
-		return ResolvedTranscript{}, false
+		return ResolvedTranscript{Path: jsonlPath, Format: FormatClaude, On: on, KnownLines: lines}, nil
 	}
 
 	// 1. Direct PID session metadata lookup (~/.claude/sessions/<pid>.json), falling back to $HOME if relative misses!
 	for _, pid := range pids {
 		if home != "" {
-			if res, ok := tryPIDFile(fmt.Sprintf("%s/.claude/sessions/%d.json", home, pid), home); ok {
-				return res, ResolveMiss{}, true
+			if res, err := tryPIDFile(fmt.Sprintf("%s/.claude/sessions/%d.json", home, pid), home); err != nil || res.Path != "" {
+				return res, ResolveMiss{}, err
 			}
 		}
 		if on != "" {
-			if res, ok := tryPIDFile(fmt.Sprintf(".claude/sessions/%d.json", pid), ""); ok {
-				return res, ResolveMiss{}, true
+			if res, err := tryPIDFile(fmt.Sprintf(".claude/sessions/%d.json", pid), ""); err != nil || res.Path != "" {
+				return res, ResolveMiss{}, err
 			}
 		}
 	}
 	if len(pids) > 0 && home == "" {
-		if h := r.resolveHome(ctx, backend, instanceID, on); h != "" {
+		h, err := r.resolveHome(ctx, backend, instanceID, on)
+		if err != nil {
+			return ResolvedTranscript{}, ResolveMiss{}, err
+		}
+		if h != "" {
 			home = h
 			for _, pid := range pids {
-				if res, ok := tryPIDFile(fmt.Sprintf("%s/.claude/sessions/%d.json", home, pid), home); ok {
-					return res, ResolveMiss{}, true
+				if res, err := tryPIDFile(fmt.Sprintf("%s/.claude/sessions/%d.json", home, pid), home); err != nil || res.Path != "" {
+					return res, ResolveMiss{}, err
 				}
 			}
 		}
@@ -635,7 +629,11 @@ func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on s
 	slug := claudeProjectSlug(term.CurrentDir())
 	launchSlug := claudeProjectSlug(term.Cwd)
 	if home == "" {
-		home = r.resolveHome(ctx, backend, instanceID, on)
+		h, err := r.resolveHome(ctx, backend, instanceID, on)
+		if err != nil {
+			return ResolvedTranscript{}, ResolveMiss{}, err
+		}
+		home = h
 	}
 	if sid != "" && home != "" {
 		for _, s := range []string{slug, launchSlug} {
@@ -643,8 +641,12 @@ func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on s
 				continue
 			}
 			direct := fmt.Sprintf("%s/.claude/projects/%s/%s.jsonl", home, s, sid)
-			if lines, ok := r.probeFileLines(ctx, backend, instanceID, on, direct); ok {
-				return ResolvedTranscript{Path: direct, Format: FormatClaude, On: on, KnownLines: lines}, ResolveMiss{}, true
+			lines, ok, err := r.probeFileLines(ctx, backend, instanceID, on, direct)
+			if err != nil {
+				return ResolvedTranscript{}, ResolveMiss{}, err
+			}
+			if ok {
+				return ResolvedTranscript{Path: direct, Format: FormatClaude, On: on, KnownLines: lines}, ResolveMiss{}, nil
 			}
 		}
 	}
@@ -664,17 +666,17 @@ func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on s
 		Line: claudeFolderScript,
 	})
 	if err != nil {
-		return ResolvedTranscript{}, ResolveMiss{}, false
+		return ResolvedTranscript{}, ResolveMiss{}, transportErr(err)
 	}
 	certain, cands := parseTranscriptListing(er.StdoutText())
 	if certain != "" {
-		return ResolvedTranscript{Path: certain, Format: FormatClaude, On: on}, ResolveMiss{}, true
+		return ResolvedTranscript{Path: certain, Format: FormatClaude, On: on}, ResolveMiss{}, nil
 	}
 	path, miss := pickFreshTranscript(cands, term.CreatedMS, parseProcStart(er.StdoutText()), nil)
 	if path == "" {
-		return ResolvedTranscript{}, miss, false
+		return ResolvedTranscript{}, miss, nil
 	}
-	return ResolvedTranscript{Path: path, Format: FormatClaude, On: on}, ResolveMiss{}, true
+	return ResolvedTranscript{Path: path, Format: FormatClaude, On: on}, ResolveMiss{}, nil
 }
 
 // pidEnv is the agent process id for resolver scripts, or "" when unknown.
@@ -798,7 +800,7 @@ func pickFreshTranscript(cands []sessionFile, createdMS uint64, procStart time.T
 	}
 }
 
-func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, key TermKey, on, kind string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, bool) {
+func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, key TermKey, on, kind string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, error) {
 	instanceID := key.InstanceID
 	format := FormatPiOmp
 	if kind == "pi" {
@@ -808,16 +810,21 @@ func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, key TermKey, on, 
 	if strings.HasSuffix(sid, ".jsonl") {
 		cand := sid
 		if strings.HasPrefix(cand, "~/") {
-			if h := r.resolveHome(ctx, backend, instanceID, on); h != "" {
+			h, err := r.resolveHome(ctx, backend, instanceID, on)
+			if err != nil {
+				return ResolvedTranscript{}, ResolveMiss{}, err
+			}
+			if h != "" {
 				cand = h + cand[1:]
 			}
 		} else if !path.IsAbs(cand) && term.CurrentDir() != "" {
 			cand = path.Join(term.CurrentDir(), cand)
 		}
-		if lines, ok := r.probeFileLines(ctx, backend, instanceID, on, cand); ok {
-			return ResolvedTranscript{Path: cand, Format: format, On: on, KnownLines: lines}, ResolveMiss{}, true
+		lines, ok, err := r.probeFileLines(ctx, backend, instanceID, on, cand)
+		if err != nil || !ok {
+			return ResolvedTranscript{}, ResolveMiss{}, err
 		}
-		return ResolvedTranscript{}, ResolveMiss{}, false
+		return ResolvedTranscript{Path: cand, Format: format, On: on, KnownLines: lines}, ResolveMiss{}, nil
 	}
 	cwd := term.CurrentDir()
 	slug := "-" + strings.Trim(reNonAlnum.ReplaceAllString(cwd, "-"), "-")
@@ -827,7 +834,7 @@ func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, key TermKey, on, 
 		slug = "--" + strings.NewReplacer("/", "-", "\\", "-", ":", "-").Replace(strings.TrimLeft(cwd, "/\\")) + "--"
 	}
 	if cwd == "" && sid == "" {
-		return ResolvedTranscript{}, ResolveMiss{}, false
+		return ResolvedTranscript{}, ResolveMiss{}, nil
 	}
 	er, err := backend.MachineExec(ctx, instanceID, ExecParams{
 		On:      on,
@@ -836,7 +843,7 @@ func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, key TermKey, on, 
 		Line:    piSessionFilesScript,
 	})
 	if err != nil {
-		return ResolvedTranscript{}, ResolveMiss{}, false
+		return ResolvedTranscript{}, ResolveMiss{}, transportErr(err)
 	}
 	labeled, folder := parsePiSessionFiles(er.StdoutText())
 	var claimed map[string]bool
@@ -844,9 +851,9 @@ func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, key TermKey, on, 
 		claimed = c.ClaimedSessions(key)
 	}
 	if found, miss := pickPiSessionFile(labeled, folder, term, claimed, parseProcStart(er.StdoutText())); found != "" {
-		return ResolvedTranscript{Path: found, Format: format, On: on}, ResolveMiss{}, true
+		return ResolvedTranscript{Path: found, Format: format, On: on}, ResolveMiss{}, nil
 	} else {
-		return ResolvedTranscript{}, miss, false
+		return ResolvedTranscript{}, miss, nil
 	}
 }
 
@@ -934,7 +941,7 @@ func pickPiSessionFile(labeled *sessionFile, folder []sessionFile, term Terminal
 	return labeled.path, ResolveMiss{}
 }
 
-func (r *TranscriptResolver) resolveCodex(ctx context.Context, instanceID, on string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, bool) {
+func (r *TranscriptResolver) resolveCodex(ctx context.Context, instanceID, on string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, error) {
 	sid := extractSessionIDFromTerm(term)
 	cwd := term.CurrentDir()
 	er, err := backend.MachineExec(ctx, instanceID, ExecParams{
@@ -948,16 +955,16 @@ func (r *TranscriptResolver) resolveCodex(ctx context.Context, instanceID, on st
 		Line: codexSessionScript,
 	})
 	if err != nil {
-		return ResolvedTranscript{}, ResolveMiss{}, false
+		return ResolvedTranscript{}, ResolveMiss{}, transportErr(err)
 	}
 	certain, cands := parseTranscriptListing(er.StdoutText())
 	if certain != "" {
-		return ResolvedTranscript{Path: certain, Format: FormatCodex, On: on}, ResolveMiss{}, true
+		return ResolvedTranscript{Path: certain, Format: FormatCodex, On: on}, ResolveMiss{}, nil
 	}
 	if path, miss := pickFreshTranscript(cands, term.CreatedMS, parseProcStart(er.StdoutText()), nil); path != "" {
-		return ResolvedTranscript{Path: path, Format: FormatCodex, On: on}, ResolveMiss{}, true
+		return ResolvedTranscript{Path: path, Format: FormatCodex, On: on}, ResolveMiss{}, nil
 	} else {
-		return ResolvedTranscript{}, miss, false
+		return ResolvedTranscript{}, miss, nil
 	}
 }
 
@@ -967,7 +974,7 @@ const codexSessionScript = `if [ -n "$HC_SID" ]; then f=$(ls -1t "$HOME/.codex/s
 ` + procStartSnippet + `
 ls -1t "$HOME/.codex/sessions"/*/*/*/*.jsonl 2>/dev/null | head -n 15 | while IFS= read -r f; do head -n 1 "$f" | grep -Fq "\"cwd\":\"$HC_CWD\"" || continue; m=$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null); printf 'M\t%s\t%s\n' "$m" "$f"; done`
 
-func (r *TranscriptResolver) resolveAntigravity(ctx context.Context, instanceID, on string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, bool) {
+func (r *TranscriptResolver) resolveAntigravity(ctx context.Context, instanceID, on string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, error) {
 	sid := extractSessionIDFromTerm(term)
 	cwd := term.CurrentDir()
 	launchCwd := strings.TrimSpace(term.Cwd)
@@ -987,16 +994,16 @@ func (r *TranscriptResolver) resolveAntigravity(ctx context.Context, instanceID,
 		Line: antigravitySessionScript,
 	})
 	if err != nil {
-		return ResolvedTranscript{}, ResolveMiss{}, false
+		return ResolvedTranscript{}, ResolveMiss{}, transportErr(err)
 	}
 	certain, cands := parseTranscriptListing(er.StdoutText())
 	if certain != "" {
-		return ResolvedTranscript{Path: certain, Format: FormatAntigravity, On: on}, ResolveMiss{}, true
+		return ResolvedTranscript{Path: certain, Format: FormatAntigravity, On: on}, ResolveMiss{}, nil
 	}
 	if path, miss := pickFreshTranscript(cands, term.CreatedMS, parseProcStart(er.StdoutText()), nil); path != "" {
-		return ResolvedTranscript{Path: path, Format: FormatAntigravity, On: on}, ResolveMiss{}, true
+		return ResolvedTranscript{Path: path, Format: FormatAntigravity, On: on}, ResolveMiss{}, nil
 	} else {
-		return ResolvedTranscript{}, miss, false
+		return ResolvedTranscript{}, miss, nil
 	}
 }
 
@@ -1071,8 +1078,8 @@ type ChatSessionController struct {
 	syncMu     sync.Mutex
 	loopCtx    context.Context
 	cancel     context.CancelFunc
-	refreshing atomic.Bool
-	manualSync atomic.Bool
+	refreshing atomic.Bool // a refresh runner is running
+	manualSync atomic.Bool // a refresh press is waiting or being served; only the runner clears it
 	optSeq     atomic.Uint64
 
 	mu                 sync.Mutex
@@ -1246,8 +1253,8 @@ func PrefetchTranscript(
 	if backend == nil || resolver == nil {
 		return prefetchedTranscript{}, false
 	}
-	res, found := resolver.Resolve(ctx, key, term, backend)
-	if !found || res.Path == "" {
+	res, err := resolver.Resolve(ctx, key, term, backend)
+	if err != nil || res.Path == "" {
 		return prefetchedTranscript{}, false
 	}
 	total := res.KnownLines
@@ -1485,33 +1492,15 @@ func (c *ChatSessionController) IsActivelySyncing() bool {
 }
 
 // ManualRefreshAsync triggers a user-visible animated refresh and re-verifies the active JSONL path
-// in case the agent rotated to a new transcript (e.g. after `/clear` or `/resume`).
+// in case the agent rotated to a new transcript (e.g. after `/clear` or `/resume`). A press while a
+// refresh runs is served by that runner once it finishes.
 func (c *ChatSessionController) ManualRefreshAsync() {
 	if c.isClosed() {
 		return
 	}
 	c.manualSync.Store(true)
 	c.bumpRev(false)
-	if !c.refreshing.CompareAndSwap(false, true) {
-		return
-	}
-	c.mu.Lock()
-	parentCtx := c.loopCtx
-	c.mu.Unlock()
-	if parentCtx == nil {
-		parentCtx = context.Background()
-	}
-	go func() {
-		defer func() {
-			c.refreshing.Store(false)
-			c.manualSync.Store(false)
-			c.bumpRev(false)
-		}()
-		ctx, cancel := context.WithTimeout(parentCtx, 25*time.Second)
-		defer cancel()
-		c.recheckLatestPathIfChanged(ctx)
-		_ = c.RefreshSync(ctx)
-	}()
+	c.RefreshAsync()
 }
 
 // recheckLatestPathIfChanged switches to a newer transcript file if the harness rotated sessions (e.g. `/clear`).
@@ -1524,8 +1513,8 @@ func (c *ChatSessionController) recheckLatestPathIfChanged(ctx context.Context) 
 	if !ok {
 		return false
 	}
-	res, found := c.resolver.ResolveLatestForStale(ctx, key, at.Terminal, c.backend)
-	if !found || res.Path == "" {
+	res, err := c.resolver.ResolveLatestForStale(ctx, key, at.Terminal, c.backend)
+	if err != nil || res.Path == "" {
 		return false
 	}
 	c.mu.Lock()
@@ -1976,6 +1965,8 @@ func (c *ChatSessionController) rebuildMergedLocked() {
 }
 
 // RefreshAsync triggers a non-overlapping background refresh tied to the controller's lifecycle context.
+// Its runner refreshes until no press is waiting: a press stores manualSync before it tries to start a
+// runner, and the runner stops running before it looks at manualSync, so one of them serves the press.
 func (c *ChatSessionController) RefreshAsync() {
 	if c.isClosed() || !c.refreshing.CompareAndSwap(false, true) {
 		return
@@ -1987,10 +1978,23 @@ func (c *ChatSessionController) RefreshAsync() {
 		parentCtx = context.Background()
 	}
 	go func() {
-		defer c.refreshing.Store(false)
-		ctx, cancel := context.WithTimeout(parentCtx, 25*time.Second)
-		defer cancel()
-		_ = c.RefreshSync(ctx)
+		for {
+			manual := c.manualSync.Load()
+			ctx, cancel := context.WithTimeout(parentCtx, 25*time.Second)
+			if manual {
+				c.recheckLatestPathIfChanged(ctx)
+			}
+			_ = c.RefreshSync(ctx)
+			cancel()
+			if manual {
+				c.manualSync.Store(false)
+				c.bumpRev(false)
+			}
+			c.refreshing.Store(false)
+			if !c.manualSync.Load() || !c.refreshing.CompareAndSwap(false, true) {
+				return
+			}
+		}
 	}()
 }
 
@@ -2020,7 +2024,12 @@ func (c *ChatSessionController) RefreshSync(ctx context.Context) error {
 		key := c.currentKey()
 		at, ok := c.backend.FindTerminal(key)
 		if ok {
-			if res, found := c.resolver.Resolve(ctx, key, at.Terminal, c.backend); found {
+			res, err := c.resolver.Resolve(ctx, key, at.Terminal, c.backend)
+			if err != nil {
+				// The machine could not be asked: keep what is shown and search again on the next refresh.
+				return err
+			}
+			if res.Path != "" {
 				curPath = res.Path
 				curFmt = res.Format
 				curOn = res.On
@@ -2066,35 +2075,31 @@ func (c *ChatSessionController) RefreshSync(ctx context.Context) error {
 	}
 	// Resumed from a snapshot: read the new lines and confirm the pane's session at the same time,
 	// so a reopen costs one round trip; a pane that now runs another session reloads from it.
-	type verified struct {
-		res ResolvedTranscript
-		ok  bool
-	}
-	check := make(chan verified, 1)
+	check := make(chan ResolvedTranscript, 1)
 	key := c.currentKey()
 	go func() {
 		at, found := c.backend.FindTerminal(key)
 		if !found {
-			check <- verified{}
+			check <- ResolvedTranscript{}
 			return
 		}
-		res, ok := c.resolver.Resolve(ctx, key, at.Terminal, c.backend)
-		check <- verified{res, ok}
+		res, _ := c.resolver.Resolve(ctx, key, at.Terminal, c.backend) // a link error leaves Path empty: keep the current one
+		check <- res
 	}()
 	err := c.tailJSONLFromLastLine(ctx, curPath, curFmt, curOn, lastLine)
 	v := <-check
-	if !v.ok || v.res.Path == "" || v.res.Path == curPath && v.res.On == curOn {
+	if v.Path == "" || v.Path == curPath && v.On == curOn {
 		return err
 	}
 	c.mu.Lock()
-	c.resolvedPath, c.format, c.onMachine = v.res.Path, v.res.Format, v.res.On
-	c.knownLines = v.res.KnownLines
+	c.resolvedPath, c.format, c.onMachine = v.Path, v.Format, v.On
+	c.knownLines = v.KnownLines
 	c.firstLine, c.lastLine, c.totalLines = 0, 0, 0
 	c.rawLines = nil
 	c.parsedItems = nil
 	c.rebuildMergedLocked()
 	c.mu.Unlock()
-	return c.loadInitialJSONLWindow(ctx, v.res.Path, v.res.Format, v.res.On)
+	return c.loadInitialJSONLWindow(ctx, v.Path, v.Format, v.On)
 }
 
 // readWindowAdaptive halves Limit if oversized lines hit herdr-core's 8 MiB file.read response cap.
@@ -2138,12 +2143,22 @@ func isTransientReadErr(err error) bool {
 	}
 	// Remote RPC errors (not_found, invalid_params, permission_denied) are authoritative file errors;
 	// transport/offline/context errors ("instance offline", EOF, SSH reset, timeout) are transient
-	// and must never downgrade a Chat session into plain-text VT fallback.
+	// and must never downgrade a Chat session into plain-text VT fallback. So is a relay that has lost
+	// the machine for now (machine_unknown, unavailable): it could not ask it.
 	var rpcErr *RPCError
 	if errors.As(err, &rpcErr) {
-		return false
+		return rpcErr.Kind() == "machine_unknown" || rpcErr.Kind() == "unavailable"
 	}
 	return true
+}
+
+// transportErr is err when the machine could not be asked, and nil when it answered: an RPC error such
+// as not_found is an answer, so a resolver takes it as a miss.
+func transportErr(err error) error {
+	if isTransientReadErr(err) {
+		return err
+	}
+	return nil
 }
 
 func (c *ChatSessionController) invalidateResolvedOnHardErr(err error) {

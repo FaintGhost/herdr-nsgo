@@ -8,7 +8,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
-func TestChatMultiOptionAgyPermissionAndInlineOtherAndAskQuestionUI(t *testing.T) {
+func TestChatMultiOptionAgyPermissionUI(t *testing.T) {
 	agyKey := TermKey{InstanceID: "mac", Addr: "t1"}
 	agyScreen := strings.Join([]string{
 		"Tool execution requires confirmation",
@@ -62,29 +62,4 @@ func TestChatMultiOptionAgyPermissionAndInlineOtherAndAskQuestionUI(t *testing.T
 	h.Find("id:prompt-opt-mac::t1-2")
 	h.Find("id:prompt-opt-mac::t1-3")
 	h.Find("text:实时 4 项")
-
-	// 3. Switch prompt to Pi multi-select AskUserQuestion with inline Other & tabs!
-	qScreen := strings.Join([]string{
-		"Feature Type  [Testing]  Submit",
-		"Which checks should we run?",
-		"❯ 1. [x] Unit tests",
-		"  2. [ ] Integration tests",
-		"  3. Type something.",
-		"  Next",
-		"Space to toggle · Tab to switch · Esc to cancel",
-	}, "\n")
-	qPrompt, ok := ParseInteractivePrompt(qScreen, "pi", "question")
-	if !ok {
-		t.Fatal("failed to parse Pi question prompt")
-	}
-	snaps := appRef.instances.Get()
-	snaps[1].Terminals[0].Status = &Status{State: "blocked", Kind: "question", App: "pi", Msg: "Which checks should we run?"}
-	appRef.SeedSnapshots(snaps)
-	appRef.SetTestPrompt(agyKey, qPrompt)
-	h.Settle()
-
-	h.Find("text:Which checks should we run?")
-	h.Find("id:prompt-multi-submit-mac::t1")
-	h.Find("id:prompt-tab-prev-mac::t1")
-	h.Find("id:prompt-other-input-mac::t1")
 }

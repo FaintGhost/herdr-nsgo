@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -20,7 +21,7 @@ func TestHomeFirstListWeakLink(t *testing.T) {
 	for i := range terms {
 		terms[i] = Terminal{Address: fmt.Sprintf("t%d", i+1), Name: fmt.Sprintf("pane-%d", i+1), State: "live"}
 	}
-	dialer := func(Host) (io.ReadWriteCloser, error) {
+	dialer := func(context.Context, Host) (io.ReadWriteCloser, error) {
 		cli, srv := weakPipe(weakLinkA)
 		fakeFramedServer(t, srv, func(method string, _ json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
 			switch method {

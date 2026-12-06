@@ -1,0 +1,1 @@
+{"questions":[{"question":"背景对比图用哪一版？","header":"背景","multiSelect":false,"options":[{"label":"A 亮底","description":"左亮右暗，从上到下渐变","preview":"┌──────────┐\n│ ░░░░▓▓▓▓ │\n│ ░░░░▓▓▓▓ │\n└──────────┘"},{"label":"B 暗底","description":"整体偏暗，强调前景","preview":"┌──────────┐\n│ ▓▓▓▓▓▓▓▓ │\n│ ▓▓▓▓▓▓▓▓ │\n└──────────┘"}]}]}

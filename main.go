@@ -48,11 +48,12 @@ type uiController struct {
 	editingHost     *core.Signal[Host]
 	suggestedFrom   *core.Signal[Suggestion] // the relay suggestion the add form was opened from
 	attachGen       atomic.Uint64
+	attachBusy      atomic.Uint64 // the attach generation with no answer yet, the deferred first attach included; 0 when none
 
 	// Warm in-memory ChatSessionController LRU for 0ms parent<->child & recent session switching.
 	warmChats     map[TermKey]*ChatSessionController
 	warmOrder     []TermKey
-	pendingAttach func() // deferred VT attach triggered early if user switches to VT mode
+	pendingAttach func() // chat mode's deferred first VT attach until it fires; the switch to the terminal fires it early
 
 	// Off-UI-thread prefetched transcripts for child sub-sessions / parent session.
 	prefetchMu    sync.Mutex
@@ -110,32 +111,14 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 				cur = nextKey
 			}
 		}
-		var activePQ *PendingQuestion
-		if cur != (TermKey{}) {
-			if chat := u.activeChat.Get(); chat != nil {
-				if pq, ok := chat.PendingQuestionTool(); ok {
-					pqCopy := pq
-					activePQ = &pqCopy
-				}
-			}
-		}
-		// Proactively inspect up to 4 blocked terminals for Home/Inbox compact expand toggles,
-		// without clearing the active session's JSONL-triggered Pi question prompt!
+		// Proactively inspect up to 4 blocked terminals for Home/Inbox compact expand toggles.
 		inspected := 0
 		for _, it := range app.aggTerms.GetUntracked() {
-			if it.Terminal.StateWord() == "blocked" {
-				if inspected < 4 {
-					var pqPtr *PendingQuestion
-					if it.Key == cur {
-						pqPtr = activePQ
-					}
-					app.InspectPrompt(it.Key, it.Terminal, pqPtr, false)
-					inspected++
-				}
-			} else if it.Key == cur && activePQ != nil {
-				app.InspectPrompt(it.Key, it.Terminal, activePQ, false)
-			} else {
+			if it.Terminal.StateWord() != "blocked" {
 				app.ClearPromptCache(it.Key)
+			} else if inspected < 4 {
+				app.InspectPrompt(it.Key, it.Terminal, false)
+				inspected++
 			}
 		}
 		if cur == (TermKey{}) {
@@ -155,7 +138,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		}
 		// Re-attach VT live ANSI stream automatically after SSH reconnects so VT never stays
 		// frozen on a dead stream or temporary plain-text read fallback.
-		if st := u.activeTerm.Get(); st != nil && !st.Attached() && u.pendingAttach == nil && app.clientForKey(cur) != nil {
+		if st := u.activeTerm.Get(); st != nil && !st.Attached() && u.attachBusy.Load() == 0 && app.clientForKey(cur) != nil {
 			st.ReattachIfDetached(app.vtFontSize.Get())
 		}
 	})
@@ -487,11 +470,9 @@ func (u *uiController) showMode(mode string) {
 	u.sessionMode.Set(mode)
 	if mode == "vt" {
 		if fn := u.pendingAttach; fn != nil {
-			u.pendingAttach = nil
 			fn()
-			return
 		}
-		if st := u.activeTerm.Get(); st != nil && !st.Attached() {
+		if st := u.activeTerm.Get(); st != nil && !st.Attached() && u.attachBusy.Load() == 0 {
 			st.ReattachIfDetached(u.app.vtFontSize.Get())
 		}
 		return
@@ -856,10 +837,13 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 
 	attachWithMode := func(obs bool, cols, rows int) {
 		gen := u.attachGen.Add(1)
+		u.attachBusy.Store(gen)
+		settled := func() { u.attachBusy.CompareAndSwap(gen, 0) }
 		curKey := st.Key()
 		client, effAddr, effKey := u.app.ResolveTransport(curKey)
 		if client == nil {
 			st.SetDiag("实例未在线（client=nil），等待重连…")
+			settled()
 			return
 		}
 		if cols <= 0 {
@@ -874,6 +858,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 			initHist = 250
 		}
 		go func(hist int, attachKey TermKey, attachAddr string) {
+			defer settled()
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
 			stream, res, err := client.Attach(ctx, AttachParams{
@@ -985,10 +970,14 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 	if mode == "chat" {
 		// Defer VT attach briefly in Chat mode so the JSONL first paint gets 100% of SSH channel priority.
 		openGen := u.attachGen.Add(1)
+		u.attachBusy.Store(openGen)
 		var fired atomic.Bool
 		doAttach := func() {
 			if !fired.CompareAndSwap(false, true) {
 				return
+			}
+			if u.activeTerm.GetUntracked() == st {
+				u.pendingAttach = nil
 			}
 			if u.attachGen.Load() != openGen {
 				return

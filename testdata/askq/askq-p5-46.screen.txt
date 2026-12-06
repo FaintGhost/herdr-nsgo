@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  Haiku 5.5 · Claude Pro
+ ▝▝   ▝▝   /…/workspace/herdr-nsgo
+
+
+❯ This is a UI test. Call the AskUserQuestion
+  tool exactly once, passing exactly this
+  JSON as its input, without changing any
+  text. Do not call any other tool and do not
+  write anything before the call.
+  {"questions": [{"question": "Which caching
+  layer should we use?", "header": "Cache",
+  "multiSelect": false, "options": [{"label":
+  "In-memory LRU", "description": "Zero
+  dependencies, fast"}, {"label": "SQLite",
+  "description": "Persists across
+  restarts"}]}]}
+
+
+
+
+
+
+
+──────────────────────────────────────────────
+ ☐ Cache
+
+Which caching layer should we use?
+
+❯ 1. In-memory LRU
+     Zero dependencies, fast
+  2. SQLite
+     Persists across restarts
+  3. Type something.
+──────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to
+cancel

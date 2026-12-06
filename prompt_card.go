@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -13,7 +14,8 @@ import (
 
 // ChatInteractivePromptCard renders the full-featured multi-option permission card (perm-stack)
 // or interactive AskUserQuestion / Review card (q-inline-card) anchored at the bottom of Chat View.
-// When live screen parsing is unavailable (offline/unrecognized/auth), it degrades safely to InlineApprovalCard.
+// A question card shows the transcript's pending question, tied to the dialog on screen. When no
+// card can be built (offline/unrecognized/auth), it degrades safely to InlineApprovalCard.
 func ChatInteractivePromptCard(
 	cx *core.Scope,
 	a *App,
@@ -27,27 +29,34 @@ func ChatInteractivePromptCard(
 	expandedOtherIdx := core.NewSignal(cx, -1)
 	lastFP := ""
 
-	// Trigger live TUI inspection whenever this active session enters blocked or has an unanswered question tool call.
+	// Read the screen of this session while it is blocked.
 	cx.Effect(func() {
 		it := itemFn()
-		var pqPtr *PendingQuestion
-		if chatCtrl != nil {
-			if pq, ok := chatCtrl.PendingQuestionTool(); ok {
-				pqCopy := pq
-				pqPtr = &pqCopy
-			}
-		}
-		if it.Terminal.StateWord() == "blocked" || pqPtr != nil {
-			a.InspectPrompt(it.Key, it.Terminal, pqPtr, false)
+		if it.Terminal.StateWord() == "blocked" {
+			a.InspectPrompt(it.Key, it.Terminal, false)
 		} else if it.Key != (TermKey{}) {
 			a.ClearPromptCache(it.Key)
 		}
 	})
 
+	// card is the latest screen read seen through the transcript: its pending question as the
+	// dialog stands, or else the permission dialog on screen.
+	card := core.NewMemoFunc(cx, func() promptCardState {
+		var pq *PendingQuestion
+		if chatCtrl != nil {
+			if q, ok := chatCtrl.PendingQuestionTool(); ok {
+				pq = &q
+			}
+		}
+		p, ok, loading := a.CachedPrompt(itemFn().Key, pq)
+		return promptCardState{prompt: p, ok: ok, loading: loading, asking: pq != nil}
+	}, func(x, y promptCardState) bool { return reflect.DeepEqual(x, y) })
+	promptFn := func() InteractivePrompt { return card.Get().prompt }
+
 	// Synchronize local multi-select checkboxes and clear inline draft whenever the remote screen fingerprint changes.
 	cx.Effect(func() {
-		key := itemFn().Key
-		p, ok, _ := a.CachedPrompt(key)
+		st := card.Get()
+		p, ok := st.prompt, st.ok
 		if !ok {
 			if lastFP != "" {
 				lastFP = ""
@@ -73,29 +82,22 @@ func ChatInteractivePromptCard(
 
 	return core.Show{
 		When: func() bool {
-			_, ok, loading := a.CachedPrompt(itemFn().Key)
-			return ok || loading
+			st := card.Get()
+			return st.ok || st.loading
 		},
 		Then: func(cx *core.Scope) core.Node {
 			return core.Show{
-				When: func() bool {
-					_, ok, _ := a.CachedPrompt(itemFn().Key)
-					return ok
-				},
+				When: func() bool { return card.Get().ok },
 				Then: func(cx *core.Scope) core.Node {
 					it0 := itemFn()
 					keyStr := it0.Key.String()
-					promptFn := func() InteractivePrompt {
-						p, _, _ := a.CachedPrompt(itemFn().Key)
-						return p
-					}
 					return core.View{
 						TestID: "chat-prompt-card-" + keyStr,
 						StyleFunc: func() core.Style {
 							pal := a.paletteOf(cx)
 							p := promptFn()
 							bc := pal.WarnSoft
-							if p.Kind == PromptKindQuestion || p.Kind == PromptKindReview {
+							if p.Kind() != PromptKindPermission {
 								bc = pal.Border
 							}
 							return core.Style{
@@ -132,7 +134,7 @@ func ChatInteractivePromptCard(
 												MaxLines: 1,
 												ContentFunc: func() string {
 													p := promptFn()
-													switch p.Kind {
+													switch p.Kind() {
 													case PromptKindReview:
 														return "确认提交回答"
 													case PromptKindQuestion:
@@ -171,13 +173,13 @@ func ChatInteractivePromptCard(
 														MaxLines: 1,
 														ContentFunc: func() string {
 															p := promptFn()
-															if p.Kind == PromptKindQuestion {
+															if p.Kind() == PromptKindQuestion {
 																if p.MultiSelect {
 																	return "多选"
 																}
 																return "单选"
 															}
-															if p.Kind == PromptKindReview {
+															if p.Kind() == PromptKindReview {
 																return "复核"
 															}
 															return fmt.Sprintf("实时 %d 项", len(p.Options))
@@ -196,7 +198,7 @@ func ChatInteractivePromptCard(
 										},
 									},
 									core.Show{
-										When: func() bool { return promptFn().Kind == PromptKindPermission },
+										When: func() bool { return promptFn().Kind() == PromptKindPermission },
 										Then: func(cx *core.Scope) core.Node {
 											return core.View{
 												StyleFunc: func() core.Style {
@@ -224,7 +226,7 @@ func ChatInteractivePromptCard(
 									},
 								},
 							},
-							// Multi-question tab strip (when present)
+							// Multi-question tab strip (when present): where the dialog stands, for reading only.
 							core.Show{
 								When: func() bool { return len(promptFn().Tabs) >= 2 },
 								Then: func(cx *core.Scope) core.Node {
@@ -239,30 +241,12 @@ func ChatInteractivePromptCard(
 														func() []string { return promptFn().Tabs },
 														func(lbl string) string { return lbl },
 														func(cx *core.Scope, tabFn func() string, idxFn func() int) core.Node {
-															return base.Button{
+															return core.View{
 																TestID: fmt.Sprintf("prompt-tab-%s-%d", keyStr, idxFn()),
-																Label:  tabFn(),
-																OnPress: func(core.PressEvent) {
-																	if busy.Get() {
-																		return
-																	}
-																	p := promptFn()
-																	delta := idxFn() - p.ActiveTab
-																	if delta == 0 || !p.CanSwitchTab {
-																		return
-																	}
-																	playSelectionHaptic(cx)
-																	busy.Set(true)
-																	a.SubmitPromptChoice(itemFn().Key, PromptSubmitRequest{
-																		Expected: p,
-																		TabDelta: delta,
-																	}, func(error) { busy.Set(false) })
-																},
 																StyleFunc: func() core.Style {
 																	pal := a.paletteOf(cx)
-																	p := promptFn()
 																	bg := pal.SurfaceRaised
-																	if idxFn() == p.ActiveTab {
+																	if idxFn() == promptFn().ActiveTab {
 																		bg = pal.Accent
 																	}
 																	return core.Style{
@@ -301,7 +285,7 @@ func ChatInteractivePromptCard(
 							core.Show{
 								When: func() bool {
 									p := promptFn()
-									return p.Kind == PromptKindQuestion && strings.TrimSpace(p.Title) != ""
+									return p.Kind() == PromptKindQuestion && strings.TrimSpace(p.Title) != ""
 								},
 								Then: func(cx *core.Scope) core.Node {
 									return core.Text{
@@ -323,7 +307,7 @@ func ChatInteractivePromptCard(
 									if strings.TrimSpace(p.Detail) != "" {
 										return true
 									}
-									return p.Kind == PromptKindPermission && strings.TrimSpace(firstLine(itemFn().Terminal.Status, itemFn().Terminal)) != ""
+									return p.Kind() == PromptKindPermission && strings.TrimSpace(firstLine(itemFn().Terminal.Status, itemFn().Terminal)) != ""
 								},
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
@@ -362,127 +346,69 @@ func ChatInteractivePromptCard(
 							},
 							// Vertical numbered / checkbox option rows + inline Other input
 							renderPromptOptionList(cx, a, "", keyStr, promptFn, itemFn, busy, checkedSig, otherDraft, expandedOtherIdx),
-							// Multi-select / multi-question footer action bar
+							// Multi-select footer action bar
 							core.Show{
 								When: func() bool {
 									p := promptFn()
-									return p.Kind == PromptKindQuestion && (p.MultiSelect || p.CanSwitchTab)
+									return p.Kind() == PromptKindQuestion && p.MultiSelect
 								},
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
 										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space2},
 										Children: []core.Node{
-											core.Show{
-												When: func() bool { return promptFn().CanSwitchTab },
-												Then: func(cx *core.Scope) core.Node {
-													return base.Button{
-														TestID: "prompt-tab-prev-" + keyStr,
-														Label:  "上一题",
-														OnPress: func(core.PressEvent) {
-															if busy.Get() {
-																return
-															}
-															playSelectionHaptic(cx)
-															busy.Set(true)
-															a.SubmitPromptChoice(itemFn().Key, PromptSubmitRequest{
-																Expected: promptFn(),
-																TabDelta: -1,
-															}, func(error) { busy.Set(false) })
-														},
-														StyleFunc: func() core.Style {
-															pal := a.paletteOf(cx)
-															return core.Style{
-																Height:         core.Pt(38),
-																Padding:        core.Symmetric(0, Tokens.Space3),
-																CornerRadius:   Tokens.RadiusCtrl,
-																Background:     pal.SurfaceRaised,
-																BorderWidth:    1,
-																BorderColor:    pal.Border,
-																AlignItems:     core.AlignCenter,
-																JustifyContent: core.JustifyCenter,
-															}
-														},
-														Children: []core.Node{
-															core.Text{
-																Content: "上一题",
-																StyleFunc: func() core.Style {
-																	return core.Style{
-																		Color:      a.paletteOf(cx).Text,
-																		FontSize:   core.Points(13),
-																		FontWeight: core.FontWeightMedium,
-																	}
-																},
-															},
-														},
+											base.Button{
+												TestID:    "prompt-multi-submit-" + keyStr,
+												LabelFunc: func() string { return multiSubmitLabel(promptFn(), 0) },
+												OnPress: func(core.PressEvent) {
+													if busy.Get() {
+														return
+													}
+													playSelectionHaptic(cx)
+													var selected []int
+													for idx, on := range checkedSig.Get() {
+														if on {
+															selected = append(selected, idx)
+														}
+													}
+													sort.Ints(selected)
+													busy.Set(true)
+													a.SubmitPromptChoice(itemFn().Key, PromptSubmitRequest{
+														Expected:        promptFn(),
+														SelectedIndices: selected,
+														RequireBlocked:  itemFn().Terminal.StateWord() == "blocked",
+													}, func(error) { busy.Set(false) })
+												},
+												StyleFunc: func() core.Style {
+													pal := a.paletteOf(cx)
+													return core.Style{
+														FlexGrow:       1,
+														Height:         core.Pt(38),
+														Padding:        core.Symmetric(0, Tokens.Space3),
+														CornerRadius:   Tokens.RadiusCtrl,
+														Background:     pal.Accent,
+														AlignItems:     core.AlignCenter,
+														JustifyContent: core.JustifyCenter,
 													}
 												},
-											},
-											core.Show{
-												When: func() bool { return promptFn().MultiSelect },
-												Then: func(cx *core.Scope) core.Node {
-													return base.Button{
-														TestID: "prompt-multi-submit-" + keyStr,
-														Label:  "提交回答",
-														OnPress: func(core.PressEvent) {
-															if busy.Get() {
-																return
-															}
-															playSelectionHaptic(cx)
-															var selected []int
-															for idx, on := range checkedSig.Get() {
+												Children: []core.Node{
+													core.Text{
+														ContentFunc: func() string {
+															n := 0
+															for _, on := range checkedSig.Get() {
 																if on {
-																	selected = append(selected, idx)
+																	n++
 																}
 															}
-															sort.Ints(selected)
-															busy.Set(true)
-															a.SubmitPromptChoice(itemFn().Key, PromptSubmitRequest{
-																Expected:        promptFn(),
-																SelectedIndices: selected,
-																CustomText:      otherDraft.Get(),
-																IsMultiSubmit:   true,
-																RequireBlocked:  itemFn().Terminal.StateWord() == "blocked",
-															}, func(error) { busy.Set(false) })
+															return multiSubmitLabel(promptFn(), n)
 														},
 														StyleFunc: func() core.Style {
-															pal := a.paletteOf(cx)
 															return core.Style{
-																FlexGrow:       1,
-																Height:         core.Pt(38),
-																Padding:        core.Symmetric(0, Tokens.Space3),
-																CornerRadius:   Tokens.RadiusCtrl,
-																Background:     pal.Accent,
-																AlignItems:     core.AlignCenter,
-																JustifyContent: core.JustifyCenter,
+																Color:      a.paletteOf(cx).AccentFg,
+																FontSize:   core.Points(13.5),
+																FontWeight: core.FontWeightSemibold,
 															}
 														},
-														Children: []core.Node{
-															core.Text{
-																ContentFunc: func() string {
-																	n := 0
-																	for _, on := range checkedSig.Get() {
-																		if on {
-																			n++
-																		}
-																	}
-																	if strings.TrimSpace(otherDraft.Get()) != "" {
-																		n++
-																	}
-																	if n > 0 {
-																		return fmt.Sprintf("提交 %d 项回答", n)
-																	}
-																	return "提交回答"
-																},
-																StyleFunc: func() core.Style {
-																	return core.Style{
-																		Color:      a.paletteOf(cx).AccentFg,
-																		FontSize:   core.Points(13.5),
-																		FontWeight: core.FontWeightSemibold,
-																	}
-																},
-															},
-														},
-													}
+													},
 												},
 											},
 										},
@@ -533,14 +459,7 @@ func ChatInteractivePromptCard(
 												Label:  "刷新选项",
 												OnPress: func(core.PressEvent) {
 													playSelectionHaptic(cx)
-													var pqPtr *PendingQuestion
-													if chatCtrl != nil {
-														if pq, ok := chatCtrl.PendingQuestionTool(); ok {
-															pqCopy := pq
-															pqPtr = &pqCopy
-														}
-													}
-													a.InspectPrompt(itemFn().Key, itemFn().Terminal, pqPtr, true)
+													a.InspectPrompt(itemFn().Key, itemFn().Terminal, true)
 												},
 												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: core.Points(4), Padding: core.Symmetric(core.Points(2), core.Points(4))},
 												Children: []core.Node{
@@ -640,7 +559,7 @@ func ChatInteractivePromptCard(
 			// strictly degrade to safe "进入终端处理" + "重试读取" (zero blind Allow/Deny buttons).
 			return core.Show{
 				When: func() bool {
-					return a.PromptInspectChecked(itemFn().Key) || (chatCtrl != nil && func() bool { _, ok := chatCtrl.PendingQuestionTool(); return ok }())
+					return a.PromptInspectChecked(itemFn().Key) || card.Get().asking
 				},
 				Then: func(cx *core.Scope) core.Node {
 					keyStr := itemFn().Key.String()
@@ -678,14 +597,7 @@ func ChatInteractivePromptCard(
 										Label:  "重试读取",
 										OnPress: func(core.PressEvent) {
 											playSelectionHaptic(cx)
-											var pqPtr *PendingQuestion
-											if chatCtrl != nil {
-												if pq, ok := chatCtrl.PendingQuestionTool(); ok {
-													pqCopy := pq
-													pqPtr = &pqCopy
-												}
-											}
-											a.InspectPrompt(itemFn().Key, itemFn().Terminal, pqPtr, true)
+											a.InspectPrompt(itemFn().Key, itemFn().Terminal, true)
 										},
 										StyleFunc: func() core.Style {
 											pal := a.paletteOf(cx)
@@ -755,6 +667,27 @@ func ChatInteractivePromptCard(
 	}
 }
 
+// promptCardState is what the chat view's prompt card shows: the card, whether a screen read is in
+// flight, and whether the transcript has a pending question.
+type promptCardState struct {
+	prompt      InteractivePrompt
+	ok, loading bool
+	asking      bool
+}
+
+// multiSubmitLabel names the multiSelect button: it moves to the next question, or after the last
+// one submits the n options ticked.
+func multiSubmitLabel(p InteractivePrompt, n int) string {
+	switch {
+	case p.ActiveTab < len(p.Tabs)-1:
+		return "下一题"
+	case n > 0:
+		return fmt.Sprintf("提交 %d 项回答", n)
+	default:
+		return "提交回答"
+	}
+}
+
 func harnessDisplayName(kind string) string {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case "claude":
@@ -790,21 +723,7 @@ func renderPromptOptionList(
 		Style: core.Style{Gap: core.Points(6)},
 		Children: []core.Node{
 			core.Each(
-				func() []PromptOption {
-					p := promptFn()
-					// In multi-select questions, hide the sentinel Next row because the bottom primary Submit button drives it.
-					if p.Kind == PromptKindQuestion && p.MultiSelect {
-						var vis []PromptOption
-						for _, o := range p.Options {
-							if o.IsSubmit {
-								continue
-							}
-							vis = append(vis, o)
-						}
-						return vis
-					}
-					return p.Options
-				},
+				func() []PromptOption { return promptFn().Options },
 				func(o PromptOption) string { return fmt.Sprintf("%d:%s", o.Index, o.Label) },
 				func(cx *core.Scope, optFn func() PromptOption, _ func() int) core.Node {
 					opt0 := optFn()
@@ -812,8 +731,8 @@ func renderPromptOptionList(
 					p0 := promptFn()
 
 					// In Question mode, render the NeedsText ("Other" / "Type something.") row directly as an inline input!
-					if opt0.NeedsText && p0.Kind == PromptKindQuestion {
-						return renderInlineOtherInputRow(cx, a, idPrefix, keyStr, opt0, promptFn, itemFn, busy, checkedSig, otherDraft)
+					if opt0.NeedsText && p0.Kind() == PromptKindQuestion {
+						return renderInlineOtherInputRow(cx, a, idPrefix, keyStr, opt0, promptFn, itemFn, busy, otherDraft)
 					}
 
 					isChecked := func() bool {
@@ -829,7 +748,7 @@ func renderPromptOptionList(
 							playSelectionHaptic(cx)
 							p := promptFn()
 							opt := optFn()
-							if p.Kind == PromptKindQuestion && p.MultiSelect {
+							if p.Kind() == PromptKindQuestion && p.MultiSelect {
 								cur := checkedSig.Get()
 								next := make(map[int]bool, len(cur)+1)
 								for k, v := range cur {
@@ -862,7 +781,7 @@ func renderPromptOptionList(
 							bg := pal.SurfaceRaised
 							bc := pal.Border
 							bw := core.Points(1)
-							if p.Kind == PromptKindQuestion && p.MultiSelect && isChecked() {
+							if p.Kind() == PromptKindQuestion && p.MultiSelect && isChecked() {
 								bg = pal.RunningSoft
 								bc = pal.Running
 							} else {
@@ -892,7 +811,7 @@ func renderPromptOptionList(
 							core.Show{
 								When: func() bool {
 									p := promptFn()
-									return p.Kind == PromptKindQuestion && p.MultiSelect
+									return p.Kind() == PromptKindQuestion && p.MultiSelect
 								},
 								Then: func(cx *core.Scope) core.Node {
 									return core.Show{
@@ -1016,7 +935,7 @@ func renderPromptOptionList(
 								core.Show{
 									When: func() bool { return expandedOtherIdx.Get() == optIdx },
 									Then: func(cx *core.Scope) core.Node {
-										return renderInlineOtherInputRow(cx, a, idPrefix, keyStr, opt0, promptFn, itemFn, busy, checkedSig, otherDraft)
+										return renderInlineOtherInputRow(cx, a, idPrefix, keyStr, opt0, promptFn, itemFn, busy, otherDraft)
 									},
 								},
 							},
@@ -1038,7 +957,6 @@ func renderInlineOtherInputRow(
 	promptFn func() InteractivePrompt,
 	itemFn func() AggregatedTerminal,
 	busy *core.Signal[bool],
-	checkedSig *core.Signal[map[int]bool],
 	otherDraft *core.Signal[string],
 ) core.Node {
 	submitCustom := func() {
@@ -1058,19 +976,6 @@ func renderInlineOtherInputRow(
 			OptionIndex:    opt.Index,
 			CustomText:     txt,
 			RequireBlocked: itemFn().Terminal.StateWord() == "blocked",
-		}
-		if p.Kind == PromptKindQuestion && p.MultiSelect {
-			var selected []int
-			if checkedSig != nil {
-				for idx, on := range checkedSig.Get() {
-					if on {
-						selected = append(selected, idx)
-					}
-				}
-			}
-			sort.Ints(selected)
-			req.SelectedIndices = selected
-			req.IsMultiSubmit = true
 		}
 		a.SubmitPromptChoice(itemFn().Key, req, func(err error) {
 			busy.Set(false)

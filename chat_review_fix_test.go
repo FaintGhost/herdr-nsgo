@@ -215,9 +215,9 @@ func TestReviewFixRelayedClaudeHomeFallbackAndPromptResumeGuard(t *testing.T) {
 		return ExecResult{Code: &code}, nil
 	}
 
-	res, ok := resolver.Resolve(ctx, relayedClaudeKey, fb.terms[relayedClaudeKey].Terminal, fb)
-	if !ok || res.Path != expectedPath || res.On != "kr" {
-		t.Fatalf("expected relayed Claude resolved via $HOME fallback to %q, got ok=%v res=%+v", expectedPath, ok, res)
+	res, err := resolver.Resolve(ctx, relayedClaudeKey, fb.terms[relayedClaudeKey].Terminal, fb)
+	if err != nil || res.Path != expectedPath || res.On != "kr" {
+		t.Fatalf("expected relayed Claude resolved via $HOME fallback to %q, got err=%v res=%+v", expectedPath, err, res)
 	}
 }
 
@@ -472,9 +472,9 @@ func TestDogfoodFixAntigravityResolverSkipsSubagentsAndMatchesLateCwd(t *testing
 	}
 	shellBackend := &localShellExecBackend{home: tmpHome, term: term}
 	resolver := NewTranscriptResolver()
-	res, ok := resolver.Resolve(context.Background(), key, term, shellBackend)
-	if !ok || res.Path != rootTranscript {
-		t.Fatalf("expected USER_EXPLICIT root session %q, got ok=%v path=%q (picked subagent!)", rootTranscript, ok, res.Path)
+	res, err := resolver.Resolve(context.Background(), key, term, shellBackend)
+	if err != nil || res.Path != rootTranscript {
+		t.Fatalf("expected USER_EXPLICIT root session %q, got err=%v path=%q (picked subagent!)", rootTranscript, err, res.Path)
 	}
 }
 
