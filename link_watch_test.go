@@ -350,3 +350,20 @@ func TestWakeDropsASilentLink(t *testing.T) {
 		return instanceState(pool, "kr") == stateOnline && dials.Load() == 2
 	})
 }
+
+// A hello slower than half the window must not bring the watchdog's ping onto the line before the
+// link has switched to frames: the link must come up and carry a call.
+func TestSlowHelloComesUp(t *testing.T) {
+	pool, dials := linkPool(t, 500*time.Millisecond, func(int32) io.ReadWriteCloser {
+		cli, srv := weakPipe(weakLink{RTT: 400 * time.Millisecond, BytesPS: 1e8})
+		hcServer(t, srv, nil)
+		return cli
+	})
+	c := pool.ClientFor("kr")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := c.FileRead(ctx, FileReadParams{Path: "/x", Limit: 1}); err != nil {
+		t.Fatalf("a read after a slow hello failed: %v", err)
+	}
+	keepsLink(t, pool, dials, c)
+}
