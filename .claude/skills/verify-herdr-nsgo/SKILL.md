@@ -60,7 +60,7 @@ Put each run in `.nsgo/verify/<YYYYmmdd-HHMMSS>-<feature>/` (gitignored, kept by
 ## Gotchas
 
 - **"the automation stopped following window 1: assignment to entry in nil map"**: NSGo bug (v0.4.0 and v0.5.0): `nsgotest` `newLiveApp` leaves `App.Permissions` nil and the app asks for the notification permission at start. `scripts/overlay` builds a patched copy of go.mod's NSGo version and `launch` uses it via `GOWORK` only; go.mod and the module cache stay untouched. When NSGo fixes it, overlay prints nothing and launch builds plain. After an NSGo upgrade, if overlay fails, re-check `newLiveApp` by hand.
-- **Typed text gets its first letter capitalized** (macOS text system; the host form's inputs set no `AutoCapitalize`): `local` is saved as `Local`, `root` as `Root`. Don't rely on typed case-sensitive values; that is why the local host is seeded. Treat it as a product finding when the change is about the host form.
+- **Typed text gets its first letter capitalized on macOS**: the host form sets `AutoCapitalize: None`, but NSGo's macOS input ignores it, so `local` is saved as `Local` and `root` as `Root`. Don't rely on typed case-sensitive values; that is why the local host is seeded.
 - Another `nsgo dev -automation` for this directory owns `.nsgo/automation.yaml` → launch refuses; don't kill it, ask the user.
 - `view:` refs die on every launch/reload; use `id:` selectors in recipes.
 - Home lists real sessions whose count and order change by the minute; assert on IDs you created or on structure, not on totals.

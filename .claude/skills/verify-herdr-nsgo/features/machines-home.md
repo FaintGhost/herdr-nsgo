@@ -31,6 +31,6 @@ Preconditions:
 
 ## Gotchas
 
-- Typed text is capitalized (`local` → `Local`, `root` → `Root`): a typed SSH user or `local` target is wrong; the seed exists for this. Report it as a finding when the host form is the subject.
+- On macOS, typed text in the host form is still capitalized (`local` → `Local`, `root` → `Root`): the form asks for no capitals, but NSGo's macOS input does not honor `AutoCapitalize`. A typed SSH user or `local` target comes out wrong; the seed exists for this. On a phone the form types as it is.
 - `local` targets run `hc connect` on this Mac; the SSH path needs a reachable host with this app's key authorized, which a run may not have: report it unreached rather than editing `~/.ssh/authorized_keys` without the user.
 - Session counts change constantly; don't assert totals.

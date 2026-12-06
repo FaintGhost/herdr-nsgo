@@ -539,6 +539,9 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 					Value:       val,
 					OnChange:    onChange,
 					Masked:      secure,
+					// Hosts, users, keys and fingerprints are typed as they are: no capital, no correction.
+					AutoCapitalize: core.AutoCapitalizeNone,
+					NoAutoCorrect:  true,
 					StyleFunc: func() core.Style {
 						pal := a.paletteOf(cx)
 						return core.Style{
