@@ -691,6 +691,8 @@ type coreWorker struct {
 	resetBackoff atomic.Bool
 
 	mu          sync.Mutex
+	cancelDial  context.CancelFunc // ends the dial in progress; nil between dials
+	dialStart   time.Time
 	client      *Client
 	activeAddr  string             // the address client is connected to
 	alts        map[string]*Client // the host's other addresses, connected for measuring
@@ -811,9 +813,9 @@ func hostChanged(a, b Host) bool {
 	return a.Target != b.Target || a.AltTargets != b.AltTargets || a.User != b.User || a.Password != b.Password || a.Key != b.Key || a.PinnedFP != b.PinnedFP || a.Label != b.Label || a.UseLocalKey != b.UseLocalKey || a.CredRev != b.CredRev
 }
 
-// WakeAll resets backoff, wakes offline workers, and resyncs online ones. A link left half-open by
-// sleep or a Wi-Fi↔5G handoff owes the resync an answer, and its client's watchdog closes it; a
-// slow link that answers stays up.
+// WakeAll resets backoff, wakes offline workers, starts over dials past their patience, and resyncs
+// online ones. A link left half-open by sleep or a Wi-Fi↔5G handoff owes the resync an answer, and
+// its client's watchdog closes it; a slow link that answers stays up.
 func (p *CorePool) WakeAll() {
 	p.mu.Lock()
 	workers := make([]*coreWorker, 0, len(p.workers))
@@ -823,10 +825,7 @@ func (p *CorePool) WakeAll() {
 	p.mu.Unlock()
 	for _, w := range workers {
 		w.resetBackoff.Store(true)
-		select {
-		case w.wakeCh <- struct{}{}:
-		default:
-		}
+		w.wake(p.dialPatience)
 		w.mu.Lock()
 		c := w.client
 		w.mu.Unlock()
@@ -850,10 +849,7 @@ func (p *CorePool) ReconnectInstance(instanceID string) {
 	if c != nil {
 		_ = c.CloseFor("manual")
 	}
-	select {
-	case w.wakeCh <- struct{}{}:
-	default:
-	}
+	w.wake(0)
 }
 
 // RefreshInstance reconciles a stale address without dropping open streams.
@@ -1010,7 +1006,19 @@ func (w *coreWorker) run(ctx context.Context) {
 		}
 		w.setState(stateDialing, "")
 		start := time.Now()
-		rw, addr, err := w.dialRace(ctx)
+		dctx, cancelDial := context.WithCancel(ctx)
+		w.mu.Lock()
+		w.cancelDial, w.dialStart = cancelDial, start
+		w.mu.Unlock()
+		rw, addr, err := w.dialRace(dctx)
+		w.mu.Lock()
+		w.cancelDial = nil
+		w.mu.Unlock()
+		woken := dctx.Err() != nil && ctx.Err() == nil
+		cancelDial()
+		if err != nil && woken {
+			continue // a wake gave up on this dial: dial again now
+		}
 		if err != nil {
 			w.setState(stateFailed, explain(err))
 			if !w.sleepOrWake(ctx, backoffs[min(attempt, len(backoffs)-1)]) {
@@ -1201,6 +1209,20 @@ func (w *coreWorker) setState(st, problem string) {
 	w.problem = problem
 	w.mu.Unlock()
 	w.pool.emitChange()
+}
+
+// wake wakes a worker waiting out its backoff, and starts its dial over if the dial has run for
+// patience or longer.
+func (w *coreWorker) wake(patience time.Duration) {
+	w.mu.Lock()
+	if w.cancelDial != nil && time.Since(w.dialStart) >= patience {
+		w.cancelDial()
+	}
+	w.mu.Unlock()
+	select {
+	case w.wakeCh <- struct{}{}:
+	default:
+	}
 }
 
 func (w *coreWorker) sleepOrWake(ctx context.Context, d time.Duration) bool {
