@@ -71,6 +71,8 @@ func hcAnswer(method string) (any, error) {
 	switch method {
 	case "events.subscribe":
 		return SubscribeResult{Seq: 1, Terminals: []Terminal{{Address: "t1", State: "idle"}}}, nil
+	case "terminal.list":
+		return ListResult{Terminals: []Terminal{{Address: "t1", State: "idle"}}}, nil
 	case "machine.list":
 		return MachineListResult{}, nil
 	case "templates.list":
@@ -309,6 +311,30 @@ func TestLongUploadKeepsTheLink(t *testing.T) {
 	}
 	if took := time.Since(start); took < 1500*time.Millisecond {
 		t.Fatalf("the upload took %v, too short to outlast the window", took)
+	}
+	keepsLink(t, pool, dials, c)
+}
+
+// A wake (resume, a network change, pull to refresh) must not close a link that is slow but
+// answers: on a 600ms link, a read in flight when the wake comes completes over the same link.
+func TestWakeKeepsASlowLink(t *testing.T) {
+	pool, dials := linkPool(t, defaultLinkDeadAfter, func(int32) io.ReadWriteCloser {
+		cli, srv := weakPipe(weakLink{RTT: 600 * time.Millisecond, BytesPS: 1e8})
+		hcServer(t, srv, nil)
+		return cli
+	})
+	c := pool.ClientFor("kr")
+	done := make(chan error, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, err := c.FileRead(ctx, FileReadParams{Path: "/x", Limit: 1})
+		done <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+	pool.WakeAll()
+	if err := <-done; err != nil {
+		t.Fatalf("a read in flight on a 600ms link failed after a wake: %v", err)
 	}
 	keepsLink(t, pool, dials, c)
 }
