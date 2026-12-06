@@ -33,7 +33,7 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 			},
 			Style: core.Style{
 				FlexGrow:   1,
-				FlexShrink: 1,
+				FlexShrink: core.Shrink(1),
 				MinWidth:   core.Pt(0),
 				Animated:   pressAnimStyle(scale),
 			},
@@ -60,12 +60,12 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 					StyleFunc: func() core.Style {
 						p := PaletteFor(preset, a.paletteOf(cx).Dark)
 						return core.Style{
-							Height:       core.Pt(62),
-							Background:   p.Bg,
-							BorderColor:  p.Border,
-							BorderWidth:  1,
-							CornerRadius: Tokens.RadiusCtrl,
-							Padding:      core.All(core.Points(8)),
+							Height:         core.Pt(62),
+							Background:     p.Bg,
+							BorderColor:    p.Border,
+							BorderWidth:    1,
+							CornerRadius:   Tokens.RadiusCtrl,
+							Padding:        core.All(core.Points(8)),
 							JustifyContent: core.JustifySpaceBetween,
 						}
 					},
@@ -91,13 +91,13 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 							StyleFunc: func() core.Style {
 								p := PaletteFor(preset, a.paletteOf(cx).Dark)
 								return core.Style{
-									Background:   p.Surface,
-									BorderColor:  p.Border,
-									BorderWidth:  1,
-									CornerRadius: Tokens.RadiusKey,
-									Padding:      core.Symmetric(core.Points(5), core.Points(7)),
-									Direction:    core.Row,
-									AlignItems:   core.AlignCenter,
+									Background:     p.Surface,
+									BorderColor:    p.Border,
+									BorderWidth:    1,
+									CornerRadius:   Tokens.RadiusKey,
+									Padding:        core.Symmetric(core.Points(5), core.Points(7)),
+									Direction:      core.Row,
+									AlignItems:     core.AlignCenter,
 									JustifyContent: core.JustifySpaceBetween,
 								}
 							},
@@ -122,7 +122,7 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, Gap: Tokens.Space1},
 					Children: []core.Node{
 						core.View{
-							Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0)},
+							Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 							Children: []core.Node{
 								core.Text{
 									MaxLines: 1,
@@ -152,7 +152,7 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 											Background:     a.paletteOf(cx).Running,
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
-											FlexShrink:     0,
+											FlexShrink:     core.NoShrink,
 										}
 									},
 									Children: []core.Node{
@@ -178,7 +178,7 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 			},
 			Style: core.Style{
 				FlexGrow:   1,
-				FlexShrink: 1,
+				FlexShrink: core.Shrink(1),
 				MinWidth:   core.Pt(0),
 			},
 			StyleFunc: func() core.Style {
@@ -237,7 +237,7 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 	return core.View{
 		TestID: "screen-settings-theme",
 		StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Background: a.paletteOf(cx).Bg}
+			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Background: a.paletteOf(cx).Bg}
 		},
 		Children: []core.Node{
 			TopHeader(cx, a, func() string { return "主题外观" },
@@ -248,7 +248,7 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 			),
 			core.Scroll{
 				EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
-				Style:       core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{Width: core.Pct(100), AlignItems: core.AlignCenter, PaddingEnv: core.EnvEdges{Bottom: core.EnvSafeArea}},
@@ -412,7 +412,7 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 													},
 													Children: []core.Node{
 														core.View{
-															Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: core.Points(2)},
+															Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: core.Points(2)},
 															Children: []core.Node{
 																core.Text{
 																	Content: "Graphite 始终使用暗色画布",
@@ -479,7 +479,7 @@ func (u *uiController) settingsFontsScreen(cx *core.Scope) core.Node {
 			},
 			Children: []core.Node{
 				core.View{
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: core.Points(2)},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: core.Points(2)},
 					Children: []core.Node{
 						core.Text{
 							MaxLines: 1,
@@ -563,7 +563,7 @@ func (u *uiController) settingsFontsScreen(cx *core.Scope) core.Node {
 	return core.View{
 		TestID: "screen-settings-fonts",
 		StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Background: a.paletteOf(cx).Bg}
+			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Background: a.paletteOf(cx).Bg}
 		},
 		Children: []core.Node{
 			TopHeader(cx, a, func() string { return "字体与字号" },
@@ -574,7 +574,7 @@ func (u *uiController) settingsFontsScreen(cx *core.Scope) core.Node {
 			),
 			core.Scroll{
 				EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
-				Style:       core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{Width: core.Pct(100), AlignItems: core.AlignCenter, PaddingEnv: core.EnvEdges{Bottom: core.EnvSafeArea}},
@@ -606,7 +606,7 @@ func (u *uiController) settingsFontsScreen(cx *core.Scope) core.Node {
 															},
 														},
 														ui.TextView{
-															Markdown: "```go\n// 0123456789 O0 Il1 != => ->\nfunc Stream(ch chan Event) error {\n\treturn nil\n}\n```",
+															Markdown:    "```go\n// 0123456789 O0 Il1 != => ->\nfunc Stream(ch chan Event) error {\n\treturn nil\n}\n```",
 															Highlighter: highlighter,
 															Options:     textview.Options{NoMath: true, NoHTML: true},
 															StyleOf: func(part textview.Part) core.Style {

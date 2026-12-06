@@ -542,7 +542,7 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space2, FlexShrink: 1, MinWidth: core.Pt(0)},
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space2, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 				Children: []core.Node{
 					core.Show{
 						When: func() bool { return busy.Get() || refreshing.Get() },
@@ -580,7 +580,7 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 							if notice.Get() != "" {
 								fg = pal.Danger
 							}
-							return core.Style{FontSize: Tokens.FontCaption, Color: fg, FlexShrink: 1, MinWidth: core.Pt(0)}
+							return core.Style{FontSize: Tokens.FontCaption, Color: fg, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
 						},
 					},
 				},
@@ -662,7 +662,7 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 								},
 								Children: []core.Node{
 									core.View{
-										Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: core.Points(2)},
+										Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: core.Points(2)},
 										Children: []core.Node{
 											core.Text{
 												MaxLines:    1,
@@ -706,7 +706,7 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 													if chosen.Get() == "" {
 														fg = pal.Running
 													}
-													return core.Style{Width: core.Pt(16), Height: core.Pt(16), FlexShrink: 0, Color: fg}
+													return core.Style{Width: core.Pt(16), Height: core.Pt(16), FlexShrink: core.NoShrink, Color: fg}
 												},
 											}
 										},

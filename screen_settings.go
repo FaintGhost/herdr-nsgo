@@ -107,7 +107,7 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 	return core.View{
 		TestID: "screen-settings",
 		StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Background: a.paletteOf(cx).Bg}
+			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Background: a.paletteOf(cx).Bg}
 		},
 		Children: []core.Node{
 			TopHeader(cx, a, func() string { return "设置" },
@@ -117,7 +117,7 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 			core.Scroll{
 				TestID:      "settings-scroll",
 				EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
-				Style:       core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{core.View{
 					Style: core.Style{Width: core.Pct(100), AlignItems: core.AlignCenter, PaddingEnv: core.EnvEdges{Bottom: core.EnvSafeArea}},
 					Children: []core.Node{core.View{
@@ -182,7 +182,7 @@ func settingsNotifyPrompt(cx *core.Scope, a *App) core.Node {
 								if denied() {
 									fg = pal.Warn
 								}
-								return core.Style{FlexGrow: 1, FlexShrink: 1, Color: fg, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium}
+								return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), Color: fg, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium}
 							},
 						},
 						core.Icon{SVG: iconChevronR, StyleFunc: func() core.Style {
@@ -191,7 +191,7 @@ func settingsNotifyPrompt(cx *core.Scope, a *App) core.Node {
 							if denied() {
 								fg = pal.Warn
 							}
-							return core.Style{Width: core.Pt(14), Height: core.Pt(14), Color: fg, FlexShrink: 0}
+							return core.Style{Width: core.Pt(14), Height: core.Pt(14), Color: fg, FlexShrink: core.NoShrink}
 						}},
 					},
 				}},
@@ -339,7 +339,7 @@ func (u *uiController) tokensGalleryScreen(cx *core.Scope) core.Node {
 							pal := a.paletteOf(cx)
 							vtPal := a.vtPaletteOf(cx)
 							return core.Style{
-								FlexShrink:   0,
+								FlexShrink:   core.NoShrink,
 								Width:        core.Pt(24),
 								Height:       core.Pt(24),
 								CornerRadius: 12,
@@ -351,7 +351,7 @@ func (u *uiController) tokensGalleryScreen(cx *core.Scope) core.Node {
 					})
 				}
 				kids = append(kids, core.View{
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: core.Points(2)},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: core.Points(2)},
 					Children: []core.Node{
 						core.View{
 							Style: core.Style{Direction: core.Row, JustifyContent: core.JustifySpaceBetween, Gap: Tokens.Space2},
@@ -399,7 +399,7 @@ func (u *uiController) tokensGalleryScreen(cx *core.Scope) core.Node {
 			pal := a.paletteOf(cx)
 			return core.Style{
 				FlexGrow:   1,
-				FlexShrink: 1,
+				FlexShrink: core.Shrink(1),
 				MinHeight:  core.Pt(0),
 				Background: pal.Bg,
 			}
@@ -413,7 +413,7 @@ func (u *uiController) tokensGalleryScreen(cx *core.Scope) core.Node {
 			),
 			core.Scroll{
 				EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
-				Style:       core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{

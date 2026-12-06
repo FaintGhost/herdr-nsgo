@@ -60,7 +60,7 @@ func (u *uiController) settingsHostsScreen(cx *core.Scope) core.Node {
 	)
 
 	return core.View{
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 		Children: []core.Node{
 			settingsSubpage(cx, a, "hosts", "已信任的主机", func() { u.subPage.Set("settings") }, nil,
 				core.Show{

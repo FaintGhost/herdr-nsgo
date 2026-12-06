@@ -69,7 +69,7 @@ func settingsRowOf(cx *core.Scope, a *App, testID string, title func() string, s
 		}})
 	}
 	children := []core.Node{core.View{
-		Style:    core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: core.Points(2)},
+		Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: core.Points(2)},
 		Children: text,
 	}}
 	if right != nil {
@@ -77,7 +77,7 @@ func settingsRowOf(cx *core.Scope, a *App, testID string, title func() string, s
 	}
 	if onPress != nil && right == nil {
 		children = append(children, core.Icon{SVG: iconChevronR, StyleFunc: func() core.Style {
-			return core.Style{Width: core.Pt(16), Height: core.Pt(16), Color: a.paletteOf(cx).TextMuted, FlexShrink: 0}
+			return core.Style{Width: core.Pt(16), Height: core.Pt(16), Color: a.paletteOf(cx).TextMuted, FlexShrink: core.NoShrink}
 		}})
 	}
 	row := core.View{
@@ -108,15 +108,15 @@ func settingsValue(cx *core.Scope, a *App, value func() string, chevron bool) co
 		ContentFunc: value,
 		MaxLines:    1,
 		StyleFunc: func() core.Style {
-			return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption, FlexShrink: 1}
+			return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption, FlexShrink: core.Shrink(1)}
 		},
 	}}
 	if chevron {
 		children = append(children, core.Icon{SVG: iconChevronR, StyleFunc: func() core.Style {
-			return core.Style{Width: core.Pt(16), Height: core.Pt(16), Color: a.paletteOf(cx).TextMuted, FlexShrink: 0}
+			return core.Style{Width: core.Pt(16), Height: core.Pt(16), Color: a.paletteOf(cx).TextMuted, FlexShrink: core.NoShrink}
 		}})
 	}
-	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: children}
+	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: children}
 }
 
 // settingsToggleRow is a row whose right side is the switch.
@@ -186,7 +186,7 @@ func settingsSegmented(cx *core.Scope, a *App, full bool, options ...settingsOpt
 				Padding:      core.All(core.Points(3)),
 				CornerRadius: Tokens.RadiusCtrl,
 				Background:   a.paletteOf(cx).SurfaceRaised,
-				FlexShrink:   0,
+				FlexShrink:   core.NoShrink,
 			}
 			if full {
 				st.Margin = core.Edges{Top: 4, Left: 14, Right: 14, Bottom: 12}
@@ -214,7 +214,7 @@ func settingsStepper(cx *core.Scope, a *App, decID, incID string, value func() s
 	return core.View{
 		StyleFunc: func() core.Style {
 			pal := a.paletteOf(cx)
-			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, BorderWidth: 1, BorderColor: pal.Border, CornerRadius: Tokens.RadiusCtrl, Background: pal.Surface, FlexShrink: 0}
+			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, BorderWidth: 1, BorderColor: pal.Border, CornerRadius: Tokens.RadiusCtrl, Background: pal.Surface, FlexShrink: core.NoShrink}
 		},
 		Children: []core.Node{
 			button(decID, "减小", "−", dec),
@@ -242,13 +242,13 @@ func settingsSubpage(cx *core.Scope, a *App, id, title string, onBack func(), ac
 	return core.View{
 		TestID: "screen-settings-" + id,
 		StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Background: a.paletteOf(cx).Bg}
+			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Background: a.paletteOf(cx).Bg}
 		},
 		Children: []core.Node{
 			TopHeader(cx, a, func() string { return title }, IconTap(cx, a, "settings-"+id+"-back-btn", "返回", iconBack, onBack), right),
 			core.Scroll{
 				EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
-				Style:       core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{core.View{
 					Style: core.Style{Width: core.Pct(100), AlignItems: core.AlignCenter, PaddingEnv: core.EnvEdges{Bottom: core.EnvSafeArea}},
 					Children: []core.Node{core.View{

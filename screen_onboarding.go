@@ -22,7 +22,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 					StyleFunc: func() core.Style {
 						pal := a.paletteOf(cx)
 						return core.Style{
-							FlexShrink:     0,
+							FlexShrink:     core.NoShrink,
 							Width:          core.Pt(24),
 							Height:         core.Pt(24),
 							CornerRadius:   12,
@@ -47,7 +47,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 					},
 				},
 				core.View{
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: core.Points(2)},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: core.Points(2)},
 					Children: []core.Node{
 						core.Text{
 							Content: title,
@@ -82,7 +82,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 			pal := a.paletteOf(cx)
 			return core.Style{
 				FlexGrow:   1,
-				FlexShrink: 1,
+				FlexShrink: core.Shrink(1),
 				MinHeight:  core.Pt(0),
 				Background: pal.Bg,
 			}
@@ -95,7 +95,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 			}),
 			core.Scroll{
 				EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
-				Style:       core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{

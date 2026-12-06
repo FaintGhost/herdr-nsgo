@@ -123,7 +123,7 @@ func ChatInteractivePromptCard(
 											AlignItems: core.AlignCenter,
 											Gap:        core.Points(6),
 											FlexGrow:   1,
-											FlexShrink: 1,
+											FlexShrink: core.Shrink(1),
 											MinWidth:   core.Pt(0),
 										},
 										Children: []core.Node{
@@ -149,7 +149,7 @@ func ChatInteractivePromptCard(
 												},
 												StyleFunc: func() core.Style {
 													return core.Style{
-														FlexShrink: 1,
+														FlexShrink: core.Shrink(1),
 														MinWidth:   core.Pt(0),
 														Color:      a.paletteOf(cx).Text,
 														FontSize:   core.Points(14),
@@ -160,7 +160,7 @@ func ChatInteractivePromptCard(
 											core.View{
 												StyleFunc: func() core.Style {
 													return core.Style{
-														FlexShrink:   0,
+														FlexShrink:   core.NoShrink,
 														Padding:      core.Symmetric(core.Points(2), core.Points(7)),
 														CornerRadius: Tokens.RadiusPill,
 														Background:   a.paletteOf(cx).RunningSoft,
@@ -201,7 +201,7 @@ func ChatInteractivePromptCard(
 											return core.View{
 												StyleFunc: func() core.Style {
 													return core.Style{
-														FlexShrink:   0,
+														FlexShrink:   core.NoShrink,
 														Padding:      core.Symmetric(core.Points(2), core.Points(8)),
 														CornerRadius: Tokens.RadiusPill,
 														Background:   a.paletteOf(cx).WarnSoft,
@@ -500,7 +500,7 @@ func ChatInteractivePromptCard(
 								},
 								Children: []core.Node{
 									core.View{
-										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: core.Points(6), FlexShrink: 1, MinWidth: core.Pt(0)},
+										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: core.Points(6), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 										Children: []core.Node{
 											core.Show{
 												When: busy.Get,
@@ -526,7 +526,7 @@ func ChatInteractivePromptCard(
 										},
 									},
 									core.View{
-										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space2, FlexShrink: 0},
+										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space2, FlexShrink: core.NoShrink},
 										Children: []core.Node{
 											base.Button{
 												TestID: "chat-prompt-refresh",
@@ -927,7 +927,7 @@ func renderPromptOptionList(
 													return core.Style{
 														Width:          core.Pt(20),
 														Height:         core.Pt(20),
-														FlexShrink:     0,
+														FlexShrink:     core.NoShrink,
 														CornerRadius:   core.Points(5),
 														Background:     bg,
 														BorderWidth:    bw,
@@ -963,7 +963,7 @@ func renderPromptOptionList(
 								},
 							},
 							core.View{
-								Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: core.Points(2)},
+								Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: core.Points(2)},
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string { return optFn().Label },
@@ -1101,7 +1101,7 @@ func renderInlineOtherInputRow(
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 				Children: []core.Node{
 					ui.Input{
 						TestID:      idPrefix + "prompt-other-input-" + keyStr,
@@ -1133,7 +1133,7 @@ func renderInlineOtherInputRow(
 						bg = pal.DangerSoft
 					}
 					return core.Style{
-						FlexShrink:     0,
+						FlexShrink:     core.NoShrink,
 						Height:         core.Pt(28),
 						Padding:        core.Symmetric(0, core.Points(11)),
 						CornerRadius:   core.Points(7),

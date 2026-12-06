@@ -38,7 +38,7 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 			pal := a.paletteOf(cx)
 			return core.Style{
 				FlexGrow:   1,
-				FlexShrink: 1,
+				FlexShrink: core.Shrink(1),
 				MinHeight:  core.Pt(0),
 				Background: pal.Bg,
 			}
@@ -47,7 +47,7 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 			TopHeaderSyncing(cx, a, func() string { return "实例" }, headerRight),
 			core.Scroll{
 				EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
-				Style:       core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{
@@ -178,7 +178,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 								Direction:  core.Row,
 								AlignItems: core.AlignCenter,
 								Gap:        Tokens.Space2,
-								FlexShrink: 1,
+								FlexShrink: core.Shrink(1),
 								MinWidth:   core.Pt(0),
 							},
 							Children: []core.Node{
@@ -195,7 +195,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 											c = pal.Warn
 										}
 										return core.Style{
-											FlexShrink:   0,
+											FlexShrink:   core.NoShrink,
 											Width:        core.Pt(8),
 											Height:       core.Pt(8),
 											CornerRadius: 4,
@@ -209,7 +209,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 									StyleFunc: func() core.Style {
 										pal := a.paletteOf(cx)
 										return core.Style{
-											FlexShrink: 1,
+											FlexShrink: core.Shrink(1),
 											MinWidth:   core.Pt(0),
 											Color:      pal.Text,
 											FontSize:   Tokens.FontRowTitle,
@@ -220,7 +220,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 							},
 						},
 						core.View{
-							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: core.Points(6), FlexShrink: 0},
+							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: core.Points(6), FlexShrink: core.NoShrink},
 							Children: []core.Node{
 								core.Show{
 									When: func() bool { return itemFn().State == stateDialing },
@@ -254,7 +254,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 											fg = pal.Warn
 										}
 										return core.Style{
-											FlexShrink: 0,
+											FlexShrink: core.NoShrink,
 											Color:      fg,
 											FontSize:   Tokens.FontMonoMeta,
 											FontFamily: core.FontMonospace,
@@ -343,7 +343,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 								core.Icon{
 									SVG: iconShield,
 									StyleFunc: func() core.Style {
-										return core.Style{Width: core.Pt(13), Height: core.Pt(13), FlexShrink: 0, Color: a.paletteOf(cx).TextMuted}
+										return core.Style{Width: core.Pt(13), Height: core.Pt(13), FlexShrink: core.NoShrink, Color: a.paletteOf(cx).TextMuted}
 									},
 								},
 								core.Text{
@@ -358,7 +358,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 									StyleFunc: func() core.Style {
 										pal := a.paletteOf(cx)
 										return core.Style{
-											FlexShrink: 1,
+											FlexShrink: core.Shrink(1),
 											MinWidth:   core.Pt(0),
 											Color:      pal.TextMuted,
 											FontSize:   Tokens.FontMonoMeta,

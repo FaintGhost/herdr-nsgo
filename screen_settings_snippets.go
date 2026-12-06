@@ -40,7 +40,7 @@ func (u *uiController) settingsSnippetsScreen(cx *core.Scope) core.Node {
 	)
 
 	return core.View{
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 		Children: []core.Node{
 			settingsSubpage(cx, a, "snippets", "常用短语", func() { u.subPage.Set("settings") },
 				IconTap(cx, a, "snippets-add-btn", "添加短语", iconPlus, func() { edit(Snippet{}) }),

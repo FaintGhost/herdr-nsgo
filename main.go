@@ -26,14 +26,14 @@ const (
 
 // uiController owns reactive navigation, modal state, and the active SessionTerminal / ChatSessionController lifecycle.
 type uiController struct {
-	app             *App
-	rootCx          *core.Scope // the root scope: layout animations go to its tree
+	app    *App
+	rootCx *core.Scope // the root scope: layout animations go to its tree
 	// sessionMountKey is the session the mounted session page was built for: its MatchID names it,
 	// and switching sessions inside the page keeps the page. openedFromRow asks that page to fade
 	// its content in once it has opened out of the row.
 	sessionMountKey TermKey
 	openedFromRow   bool
-	launch          launchRise // the home screen's rise at launch, spent by the first one
+	launch          launchRise           // the home screen's rise at launch, spent by the first one
 	activeTab       *core.Signal[string] // home, inbox, instances
 	activeSession   *core.Signal[TermKey]
 	activeTerm      *core.Signal[*SessionTerminal]
@@ -281,14 +281,14 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 			Style: core.Style{
 				Position:   core.Relative,
 				FlexGrow:   1,
-				FlexShrink: 1,
+				FlexShrink: core.Shrink(1),
 				MinHeight:  core.Pt(0),
 				Width:      core.Pct(100),
 				Height:     core.Pct(100),
 			},
 			Children: []core.Node{
 				core.View{
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Overflow: core.Hidden},
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Overflow: core.Hidden},
 					Children: []core.Node{
 						tabContent(cx, false),
 					},
@@ -378,7 +378,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 												Children: []core.Node{tabContent(cx, true)},
 											},
 											core.View{
-												Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pct(100)},
+												Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pct(100)},
 												Children: []core.Node{
 													core.Show{
 														When: func() bool { return u.activeSession.Get() != (TermKey{}) },

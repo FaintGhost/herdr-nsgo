@@ -152,7 +152,7 @@ func slashCommandBar(cx *core.Scope, a *App, draft func() string, term func() Ag
 				label = entry.Name
 			}
 			hasLongDescription := strings.HasPrefix(entry.Name, "skill:") || strings.HasPrefix(entry.Name, "$") || len([]rune(entry.Description)) > 12
-			style := core.Style{Height: core.Pt(rowHeight), FlexShrink: 0, Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space2, Padding: core.Symmetric(0, Tokens.Space3)}
+			style := core.Style{Height: core.Pt(rowHeight), FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space2, Padding: core.Symmetric(0, Tokens.Space3)}
 			if hasLongDescription {
 				style.Direction, style.AlignItems, style.JustifyContent, style.Gap = core.Column, core.AlignStretch, core.JustifyCenter, 2
 			}
@@ -165,11 +165,11 @@ func slashCommandBar(cx *core.Scope, a *App, draft func() string, term func() Ag
 				},
 				OnPress: func(core.PressEvent) { a.SetCompose(term().Key.String(), label+" ") }, Children: []core.Node{
 					core.Text{Content: label, MaxLines: 1, StyleFunc: func() core.Style {
-						return core.Style{MinWidth: core.Pt(0), FlexShrink: 1, FontSize: 14, FontFamily: core.FontMonospace, Color: a.paletteOf(cx).Text}
+						return core.Style{MinWidth: core.Pt(0), FlexShrink: core.Shrink(1), FontSize: 14, FontFamily: core.FontMonospace, Color: a.paletteOf(cx).Text}
 					}},
 					core.Show{When: func() bool { return item().Description != "" }, Then: func(cx *core.Scope) core.Node {
 						return core.Text{ContentFunc: func() string { return item().Description }, MaxLines: 1, StyleFunc: func() core.Style {
-							st := core.Style{MinWidth: core.Pt(0), FlexShrink: 1, FontSize: Tokens.FontMonoMeta, Color: a.paletteOf(cx).TextMuted}
+							st := core.Style{MinWidth: core.Pt(0), FlexShrink: core.Shrink(1), FontSize: Tokens.FontMonoMeta, Color: a.paletteOf(cx).TextMuted}
 							if !hasLongDescription {
 								st.FlexGrow, st.TextAlign = 1, core.TextAlignRight
 							}
