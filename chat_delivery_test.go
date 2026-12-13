@@ -20,14 +20,14 @@ func TestChatDeliveryAfterUserEcho(t *testing.T) {
 	if c.activity(term) != "发送中" {
 		t.Fatal(c.activity(term))
 	}
-	c.confirmSubmission(id, chatQueue)
-	if c.activity(term) != "已送达" {
+	c.confirmSubmission(id)
+	if c.activity(term) != "" {
 		t.Fatal(c.activity(term))
 	}
 	c.parsedItems = []ChatTurnItem{{ID: "u41", Role: RoleUser, Text: "看这里", SourceLine: 41}}
 	c.rebuildMergedLocked()
-	if len(c.optimistic) != 0 || !c.shouldPollWorking() || c.Items()[0].DeliveryMode != "排队" {
-		t.Fatal("user echo stopped reply tracking or lost the selected mode")
+	if len(c.optimistic) != 0 || !c.shouldPollWorking() || c.activity(term) != "已送达" || c.CanSteerItem("u41") {
+		t.Fatal("user echo must complete delivery and keep tracking the reply")
 	}
 	c.parsedItems = append(c.parsedItems, ChatTurnItem{ID: "t42", Role: RoleThinking, SourceLine: 42})
 	c.rebuildMergedLocked()
@@ -36,7 +36,7 @@ func TestChatDeliveryAfterUserEcho(t *testing.T) {
 	}
 	c.parsedItems = append(c.parsedItems, ChatTurnItem{ID: "a43", Role: RoleAssistant, Text: "收到", SourceLine: 43})
 	c.rebuildMergedLocked()
-	c.confirmSubmission(id, chatQueue)
+	c.confirmSubmission(id)
 	if c.activity(term) != "" || c.shouldPollWorking() {
 		t.Fatal("late ack resurrected old turn")
 	}
@@ -77,7 +77,7 @@ func TestCommandDiscoveryPerAgent(t *testing.T) {
 }
 
 func TestAgentControls(t *testing.T) {
-	for _, tc := range []struct{ kind, effort, queue, steer string }{{"pi", "/thinking", "\x1b\r", ""}, {"claude", "/effort", "", "\x18\x13"}, {"codex", "/model", "\t", ""}} {
+	for _, tc := range []struct{ kind, effort, queue, steer string }{{"pi", "/thinking", "", ""}, {"claude", "/effort", "", "\x18\x13"}, {"codex", "/model", "\t", ""}} {
 		if agentSelectorCommand(tc.kind, false) != "/model" || agentSelectorCommand(tc.kind, true) != tc.effort || alternateSubmitKey(tc.kind, chatQueue) != tc.queue || alternateSubmitKey(tc.kind, chatSteer) != tc.steer {
 			t.Errorf("incorrect controls for %s", tc.kind)
 		}
@@ -150,11 +150,8 @@ func TestChatActivityReadsShort(t *testing.T) {
 		want  string
 	}{
 		{"正在发送", idle, "发送中"},
-		{"已提交，等待回复", idle, "已送达"},
-		{"已发送，等待处理", idle, "已送达"},
-		{"已发送，正在插队", idle, "已插队"},
+		{"等待确认", idle, ""},
 		{"Agent 已收到，等待回复", idle, "已送达"},
-		{"已插队，等待回复", idle, "已插队"},
 		{"正在思考", working(""), "思考中"},
 		{"正在使用工具", working(""), "使用工具"},
 		{"Agent 已收到，等待回复", working(""), "回复中"},

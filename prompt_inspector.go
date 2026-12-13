@@ -336,10 +336,14 @@ func computePromptFingerprint(p InteractivePrompt) string {
 	var b strings.Builder
 	b.WriteString(string(PromptKindPermission))
 	b.WriteByte('|')
-	b.WriteString(strings.ToLower(strings.TrimSpace(p.Title)))
+	b.WriteString(strings.TrimSpace(p.Title))
+	b.WriteByte('|')
+	b.WriteString(strings.TrimSpace(p.Detail))
 	b.WriteByte('|')
 	for _, o := range p.Options {
-		b.WriteString(strings.ToLower(strings.TrimSpace(o.Label)))
+		b.WriteString(strings.TrimSpace(o.Label))
+		b.WriteByte('|')
+		b.WriteString(strings.TrimSpace(o.Description))
 		if o.Checked {
 			b.WriteString(":1")
 		} else {
@@ -395,10 +399,10 @@ func parsePendingQuestionJSON(toolID, toolName, raw string) PendingQuestion {
 	}
 	var payload struct {
 		Questions []struct {
-			Question      string `json:"question"`
-			Header        string `json:"header"`
-			MultiSelect   bool   `json:"multiSelect"`
-			IsMultiSelect bool   `json:"is_multi_select"`
+			Question      string            `json:"question"`
+			Header        string            `json:"header"`
+			MultiSelect   bool              `json:"multiSelect"`
+			IsMultiSelect bool              `json:"is_multi_select"`
 			Options       []json.RawMessage `json:"options"`
 		} `json:"questions"`
 	}
@@ -472,7 +476,7 @@ func DriveInteractivePrompt(ctx context.Context, tr PromptTransport, addr string
 	if latest.Finished() {
 		return errors.New("会话已结束，已取消操作")
 	}
-	if req.RequireBlocked && latest.StateWord() != "blocked" {
+	if req.RequireBlocked && !CanInlineApprove(latest) {
 		return errors.New("状态已变化，已取消操作")
 	}
 
@@ -485,6 +489,9 @@ func DriveInteractivePrompt(ctx context.Context, tr PromptTransport, addr string
 		statusKind = latest.Status.Kind
 	}
 	harness := req.Expected.Harness
+	if harness != "" && DetectHarnessKind(latest) != harness {
+		return errors.New("终端程序已变化，请重新核对请求")
+	}
 	if harness == "" {
 		harness = DetectHarnessKind(latest)
 	}

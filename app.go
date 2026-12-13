@@ -2026,9 +2026,7 @@ func (a *App) SubmitPromptChoice(key TermKey, req PromptSubmitRequest, onDone fu
 	}()
 }
 
-// InlineApprove executes a verified whitelisted Approve/Deny action: prefers live-parsed
-// multi-option cursor driving (mapping Allow -> option 0, Deny -> ToneDanger option) and
-// falls back to legacy ApproveKeys only when no live screen options are parseable.
+// InlineApprove must act on the permission the user saw, not the next dialog.
 func (a *App) InlineApprove(key TermKey, allow bool) {
 	if nextKey, _, migrated := a.ResolveRouteKey(key); migrated {
 		key = nextKey
@@ -2038,72 +2036,26 @@ func (a *App) InlineApprove(key TermKey, allow bool) {
 		a.notifyToast("该终端已不在列表中。")
 		return
 	}
-	keys, allowed := ApproveKeys(cur.Terminal, allow)
-	if !allowed {
-		a.notifyToast("该程序不在直操白名单中，请进入终端处理。")
+	if !CanInlineApprove(cur.Terminal) {
+		a.notifyToast("请进入终端核对当前请求")
 		return
 	}
-	c, effAddr, effKey := a.ResolveTransport(key)
-	if c == nil {
-		a.notifyToast("该实例已断连。")
+	shown, ok, _ := a.CachedPrompt(key, nil)
+	if !ok {
+		a.InspectPrompt(key, cur.Terminal, true)
+		a.notifyToast("尚未识别权限请求，请在终端核对")
 		return
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-		defer cancel()
-		latest, err := c.Get(ctx, effAddr)
-		if err != nil {
-			a.notifyToast(explain(err))
-			return
+	req, err := inlineApprovalRequest(shown, allow)
+	if err != nil {
+		a.notifyToast(err.Error())
+		return
+	}
+	a.SubmitPromptChoice(key, req, func(err error) {
+		if err == nil {
+			a.ClearPromptCache(key)
 		}
-		if !CanInlineApprove(latest) {
-			a.notifyToast("电脑上的请求已经变了，这次什么都没发送；请进终端确认。")
-			return
-		}
-		// Prefer live screen parsing so Deny accurately hits Agy option 4 or Claude option 3.
-		if rr, rerr := c.Read(ctx, effAddr, 0); rerr == nil && strings.TrimSpace(rr.Text) != "" {
-			if live, ok := ParseInteractivePrompt(rr.Text, DetectHarnessKind(latest), "permission"); ok {
-				target := 0
-				if !allow {
-					target = -1
-					for _, o := range live.Options {
-						if o.Tone == ToneDanger {
-							target = o.Index
-							break
-						}
-					}
-				}
-				if target >= 0 {
-					derr := DriveInteractivePrompt(ctx, c, effAddr, PromptSubmitRequest{
-						Expected:       live,
-						OptionIndex:    target,
-						RequireBlocked: true,
-					})
-					if derr != nil {
-						a.notifyToast(explain(derr))
-						return
-					}
-					if allow {
-						a.notifyToast("已发送允许")
-					} else {
-						a.notifyToast("已发送拒绝")
-					}
-					a.ClearPromptCache(effKey)
-					return
-				}
-			}
-		}
-		if _, err := c.Keys(ctx, effAddr, keys...); err != nil {
-			a.notifyToast(explain(err))
-			return
-		}
-		if allow {
-			a.notifyToast("已发送允许")
-		} else {
-			a.notifyToast("已发送拒绝")
-		}
-		a.ClearPromptCache(effKey)
-	}()
+	})
 }
 
 // InterruptTo stops the current turn on key.
@@ -2572,27 +2524,24 @@ func (a *App) EffectiveSendMode(kind string) chatSubmitMode {
 	return a.DefaultSendMode()
 }
 
-// SteerQueuedChat promotes a previously queued message by interrupting the current turn cleanly.
-func (a *App) SteerQueuedChat(key TermKey, onDone func(error)) {
+// SteerQueuedChat does not report success until the terminal operation returns.
+func (a *App) SteerQueuedChat(key TermKey, text string, onDone func(error)) {
+	if !a.beginChatSending(key) {
+		onDone(errChatSendInFlight)
+		return
+	}
 	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil {
-		if onDone != nil {
-			onDone(nil)
-		}
+		a.endChatSending(key)
+		onDone(errors.New("实例已断开，请检查连接"))
 		return
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		err := c.steerQueuedChat(ctx, effAddr)
-		if err != nil {
-			a.notifyToast("插队失败：" + explain(err))
-		} else {
-			a.notifyToast("已插队优先处理")
-		}
-		if onDone != nil {
-			onDone(err)
-		}
+		err := c.steerQueuedChat(ctx, effAddr, text)
+		a.endChatSending(key)
+		onDone(err)
 	}()
 }
 

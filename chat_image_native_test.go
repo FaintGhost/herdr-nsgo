@@ -27,6 +27,10 @@ func TestNativeImageMarker(t *testing.T) {
 
 // fakeImageCore is a core whose claude terminal shows screen once a pasted image path arrives.
 func fakeImageCore(t *testing.T, screen string) (*Client, func() []string) {
+	return imageCoreWithState(t, screen, func(term Terminal, pasted bool) Terminal { return term })
+}
+
+func imageCoreWithState(t *testing.T, screen string, state func(Terminal, bool) Terminal) (*Client, func() []string) {
 	t.Helper()
 	cli, srv := net.Pipe()
 	var mu sync.Mutex
@@ -36,9 +40,9 @@ func fakeImageCore(t *testing.T, screen string) (*Client, func() []string) {
 	fakeFramedServer(t, srv, func(method string, _ json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
 		switch method {
 		case "terminal.get":
-			return term, nil
+			return state(term, pasted), nil
 		case "terminal.attach":
-			return AttachResult{Channel: 7, Terminal: term}, nil
+			return AttachResult{Channel: 7, Terminal: state(term, pasted)}, nil
 		case "terminal.read":
 			mu.Lock()
 			defer mu.Unlock()
@@ -68,6 +72,63 @@ func fakeImageCore(t *testing.T, screen string) (*Client, func() []string) {
 		mu.Lock()
 		defer mu.Unlock()
 		return append([]string(nil), typed...)
+	}
+}
+
+func TestImageReceiptBeforeCallback(t *testing.T) {
+	c := NewChatSessionController(nil, TermKey{}, nil, nil, nil)
+	defer c.Close()
+	c.source = SourceJSONL
+	c.lastLine = 10
+	before := c.sendBoundary()
+	c.lastLine = 11
+	c.parsedItems = []ChatTurnItem{{ID: "u11", Role: RoleUser, SourceLine: 11, Text: "[图片附件]\n确认图片"}}
+	id := c.recordAttachment(before, "确认图片", "shot.png", "")
+	c.confirmSubmission(id)
+	if len(c.Items()) != 1 || c.Items()[0].Optimistic {
+		t.Fatal("fast image echo left a duplicate")
+	}
+}
+
+func TestImageReceiptRequiresExactCaption(t *testing.T) {
+	c := NewChatSessionController(nil, TermKey{}, nil, nil, nil)
+	defer c.Close()
+	c.source = SourceJSONL
+	c.lastLine = 11
+	c.parsedItems = []ChatTurnItem{{ID: "u11", Role: RoleUser, SourceLine: 11, Text: "[图片附件]\n这是新图片"}}
+	c.recordAttachment(c.sendBoundary(), "新图片", "shot.png", "")
+	c.parsedItems = append(c.parsedItems, ChatTurnItem{ID: "u12", Role: RoleUser, SourceLine: 12, Text: "[图片附件]\n这是另一张新图片"})
+	c.rebuildMergedLocked()
+	if len(c.optimistic) != 1 {
+		t.Fatal("a caption substring acknowledged an unrelated image")
+	}
+}
+
+func TestSubmitChatImageStartup(t *testing.T) {
+	c, typed := imageCoreWithState(t, "probe.png", func(term Terminal, _ bool) Terminal {
+		term.Status = nil
+		term.State = "live"
+		term.Argv = []string{"codex"}
+		return term
+	})
+	if _, err := c.submitChatImage(t.Context(), "t1", "/tmp/probe.png", "text", "codex", chatNormal); err == nil || len(typed()) != 0 {
+		t.Fatal("typed into the startup screen")
+	}
+}
+
+func TestSubmitChatImageChangedDialog(t *testing.T) {
+	c, typed := imageCoreWithState(t, "[Image #1]", func(term Terminal, pasted bool) Terminal {
+		if pasted {
+			term.Status = &Status{State: "blocked", Kind: "permission", App: "claude"}
+		}
+		return term
+	})
+	_, err := c.submitChatImage(t.Context(), "t1", "/tmp/probe.png", "text", "claude", chatNormal)
+	if _, e := c.Get(t.Context(), "t1"); e != nil {
+		t.Fatal(e)
+	}
+	if err == nil || len(typed()) != 1 {
+		t.Fatalf("must not confirm permission after paste, sent %q, err=%v", typed(), err)
 	}
 }
 
@@ -120,7 +181,7 @@ func TestOptimisticImageMessageMatchesTranscriptEcho(t *testing.T) {
 	defer c.Close()
 	c.source = SourceJSONL
 	c.lastLine = 10
-	c.beginChatImageSend("这是什么报错", "shot.png", "")
+	c.recordAttachment(c.sendBoundary(), "这是什么报错", "shot.png", "")
 	c.parsedItems = []ChatTurnItem{{ID: "u11", Role: RoleUser, Text: "[Image #1] 这是什么报错\n[图片附件]", SourceLine: 11}}
 	c.rebuildMergedLocked()
 	if len(c.optimistic) != 0 {

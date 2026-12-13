@@ -66,13 +66,9 @@ func TestUIChatSlashCommands(t *testing.T) {
 	if len(h.Query("id:chat-delivery-status")) != 0 || len(h.Query("id:chat-sending-indicator")) != 0 {
 		t.Fatal("the composer toolbar must not carry a loading indicator; it lives in the conversation")
 	}
-	// Default send mode is 等待 (chatQueue), so the waiting bubble offers a 1-tap "插队" action!
-	h.Find("text:等待中")
-	h.Press("id:chat-steer-opt-1")
-	h.Settle()
-	h.Find("text:/^已插队$/") // the bubble's badge; the activity row reads "已插队" too
-	if len(h.Query("id:chat-steer-opt-1")) != 0 {
-		t.Fatal("expected steer button hidden once message is already steered")
+	// No live client has acknowledged this send. It must not offer an interrupt.
+	if h.Exists("id:chat-steer-opt-1") || h.Exists("text:已插队") {
+		t.Fatal("an in-flight message offered or claimed promotion")
 	}
 	h.Type(editor, "/")
 	if len(h.Query("id:slash-command-help")) != 1 {

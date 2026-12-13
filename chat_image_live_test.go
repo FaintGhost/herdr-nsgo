@@ -58,7 +58,7 @@ for line in sys.stdin:
 		a.SetTranscriptBackend(&fakeTranscriptBackend{})
 		// Keep the receiver independent of existing terminals and their session state.
 		snaps := a.instances.Get()
-		snaps[1].Terminals[0].Address = run.Address
+		snaps[1].Terminals[0] = Terminal{Address: run.Address, Status: &Status{App: "pi", State: "idle"}}
 		a.SeedSnapshots(snaps)
 		return root
 	}, nsgotest.Size(390, 844))

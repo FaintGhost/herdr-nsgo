@@ -95,6 +95,10 @@ func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMod
 		a.notifyToast("实例离线，附件和文字已保留在草稿中。")
 		return
 	}
+	if !a.beginChatSending(key) {
+		a.notifyToast(errChatSendInFlight.Error())
+		return
+	}
 	image.sending = true
 	a.setChatImage(key, image)
 	go func() {
@@ -120,7 +124,12 @@ func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMod
 			if !image.document && nativeImageMarker(kind) != "" {
 				message = strings.TrimSpace(prompt)
 				imageRef = filepath.Base(image.remotePath)
-				_, err = client.submitChatImage(sendCtx, addr, image.remotePath, message, kind, mode)
+				var attached bool
+				attached, err = client.submitChatImage(sendCtx, addr, image.remotePath, message, kind, mode)
+				if err == nil && !attached {
+					message = strings.TrimSpace(image.remotePath + "\n" + message)
+					imageRef = ""
+				}
 			} else {
 				label := "附图文件"
 				if image.document {
@@ -135,6 +144,7 @@ func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMod
 			}
 		}
 		a.post(func() {
+			a.endChatSending(key)
 			if problem != "" {
 				image.sending = false
 				a.setChatImage(key, image)

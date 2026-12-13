@@ -61,6 +61,23 @@ func RenderChatSessionWithCallbacks(
 	convState := chat.NewConversationState(cx)
 	highlighter := newAppHighlighter(cx)
 	visibleLimit := core.NewSignal(cx, chatInitialVisibleItems)
+	searchLimit := core.NewSignal(cx, chatInitialVisibleItems)
+	query := core.NewMemo(cx, func() string {
+		if chatCtrl.searchQuery == nil {
+			return ""
+		}
+		return strings.ToLower(strings.TrimSpace(chatCtrl.searchQuery.Get()))
+	}).Get
+	cx.Effect(func() {
+		_ = query()
+		searchLimit.Set(chatInitialVisibleItems)
+	})
+	windowLimit := func() *core.Signal[int] {
+		if query() != "" {
+			return searchLimit
+		}
+		return visibleLimit
+	}
 	diffSheet := core.NewSignalFunc(cx, (*activeDiffModal)(nil), func(x, y *activeDiffModal) bool { return x == y })
 
 	// readerOffsetY is where the reader is. The previous layout's content height and window edges
@@ -100,71 +117,33 @@ func RenderChatSessionWithCallbacks(
 		convState.Scroll().ScrollToEnd(animated)
 	})
 
-	// Memoize filtered + windowed slice per (rev, query, limit) so multiple reactive readers
-	// in the same render pass share one slice without redundant mutex locks or copies.
-	var (
-		cachedRev   uint64 = ^uint64(0)
-		cachedQuery string
-		cachedLimit int
-		cachedTotal int
-		cachedSlice []ChatTurnItem
-	)
-	computeWindow := func() (visible []ChatTurnItem, hiddenAbove int, totalFiltered int) {
-		var curRev uint64
-		if chatCtrl.rev != nil {
-			curRev = chatCtrl.rev.Get()
-		}
-		q := ""
-		if chatCtrl.searchQuery != nil {
-			q = strings.ToLower(strings.TrimSpace(chatCtrl.searchQuery.Get()))
-		}
-		limit := visibleLimit.Get()
-		if curRev == cachedRev && q == cachedQuery && limit == cachedLimit && cachedSlice != nil {
-			return cachedSlice, cachedTotal - len(cachedSlice), cachedTotal
-		}
-
+	// Filter once per transcript or query change. Paging only slices the matches.
+	matches := core.NewMemoFunc(cx, func() []ChatTurnItem {
 		all := chatCtrl.Items()
-		var filtered []ChatTurnItem
+		q := query()
 		if q == "" {
-			filtered = all
-		} else {
-			filtered = make([]ChatTurnItem, 0, len(all))
-			for _, it := range all {
-				if chatItemMatchesQuery(it, q) {
-					filtered = append(filtered, it)
-				}
+			return all
+		}
+		filtered := make([]ChatTurnItem, 0)
+		for _, it := range all {
+			if chatItemMatchesQuery(it, q) {
+				filtered = append(filtered, it)
 			}
 		}
-		cachedTotal = len(filtered)
-		if q == "" && len(filtered) > limit {
-			cachedSlice = filtered[len(filtered)-limit:]
-		} else {
-			cachedSlice = filtered
-		}
-		cachedRev = curRev
-		cachedQuery = q
-		cachedLimit = limit
-		return cachedSlice, cachedTotal - len(cachedSlice), cachedTotal
-	}
-
-	filteredItems := func() []ChatTurnItem {
-		vis, _, _ := computeWindow()
-		return vis
-	}
+		return filtered
+	}, nil).Get
 	hiddenLocalCount := func() int {
-		_, hid, _ := computeWindow()
-		return hid
+		return max(0, len(matches())-windowLimit().Get())
+	}
+	filteredItems := func() []ChatTurnItem {
+		return matches()[hiddenLocalCount():]
 	}
 	windowEdges = func() (string, string, int) {
-		vis, hid, _ := computeWindow()
+		vis := filteredItems()
 		if len(vis) == 0 {
-			return "", "", hid
+			return "", "", 0
 		}
-		return vis[0].ID, vis[len(vis)-1].ID, hid
-	}
-	totalFilteredCount := func() int {
-		_, _, tot := computeWindow()
-		return tot
+		return vis[0].ID, vis[len(vis)-1].ID, hiddenLocalCount()
 	}
 
 	// Bind live motion to the transcript tail even when a search hides later items.
@@ -462,6 +441,9 @@ func RenderChatSessionWithCallbacks(
 								Then: func(cx *core.Scope) core.Node {
 									return ActionButtonFunc(cx, a, "chat-load-older-btn", func() string {
 										if hid := hiddenLocalCount(); hid > 0 {
+											if query() != "" {
+												return fmt.Sprintf("展开更早的匹配结果（还有 %d 条）", hid)
+											}
 											return fmt.Sprintf("↑ 展开更早消息（已缓存 %d 条）", hid)
 										}
 										if chatCtrl.IsLoadingOlder() {
@@ -470,24 +452,34 @@ func RenderChatSessionWithCallbacks(
 										return fmt.Sprintf("↑ 加载更早对话（剩余 %d 行）", chatCtrl.OlderRemaining())
 									}, ActionSecondary, func() {
 										animateSpringLayout(cx)
-										if hiddenLocalCount() > 0 {
-											visibleLimit.Set(visibleLimit.Get() + chatVisibleStepItems)
+										buffered := hiddenLocalCount() > 0
+										limit := windowLimit()
+										limit.Set(limit.Get() + chatVisibleStepItems)
+										if buffered {
 											return
 										}
-										visibleLimit.Set(visibleLimit.Get() + chatVisibleStepItems)
 										chatCtrl.LoadOlder()
+									})
+								},
+							},
+							// A filter miss says nothing about whether a transcript exists.
+							core.Show{
+								When: func() bool { return query() != "" && len(matches()) == 0 && chatCtrl.itemCount() > 0 },
+								Then: func(cx *core.Scope) core.Node {
+									return EmptyStateCard(cx, a, "没有找到匹配的消息", "只搜索已加载的记录。试试更短的关键词。", "chat-search-reset", "清除关键词", func() {
+										chatCtrl.searchQuery.Set("")
 									})
 								},
 							},
 							// Empty / Loading guidance card
 							core.Show{
-								When: func() bool { return totalFilteredCount() == 0 && chatCtrl.Source() == SourceLoading },
+								When: func() bool { return chatCtrl.Source() == SourceLoading && chatCtrl.itemCount() == 0 },
 								Then: func(cx *core.Scope) core.Node {
 									return ui.Skeleton{TestID: "chat-history-skeleton", Label: "正在同步会话记录", Lines: 3, Style: core.Style{Padding: core.All(Tokens.Space3)}}
 								},
 							},
 							core.Show{
-								When: func() bool { return totalFilteredCount() == 0 && chatCtrl.Source() != SourceLoading },
+								When: func() bool { return chatCtrl.Source() != SourceLoading && chatCtrl.itemCount() == 0 },
 								Then: func(cx *core.Scope) core.Node {
 									body := "你可以直接在下方悬浮输入框发送指令开启对话，或切回「终端」查看原始屏幕。"
 									if reason := chatCtrl.NoTranscriptReason(); reason != "" {
@@ -514,7 +506,7 @@ func RenderChatSessionWithCallbacks(
 									var turn core.Node
 									switch it0.Role {
 									case RoleUser:
-										turn = renderChatUserBubble(cx, a, chatCtrl, itemFn)
+										turn = renderChatUserBubble(cx, a, chatCtrl, itemFn, termFn, onSwitchToVT)
 									case RoleThinking:
 										turn = chat.Reasoning{
 											TestID: "chat-thinking-" + it0.ID, Conversation: convState,
@@ -937,6 +929,67 @@ func renderSubagentStrip(
 	})
 }
 
+func deliveryBadge(cx *core.Scope, a *App, chat *ChatSessionController, id string, termFn func() AggregatedTerminal, onSwitchToVT func()) core.Node {
+	canPromote := core.NewMemo(cx, func() bool {
+		t := termFn().Terminal
+		return t.StateWord() == "working" && DetectHarnessKind(t) == "pi" && chat.CanSteerItem(id)
+	}).Get
+	label := func() string {
+		msg, ok := chat.pendingDelivery(id)
+		switch {
+		case !ok:
+			return ""
+		case msg.promoting:
+			return "正在请求插队"
+		case canPromote():
+			return "已排队"
+		case msg.unconfirmed:
+			return "尚未确认送达"
+		case msg.mode == string(chatQueue):
+			return "排队 · 待确认"
+		case msg.mode == string(chatSteer):
+			return "插队 · 待确认"
+		default:
+			return "等待确认"
+		}
+	}
+	action := func(cx *core.Scope, testID, title string, fn func()) core.Node {
+		return base.Button{
+			TestID: testID, Label: title,
+			OnPress: func(core.PressEvent) { playSelectionHaptic(cx); fn() },
+			StyleFunc: func() core.Style {
+				return core.Style{Padding: core.Symmetric(Tokens.Space2, Tokens.Space3), CornerRadius: Tokens.RadiusPill, Background: a.paletteOf(cx).AccentSoft}
+			},
+			Children: []core.Node{core.Text{Content: title, Selectable: core.SelectableOff, StyleFunc: func() core.Style {
+				return core.Style{Color: a.paletteOf(cx).Accent, FontSize: Tokens.FontMonoMeta, FontWeight: core.FontWeightSemibold}
+			}}},
+		}
+	}
+	return core.View{
+		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyEnd, Gap: Tokens.Space2},
+		Children: []core.Node{
+			core.Text{ContentFunc: label, Selectable: core.SelectableOff, StyleFunc: func() core.Style {
+				return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontMonoMeta}
+			}},
+			core.Show{
+				When: canPromote,
+				Then: func(cx *core.Scope) core.Node {
+					return action(cx, "chat-steer-"+id, "插队", func() { chat.promote(a, id) })
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return core.Show{
+						When: func() bool {
+							msg, ok := chat.pendingDelivery(id)
+							return ok && !msg.promoting && onSwitchToVT != nil && (msg.unconfirmed || msg.mode != "")
+						},
+						Then: func(cx *core.Scope) core.Node { return action(cx, "chat-check-"+id, "查看终端", onSwitchToVT) },
+					}
+				},
+			},
+		},
+	}
+}
+
 func chatItemMatchesQuery(it ChatTurnItem, q string) bool {
 	if strings.Contains(strings.ToLower(it.Text), q) || strings.Contains(strings.ToLower(it.FromAgent), q) {
 		return true
@@ -949,7 +1002,7 @@ func chatItemMatchesQuery(it ChatTurnItem, q string) bool {
 	return false
 }
 
-func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionController, itemFn func() ChatTurnItem) core.Node {
+func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionController, itemFn func() ChatTurnItem, termFn func() AggregatedTerminal, onSwitchToVT func()) core.Node {
 	it0 := itemFn()
 	// A message just sent rises into place; history and re-mounts stay still.
 	var arrive, arriveScale *core.AnimatedStyle
@@ -1028,93 +1081,14 @@ func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionControlle
 							},
 							core.Show{
 								When: func() bool {
-									it := itemFn()
-									if it.FromAgent != "" || it.DeliveryMode == "" {
+									if !itemFn().Optimistic {
 										return false
 									}
-									if it.DeliveryMode == string(chatQueue) {
-										return chatCtrl != nil && chatCtrl.CanSteerItem(it.ID)
-									}
-									return true
+									_, ok := chatCtrl.pendingDelivery(it0.ID)
+									return ok
 								},
 								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										Style: core.Style{
-											Direction:      core.Row,
-											AlignItems:     core.AlignCenter,
-											JustifyContent: core.JustifyEnd,
-											Gap:            core.Points(6),
-											Padding:        core.Edges{Top: core.Points(2)},
-										},
-										Children: []core.Node{
-											core.Text{
-												MaxLines:   1,
-												Selectable: core.SelectableOff,
-												ContentFunc: func() string {
-													it := itemFn()
-													if it.DeliveryMode == string(chatQueue) {
-														return "等待中"
-													}
-													if it.DeliveryMode == string(chatSteer) {
-														return "已插队"
-													}
-													return it.DeliveryMode
-												},
-												StyleFunc: func() core.Style {
-													pal := a.paletteOf(cx)
-													return core.Style{
-														Color:      pal.TextMuted,
-														FontSize:   Tokens.FontMonoMeta,
-														FontWeight: core.FontWeightMedium,
-													}
-												},
-											},
-											core.Show{
-												When: func() bool {
-													it := itemFn()
-													return chatCtrl != nil && chatCtrl.CanSteerItem(it.ID)
-												},
-												Then: func(cx *core.Scope) core.Node {
-													return base.Button{
-														TestID: "chat-steer-" + it0.ID,
-														Label:  "插队",
-														OnPress: func(core.PressEvent) {
-															it := itemFn()
-															playSelectionHaptic(cx)
-															if chatCtrl != nil {
-																chatCtrl.MarkSteered(it.ID)
-																a.SteerQueuedChat(chatCtrl.key, func(err error) {
-																	if err == nil {
-																		chatCtrl.RefreshAsync()
-																	}
-																})
-															}
-														},
-														Style: core.Style{
-															Padding:      core.Symmetric(core.Points(2), core.Points(8)),
-															CornerRadius: Tokens.RadiusPill,
-														},
-														StyleFunc: func() core.Style {
-															return core.Style{Background: a.paletteOf(cx).AccentSoft}
-														},
-														Children: []core.Node{
-															core.Text{
-																Content:    "插队",
-																Selectable: core.SelectableOff,
-																StyleFunc: func() core.Style {
-																	return core.Style{
-																		Color:      a.paletteOf(cx).Accent,
-																		FontSize:   Tokens.FontMonoMeta,
-																		FontWeight: core.FontWeightSemibold,
-																	}
-																},
-															},
-														},
-													}
-												},
-											},
-										},
-									}
+									return deliveryBadge(cx, a, chatCtrl, it0.ID, termFn, onSwitchToVT)
 								},
 							},
 						},

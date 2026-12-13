@@ -39,6 +39,48 @@ func (f *fakePromptTransport) SendForced(_ context.Context, _ string, text strin
 	return SendResult{}, nil
 }
 
+func TestInlineApprovalOnlyOnce(t *testing.T) {
+	p, ok := ParseInteractivePrompt("Edit file\nReceipt.txt\n❯ 1. Always allow\n  2. No\n  3. Allow once", "codex", "permission")
+	if !ok {
+		t.Fatal("invalid fixture")
+	}
+	for allow, want := range map[bool]int{true: 2, false: 1} {
+		r, err := inlineApprovalRequest(p, allow)
+		if err != nil || r.OptionIndex != want || !r.RequireBlocked {
+			t.Fatal("unsafe approval option", r, err)
+		}
+	}
+	p.Options = p.Options[:2]
+	if _, err := inlineApprovalRequest(p, true); err == nil {
+		t.Fatal("accepted a permanent grant")
+	}
+	if _, err := inlineApprovalRequest(InteractivePrompt{}, true); err == nil {
+		t.Fatal("approved unknown dialog")
+	}
+}
+
+func TestPermissionTargetChanged(t *testing.T) {
+	const original = "Edit file\n  receipt.txt\n❯ 1. Yes\n  2. No"
+	p, ok := ParseInteractivePrompt(original, "codex", "permission")
+	if !ok {
+		t.Fatal("invalid fixture")
+	}
+	for _, tc := range []struct{ name, screen, kind, app string }{
+		{"different-file", strings.ReplaceAll(original, "receipt.txt", "another.txt"), "permission", "codex"},
+		{"different-case", strings.ReplaceAll(original, "receipt.txt", "Receipt.txt"), "permission", "codex"},
+		{"another-dialog", original, "auth", "codex"},
+		{"another-agent", original, "permission", "claude"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := &fakePromptTransport{term: Terminal{Status: &Status{App: tc.app, Kind: tc.kind, State: "blocked"}}, screen: tc.screen}
+			err := DriveInteractivePrompt(t.Context(), tr, "t1", PromptSubmitRequest{Expected: p, RequireBlocked: true, OptionIndex: 0})
+			if err == nil || len(tr.keysSent) > 0 {
+				t.Fatalf("approved changed request: %v", tr.keysSent)
+			}
+		})
+	}
+}
+
 func TestDrivePromptSingleOptionCursorDeltaAndFingerprintGuard(t *testing.T) {
 	agyScreen := strings.Join([]string{
 		"Tool execution requires confirmation",

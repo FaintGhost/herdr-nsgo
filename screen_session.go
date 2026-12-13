@@ -13,6 +13,55 @@ import (
 	"github.com/nsgo-dev/nsgo/ui/chat"
 )
 
+// terminalSearchControls follows incoming output while the search is open.
+func terminalSearchControls(cx *core.Scope, a *App, current func() *SessionTerminal) core.Node {
+	count := core.NewMemo(cx, func() int {
+		st := current()
+		if st == nil {
+			return 0
+		}
+		if st.rev != nil {
+			_ = st.rev.Get()
+		}
+		return len(st.SearchMatches())
+	}).Get
+	return core.View{
+		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space1},
+		Children: []core.Node{
+			core.Text{
+				ContentFunc: func() string {
+					n := count()
+					st := current()
+					if n == 0 || st == nil {
+						return "无匹配"
+					}
+					return fmt.Sprintf("%d/%d", min(st.searchIdx.Get()+1, n), n)
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontMonoMeta, FontFamily: core.FontMonospace}
+				},
+			},
+			core.Show{
+				When: func() bool { return count() > 1 },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{Style: core.Style{Direction: core.Row}, Children: []core.Node{
+						IconTap(cx, a, "search-prev-btn", "上一处匹配", iconChevronU, func() {
+							if st := current(); st != nil {
+								st.PrevSearchMatch()
+							}
+						}),
+						IconTap(cx, a, "search-next-btn", "下一处匹配", iconChevronD, func() {
+							if st := current(); st != nil {
+								st.NextSearchMatch()
+							}
+						}),
+					}}
+				},
+			},
+		},
+	}
+}
+
 // sessionScreen renders the unified Session view with seamless 0ms switching between
 // Chat View (official NSGo ui/chat + ui/diff + Moshi Floating Glass Composer) and real 2D VT Terminal View:
 //   - 44px compact safe-area header with 1-tap Quick Session Switcher, fixed 聊天|终端 segmented pill, search, tools
@@ -22,7 +71,7 @@ import (
 //     expandable tall editor, quote preview, and swipe-down keyboard dismiss) vs KeycapBar + terminal dock in VT mode.
 func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 	a := u.app
-	showSearch := core.NewSignal(cx, false)
+	searchOpen := core.NewSignal(cx, false)
 	previewKey := core.NewSignal(cx, TermKey{})
 	muxKey := core.NewSignal(cx, TermKey{})
 	projectKey := core.NewSignal(cx, TermKey{})
@@ -54,7 +103,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			if !same {
 				quotedText.Set("")
 				composerTall.Set(false)
-				showSearch.Set(false)
+				searchOpen.Set(false)
 				ctrlArmed.Set(false)
 				ctrlLocked.Set(false)
 			}
@@ -69,6 +118,44 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 	curST := func() *SessionTerminal { return u.activeTerm.Get() }
 	curChat := func() *ChatSessionController { return u.activeChat.Get() }
 	isChatMode := func() bool { return u.sessionMode.Get() == "chat" }
+
+	searchChat := func() *ChatSessionController {
+		if sc := u.subagentChat.Get(); sc != nil {
+			return sc.ctrl
+		}
+		if isChatMode() {
+			return curChat()
+		}
+		return nil
+	}
+	// A resize can remount the screen while the controllers retain their queries.
+	hasChatQuery := func(ch *ChatSessionController) bool {
+		return ch != nil && ch.searchQuery != nil && ch.searchQuery.Get() != ""
+	}
+	searchVisible := func() bool {
+		if searchOpen.Get() || hasChatQuery(curChat()) || hasChatQuery(searchChat()) {
+			return true
+		}
+		st := curST()
+		return st != nil && st.searchQuery != nil && st.searchQuery.Get() != ""
+	}
+	toggleSearch := func() {
+		animateSpringLayout(cx)
+		if !searchVisible() {
+			searchOpen.Set(true)
+			return
+		}
+		searchOpen.Set(false)
+		if ch := curChat(); hasChatQuery(ch) {
+			ch.searchQuery.Set("")
+		}
+		if sc := u.subagentChat.Get(); sc != nil && hasChatQuery(sc.ctrl) {
+			sc.ctrl.searchQuery.Set("")
+		}
+		if st := curST(); st != nil && st.searchQuery != nil && st.searchQuery.Get() != "" {
+			st.SetSearch("")
+		}
+	}
 
 	isCtrlActive := func() bool { return ctrlArmed.Get() || ctrlLocked.Get() }
 
@@ -142,6 +229,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		if isChatMode() && a.chatImages.Get()[k].name != "" {
 			chatCtrl := curChat()
 			quote := quotedText.Get()
+			before := chatCtrl.sendBoundary()
 			playSelectionHaptic(cx)
 			if a.clientForKey(k) != nil {
 				markSent() // offline, the send fails at once and keeps the draft: nothing flies off
@@ -154,13 +242,8 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					quotedText.Set("")
 				}
 				if chatCtrl != nil && !chatCtrl.isClosed() {
-					var id string
-					if imageRef != "" {
-						id = chatCtrl.beginChatImageSend(message, imageRef, string(mode))
-					} else {
-						id = chatCtrl.beginChatSend(message, string(mode))
-					}
-					chatCtrl.confirmSubmission(id, mode)
+					id := chatCtrl.recordAttachment(before, message, imageRef, string(mode))
+					chatCtrl.confirmSubmission(id)
 					chatCtrl.RefreshAsync()
 				}
 			})
@@ -201,7 +284,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					return
 				}
 				if chatCtrl != nil {
-					chatCtrl.confirmSubmission(optID, mode)
+					chatCtrl.confirmSubmission(optID)
 					chatCtrl.RefreshAsync()
 				}
 			})
@@ -890,7 +973,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			},
 			// Collapsible in-session search bar (mode-aware)
 			core.Show{
-				When: showSearch.Get,
+				When: searchVisible,
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
 						StyleFunc: func() core.Style {
@@ -898,7 +981,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							return core.Style{
 								Direction:   core.Row,
 								AlignItems:  core.AlignCenter,
-								Gap:         Tokens.Space2,
+								Gap:         Tokens.Space1,
 								Padding:     core.Symmetric(Tokens.Space2, Tokens.Space3),
 								Background:  pal.Surface,
 								Borders:     core.Edges{Bottom: 1},
@@ -911,28 +994,22 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 								Children: []core.Node{
 									ui.Input{
 										TestID:      "session-search-input",
-										Placeholder: "搜索当前会话内容…",
+										Label:       "搜索当前会话",
+										AutoFocus:   searchOpen.GetUntracked(),
+										Placeholder: "搜索当前会话",
 										Value: func() string {
-											if isChatMode() {
-												if ch := curChat(); ch != nil && ch.searchQuery != nil {
-													return ch.searchQuery.Get()
-												}
-												return ""
+											if ch := searchChat(); ch != nil && ch.searchQuery != nil {
+												return ch.searchQuery.Get()
 											}
-											st := curST()
-											if st == nil || st.searchQuery == nil {
-												return ""
+											if st := curST(); !isChatMode() && st != nil && st.searchQuery != nil {
+												return st.searchQuery.Get()
 											}
-											return st.searchQuery.Get()
+											return ""
 										},
 										OnChange: func(q string) {
-											if isChatMode() {
-												if ch := curChat(); ch != nil && ch.searchQuery != nil {
-													ch.searchQuery.Set(q)
-												}
-												return
-											}
-											if st := curST(); st != nil {
+											if ch := searchChat(); ch != nil && ch.searchQuery != nil {
+												ch.searchQuery.Set(q)
+											} else if st := curST(); !isChatMode() && st != nil {
 												st.SetSearch(q)
 											}
 										},
@@ -952,46 +1029,15 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 								},
 							},
 							core.Show{
-								When: func() bool { return !isChatMode() },
+								When: func() bool {
+									st := curST()
+									return !isChatMode() && st != nil && st.searchQuery != nil && strings.TrimSpace(st.searchQuery.Get()) != ""
+								},
 								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space2},
-										Children: []core.Node{
-											core.Text{
-												ContentFunc: func() string {
-													st := curST()
-													if st == nil {
-														return "0"
-													}
-													m := st.SearchMatches()
-													if len(m) == 0 {
-														return "0"
-													}
-													idx := 0
-													if st.searchIdx != nil {
-														idx = st.searchIdx.Get()
-													}
-													return fmt.Sprintf("%d/%d", idx+1, len(m))
-												},
-												StyleFunc: func() core.Style {
-													pal := a.paletteOf(cx)
-													return core.Style{Color: pal.TextMuted, FontSize: Tokens.FontMonoMeta, FontFamily: core.FontMonospace}
-												},
-											},
-											ActionButton(cx, a, "search-prev-btn", "↑", ActionSecondary, func() {
-												if st := curST(); st != nil {
-													st.PrevSearchMatch()
-												}
-											}),
-											ActionButton(cx, a, "search-next-btn", "↓", ActionSecondary, func() {
-												if st := curST(); st != nil {
-													st.NextSearchMatch()
-												}
-											}),
-										},
-									}
+									return terminalSearchControls(cx, a, curST)
 								},
 							},
+							IconTap(cx, a, "session-search-close", "关闭搜索", iconClose, toggleSearch),
 						},
 					}
 				},
@@ -1779,8 +1825,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					primaryRows := []core.Node{
 						SheetListRow(cx, a, "session-search-btn", "搜索当前会话", "", iconSearch, false, false, func() {
 							showTools.Set(false)
-							animateSpringLayout(cx)
-							showSearch.Set(!showSearch.Get())
+							toggleSearch()
 						}),
 					}
 					if on, _ := SplitMachineAddr(curKey().Addr); on == "" {

@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"maps"
+	"strings"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base/dragdrop"
@@ -15,26 +17,49 @@ import (
 // with active-time (newest/oldest) sorting and long-press drag-to-reorder.
 func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 	a := u.app
-	showSearch := core.NewSignal(cx, false)
+	showSearch := core.NewSignal(cx, a.searchQuery.GetUntracked() != "")
 	showSortSheet := core.NewSignal(cx, false)
-	showIdle := core.NewSignal(cx, true)
-	showFinished := core.NewSignal(cx, false)
-	expandedGroups := core.NewSignalFunc(cx, map[string]bool{}, nil)
 	draggingKey := core.NewSignal(cx, "")
 	dropTargetKey := core.NewSignal(cx, "")
 	dropTargetAfter := core.NewSignal(cx, false)
 
-	toggleGroup := func(key string) {
+	searching := func() bool { return strings.TrimSpace(a.searchQuery.Get()) != "" }
+	// Search opens matching sections and children without changing the reader's normal layout.
+	expandedGroups := core.NewSignalFunc(cx, map[string]bool{}, nil)
+	searchGroups := core.NewSignalFunc(cx, map[string]bool{}, nil)
+	setQuery := func(q string) {
+		a.searchQuery.Set(q)
+		searchGroups.Set(map[string]bool{})
+	}
+	toggleSearch := func() {
+		animateSpringLayout(cx)
+		if showSearch.Get() {
+			setQuery("")
+		}
+		showSearch.Set(!showSearch.Get())
+	}
+	groupState := func() *core.Signal[map[string]bool] {
+		if searching() {
+			return searchGroups
+		}
+		return expandedGroups
+	}
+	expanded := func(key string, defaultOpen bool) bool {
+		if open, ok := groupState().Get()[key]; ok {
+			return open
+		}
+		return searching() || defaultOpen
+	}
+	toggleGroup := func(key string, open bool) {
 		animateSpringLayout(cx)
 		playSelectionHaptic(cx)
-		cur := expandedGroups.Get()
-		next := make(map[string]bool, len(cur)+1)
-		for k, v := range cur {
-			next[k] = v
-		}
-		next[key] = !next[key]
-		expandedGroups.Set(next)
+		state := groupState()
+		next := maps.Clone(state.Get())
+		next[key] = !open
+		state.Set(next)
 	}
+	showIdle := func() bool { return expanded("idle", true) }
+	showFinished := func() bool { return expanded("finished", false) }
 
 	activeAllCount := func() int {
 		active, _ := GroupSessions(a.aggTerms.Get())
@@ -52,13 +77,20 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 		return n
 	}
 
-	filteredBuckets := func() (working, rest []SessionGroup, finished []AggregatedTerminal) {
-		active, fin := GroupSessions(a.FilteredTerminals())
+	// Section titles, rows and empty states share one filter and sort per update.
+	filtered := core.NewMemoFunc(cx, a.FilteredTerminals, nil).Get
+	type buckets struct {
+		working, rest []SessionGroup
+		finished      []AggregatedTerminal
+	}
+	grouped := core.NewMemoFunc(cx, func() buckets {
+		var working, rest []SessionGroup
+		active, fin := GroupSessions(filtered())
 		mode := a.SessionSort()
 		order := a.ManualSessionOrder()
 		live := a.LiveActiveMap()
 		if mode == SortManual {
-			return SortSessionGroups(active, mode, order, live), nil, fin
+			return buckets{working: SortSessionGroups(active, mode, order, live), finished: fin}
 		}
 		for _, g := range active {
 			isWorking := g.Primary.Terminal.StateWord() == "working" || g.ActiveChildren > 0
@@ -70,11 +102,10 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 		}
 		working = SortSessionGroups(working, mode, order, live)
 		rest = SortSessionGroups(rest, mode, order, live)
-		return working, rest, fin
-	}
-
+		return buckets{working: working, rest: rest, finished: fin}
+	}, nil).Get
 	allVisibleGroupKeys := func() []string {
-		w, r, _ := filteredBuckets()
+		w, r := grouped().working, grouped().rest
 		keys := make([]string, 0, len(w)+len(r))
 		for _, g := range w {
 			keys = append(keys, g.Primary.CanonicalID())
@@ -90,10 +121,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 		rootKey := func() string { return item().Primary.CanonicalID() }
 		isExpanded := func() bool {
 			g := item()
-			if v, set := expandedGroups.Get()[rootKey()]; set {
-				return v
-			}
-			return g.AttentionChildren > 0
+			return expanded(rootKey(), g.AttentionChildren > 0)
 		}
 
 		dropIndicator := func(show func() bool) core.Node {
@@ -273,7 +301,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 									TestID: "subsessions-toggle-" + rootKey(),
 									Role:   core.RoleButton,
 									OnPress: func(core.PressEvent) {
-										toggleGroup(rootKey())
+										toggleGroup(rootKey(), isExpanded())
 									},
 									StyleFunc: func() core.Style {
 										return core.Style{
@@ -387,10 +415,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 			playSelectionHaptic(cx)
 			showSortSheet.Set(true)
 		}),
-		IconTap(cx, a, "home-search-btn", "搜索会话", iconSearch, func() {
-			animateSpringLayout(cx)
-			showSearch.Set(!showSearch.Get())
-		}),
+		IconTap(cx, a, "home-search-btn", "搜索会话", iconSearch, toggleSearch),
 		IconTap(cx, a, "fab-new-session", "新建会话", iconPlus, func() {
 			u.showNewSession.Set(true)
 		}),
@@ -489,18 +514,23 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
 						Style: core.Style{
+							Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space1,
 							Padding: core.Edges{Top: Tokens.Space1, Bottom: Tokens.Space2, Left: Tokens.PagePadX, Right: Tokens.PagePadX},
 						},
 						Children: []core.Node{
 							ui.Input{
 								TestID:      "home-search",
-								Placeholder: "搜索会话名、目录或地址…",
+								Label:       "搜索会话",
+								AutoFocus:   a.searchQuery.GetUntracked() == "",
+								Placeholder: "会话名、目录或地址",
 								Value:       a.searchQuery.Get,
-								OnChange:    func(s string) { a.searchQuery.Set(s) },
+								OnChange:    setQuery,
 								StyleFunc: func() core.Style {
 									pal := a.paletteOf(cx)
 									return core.Style{
-										Width:        core.Pct(100),
+										FlexGrow:     1,
+										FlexShrink:   core.Shrink(1),
+										MinWidth:     core.Pt(0),
 										MinHeight:    core.Pt(Tokens.SizeTouch),
 										Background:   pal.Surface,
 										Color:        pal.Text,
@@ -510,6 +540,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 									}
 								},
 							},
+							IconTap(cx, a, "home-search-close", "关闭搜索", iconClose, toggleSearch),
 						},
 					}
 				},
@@ -583,7 +614,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 									// Section 1: "需要你" (top-priority waiting / approval cards)
 									core.Show{
 										When: func() bool {
-											for _, it := range a.FilteredTerminals() {
+											for _, it := range filtered() {
 												if it.Terminal.NeedsYou() {
 													return true
 												}
@@ -596,7 +627,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 												Children: []core.Node{
 													SectionHeaderTinted(cx, a, func() string {
 														n := 0
-														for _, it := range a.FilteredTerminals() {
+														for _, it := range filtered() {
 															if it.Terminal.NeedsYou() {
 																n++
 															}
@@ -606,7 +637,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 													core.Each(
 														func() []AggregatedTerminal {
 															var out []AggregatedTerminal
-															for _, it := range a.FilteredTerminals() {
+															for _, it := range filtered() {
 																if it.Terminal.NeedsYou() {
 																	out = append(out, it)
 																}
@@ -627,23 +658,29 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 									// Cold-start connecting skeleton (shown while dialing with no cached sessions yet)
 									core.Show{
 										When: func() bool {
-											w, r, _ := filteredBuckets()
+											b := grouped()
 											syncing, _ := a.SyncStatus()
-											return len(w) == 0 && len(r) == 0 && syncing && a.searchQuery.Get() == ""
+											return len(b.working) == 0 && len(b.rest) == 0 && syncing && !searching()
 										},
 										Then: func(cx *core.Scope) core.Node {
 											return HomeSkeletonFeed(cx, a, "home-connecting-skeleton")
 										},
 									},
+									core.Show{
+										When: func() bool { return searching() && len(filtered()) == 0 },
+										Then: func(cx *core.Scope) core.Node {
+											return EmptyStateCard(cx, a, "没有找到匹配的会话", "试试更短的关键词，或切换上方的实例。", "home-search-reset", "清除关键词", func() { setQuery("") })
+										},
+									},
 									// Empty state when neither working nor idle sessions match current filter (and not initial dialing)
 									core.Show{
 										When: func() bool {
-											w, r, _ := filteredBuckets()
+											b := grouped()
 											syncing, _ := a.SyncStatus()
-											if syncing && a.searchQuery.Get() == "" {
+											if syncing || searching() {
 												return false
 											}
-											return len(w) == 0 && len(r) == 0
+											return len(b.working) == 0 && len(b.rest) == 0
 										},
 										Then: func(cx *core.Scope) core.Node {
 											return EmptyStateCard(cx, a,
@@ -658,25 +695,22 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 									// Section 2: "运行中" (or unified "活跃会话" when in manual drag-reorder mode)
 									core.Show{
 										When: func() bool {
-											w, _, _ := filteredBuckets()
-											return len(w) > 0
+											return len(grouped().working) > 0
 										},
 										Then: func(cx *core.Scope) core.Node {
 											return core.View{
 												Style: core.Style{Gap: Tokens.Space2},
 												Children: []core.Node{
 													SectionHeader(cx, a, func() string {
-														w, _, _ := filteredBuckets()
 														if a.SessionSort() == SortManual {
-															return fmt.Sprintf("活跃会话 · %d", len(w))
+															return fmt.Sprintf("活跃会话 · %d", len(grouped().working))
 														}
-														return fmt.Sprintf("运行中 · %d", len(w))
+														return fmt.Sprintf("运行中 · %d", len(grouped().working))
 													}, nil),
 													GroupCard(cx, a, "home-group-working", []core.Node{
 														core.Each(
 															func() []SessionGroup {
-																w, _, _ := filteredBuckets()
-																return w
+																return grouped().working
 															},
 															func(g SessionGroup) string { return g.Primary.CanonicalID() },
 															renderSessionGroupItem,
@@ -689,23 +723,19 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 									// Section 3: "就绪与空闲" (Grouped inset card with subtle right collapse text+chevron)
 									core.Show{
 										When: func() bool {
-											_, r, _ := filteredBuckets()
-											return len(r) > 0
+											return len(grouped().rest) > 0
 										},
 										Then: func(cx *core.Scope) core.Node {
 											return core.View{
 												Style: core.Style{Gap: Tokens.Space2},
 												Children: []core.Node{
 													SectionHeader(cx, a, func() string {
-														_, r, _ := filteredBuckets()
-														return fmt.Sprintf("就绪与空闲 · %d", len(r))
+														return fmt.Sprintf("就绪与空闲 · %d", len(grouped().rest))
 													}, core.View{
 														TestID: "home-idle-toggle",
 														Role:   core.RoleButton,
 														OnPress: func(core.PressEvent) {
-															animateSpringLayout(cx)
-															playSelectionHaptic(cx)
-															showIdle.Set(!showIdle.Get())
+															toggleGroup("idle", showIdle())
 														},
 														Style: core.Style{
 															Direction:  core.Row,
@@ -716,7 +746,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 														Children: []core.Node{
 															core.Text{
 																ContentFunc: func() string {
-																	if showIdle.Get() {
+																	if showIdle() {
 																		return "收起"
 																	}
 																	return "展开"
@@ -730,7 +760,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 																},
 															},
 															core.Show{
-																When: showIdle.Get,
+																When: showIdle,
 																Then: func(cx *core.Scope) core.Node {
 																	return core.Icon{
 																		SVG: iconChevronU,
@@ -751,13 +781,12 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 														},
 													}),
 													core.Show{
-														When: showIdle.Get,
+														When: showIdle,
 														Then: func(cx *core.Scope) core.Node {
 															return GroupCard(cx, a, "home-group-idle", []core.Node{
 																core.Each(
 																	func() []SessionGroup {
-																		_, r, _ := filteredBuckets()
-																		return r
+																		return grouped().rest
 																	},
 																	func(g SessionGroup) string { return g.Primary.CanonicalID() },
 																	renderSessionGroupItem,
@@ -772,8 +801,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 									// Section 4: Subtle collapsible finished sessions disclosure
 									core.Show{
 										When: func() bool {
-											_, _, fin := filteredBuckets()
-											return len(fin) > 0
+											return len(grouped().finished) > 0
 										},
 										Then: func(cx *core.Scope) core.Node {
 											return core.View{
@@ -783,9 +811,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 														TestID: "home-finished-toggle",
 														Role:   core.RoleButton,
 														OnPress: func(core.PressEvent) {
-															animateSpringLayout(cx)
-															playSelectionHaptic(cx)
-															showFinished.Set(!showFinished.Get())
+															toggleGroup("finished", showFinished())
 														},
 														Style: core.Style{
 															Direction:  core.Row,
@@ -797,11 +823,10 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 														Children: []core.Node{
 															core.Text{
 																ContentFunc: func() string {
-																	_, _, fin := filteredBuckets()
-																	if showFinished.Get() {
-																		return fmt.Sprintf("收起已结束会话 · %d", len(fin))
+																	if showFinished() {
+																		return fmt.Sprintf("收起已结束会话 · %d", len(grouped().finished))
 																	}
-																	return fmt.Sprintf("已结束会话 · %d", len(fin))
+																	return fmt.Sprintf("已结束会话 · %d", len(grouped().finished))
 																},
 																StyleFunc: func() core.Style {
 																	return core.Style{
@@ -812,7 +837,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 																},
 															},
 															core.Show{
-																When: showFinished.Get,
+																When: showFinished,
 																Then: func(cx *core.Scope) core.Node {
 																	return core.Icon{
 																		SVG: iconChevronU,
@@ -833,13 +858,12 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 														},
 													},
 													core.Show{
-														When: showFinished.Get,
+														When: showFinished,
 														Then: func(cx *core.Scope) core.Node {
 															return GroupCard(cx, a, "home-group-finished", []core.Node{
 																core.Each(
 																	func() []AggregatedTerminal {
-																		_, _, fin := filteredBuckets()
-																		return fin
+																		return grouped().finished
 																	},
 																	func(it AggregatedTerminal) string { return it.CanonicalID() },
 																	func(cx *core.Scope, item func() AggregatedTerminal, idx func() int) core.Node {

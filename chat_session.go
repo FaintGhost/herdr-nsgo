@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1051,15 +1052,21 @@ func firstOutputLine(s string) string {
 // ---------------------------------------------------------------------------
 // ChatSessionController (Root-Scope Reactive Session Transcript State)
 
+type transcriptBoundary struct {
+	afterLine  int
+	transcript string
+}
+
 type optimisticMsg struct {
-	id        string
-	text      string
-	mode      string
-	afterLine int // only reconciles against JSONL items with SourceLine > afterLine
-	// imageRef marks a message sent with an image: its transcript echo shows the image as [图片附件]
-	// (or, when the harness kept the path as text, the file name) beside the words instead of text alone.
-	imageRef string
-	prompt   string
+	transcriptBoundary
+	id              string
+	text            string
+	mode            string
+	submittedAt     time.Time // the transport returned, not an acknowledgement from the agent
+	unconfirmed     bool
+	promoting       bool
+	promotionFailed bool
+	imageRef        string
 }
 
 // matches reports whether a transcript user message is this optimistic message's echo.
@@ -1068,7 +1075,7 @@ func (o optimisticMsg) matches(text string) bool {
 	if o.imageRef == "" {
 		return text == o.text
 	}
-	return strings.Contains(text, o.prompt) && (strings.Contains(text, "[图片附件]") || strings.Contains(text, o.imageRef))
+	return tidyImageEcho(text) == o.text
 }
 
 // ChatSessionController manages paginated JSONL loading, error-free incremental tailing,
@@ -1122,8 +1129,8 @@ type ChatSessionController struct {
 	discoveredCommands []slashEntry
 	piSkills           []slashEntry
 	pendingReply       pendingChatReply
-	deliveryModes      map[string]string
 	optimistic         []optimisticMsg
+	usedReceipts       map[int]bool    // absolute JSONL lines consumed while other messages are pending
 	entered            map[string]bool // optimistic message IDs whose arrival already played
 	// Entrances of transcript turns (chat_entrance.go): turns shown so far, those still to rise and
 	// after how long, and whether the first turns have shown.
@@ -1656,12 +1663,24 @@ func (c *ChatSessionController) shouldPollWorking() bool {
 	if pending.id != "" && time.Since(pending.since) > 5*time.Minute {
 		c.pendingReply = pendingChatReply{}
 	}
-	hasOpt := len(c.optimistic) > 0 || c.pendingReply.id != ""
+	// A transport receipt alone must not spin forever or keep a dead link polling forever.
+	changed := false
+	hasOpt := c.pendingReply.id != ""
+	for i := range c.optimistic {
+		msg := &c.optimistic[i]
+		if !msg.submittedAt.IsZero() && !msg.unconfirmed && time.Since(msg.submittedAt) >= deliveryCheckDelay {
+			msg.unconfirmed = true
+			changed = true
+		}
+		if !msg.unconfirmed {
+			hasOpt = true
+		}
+	}
 	src := c.source
 	cached := c.cachedSnapshot
 	expired := pending.id != c.pendingReply.id
 	c.mu.Unlock()
-	if expired {
+	if expired || changed {
 		c.bumpRev(false)
 	}
 
@@ -1858,15 +1877,24 @@ func (c *ChatSessionController) AddOptimisticUser(text string) string {
 }
 
 func (c *ChatSessionController) beginChatSend(text, mode string) string {
-	return c.beginOptimistic(optimisticMsg{text: strings.TrimSpace(text), mode: mode})
+	return c.beginOptimistic(optimisticMsg{transcriptBoundary: c.sendBoundary(), text: strings.TrimSpace(text), mode: mode})
 }
 
-// beginChatImageSend shows a message sent with an image attached natively: the image as [图片附件]
-// above the words, as the transcript will show it.
-func (c *ChatSessionController) beginChatImageSend(prompt, imageRef, mode string) string {
-	prompt = strings.TrimSpace(prompt)
-	text := strings.TrimSpace("[图片附件]\n" + prompt)
-	return c.beginOptimistic(optimisticMsg{text: text, mode: mode, imageRef: imageRef, prompt: prompt})
+func (c *ChatSessionController) sendBoundary() transcriptBoundary {
+	if c == nil {
+		return transcriptBoundary{}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return transcriptBoundary{afterLine: c.lastLine, transcript: c.resolvedPath}
+}
+
+// The transcript may already have advanced while we were waiting for the upload and submission RPCs.
+func (c *ChatSessionController) recordAttachment(before transcriptBoundary, text, imageRef, mode string) string {
+	if imageRef != "" {
+		text = strings.TrimSpace("[图片附件]\n" + strings.TrimSpace(text))
+	}
+	return c.beginOptimistic(optimisticMsg{transcriptBoundary: before, text: text, mode: mode, imageRef: imageRef})
 }
 
 func (c *ChatSessionController) beginOptimistic(msg optimisticMsg) string {
@@ -1877,7 +1905,6 @@ func (c *ChatSessionController) beginOptimistic(msg optimisticMsg) string {
 	id := fmt.Sprintf("opt-%d", seq)
 	msg.id = id
 	c.mu.Lock()
-	msg.afterLine = c.lastLine
 	c.pendingReply = pendingChatReply{id: id, phase: "正在发送", since: time.Now()}
 	c.optimistic = append(c.optimistic, msg)
 	c.rebuildMergedLocked()
@@ -1914,51 +1941,88 @@ func (c *ChatSessionController) RemoveOptimistic(id string) {
 	}
 }
 
-func (c *ChatSessionController) rebuildMergedLocked() {
-	// Reconcile optimistic user messages ONLY against parsed items strictly newer than opt.afterLine!
-	if len(c.optimistic) > 0 && len(c.parsedItems) > 0 {
-		usedIdx := make(map[int]bool)
-		var remaining []optimisticMsg
-		for _, opt := range c.optimistic {
-			matched := false
-			for i := 0; i < len(c.parsedItems); i++ {
-				if usedIdx[i] {
-					continue
+// receiptRangeLocked returns the pending messages represented by one user turn.
+// Prefer one exact match. Pi can submit consecutive pastes as a single editor
+// buffer, so also accept a complete newline-joined sequence, never a substring.
+func (c *ChatSessionController) receiptRangeLocked(it ChatTurnItem) (int, int) {
+	eligible := func(msg optimisticMsg) bool {
+		return it.SourceLine > msg.afterLine && (msg.transcript == "" || msg.transcript == c.resolvedPath)
+	}
+	for i, msg := range c.optimistic {
+		if eligible(msg) && msg.matches(it.Text) {
+			return i, i + 1
+		}
+	}
+	if c.format == FormatPi && strings.Contains(it.Text, "\n") {
+		for i := range c.optimistic {
+			rest := it.Text
+			for j := i; j < len(c.optimistic); j++ {
+				msg := c.optimistic[j]
+				if msg.imageRef != "" || !eligible(msg) {
+					break
 				}
-				it := c.parsedItems[i]
-				if it.Role != RoleUser || !opt.matches(it.Text) {
-					continue
+				if j > i && rest == msg.text {
+					return i, j + 1
 				}
-				if c.source == SourceJSONL && it.SourceLine <= opt.afterLine {
-					continue
+				var ok bool
+				rest, ok = strings.CutPrefix(rest, msg.text+"\n")
+				if !ok {
+					break
 				}
-				if opt.mode != "" {
-					if c.deliveryModes == nil {
-						c.deliveryModes = make(map[string]string)
-					}
-					c.deliveryModes[it.ID] = opt.mode
-				}
-				if c.pendingReply.id == opt.id {
+			}
+		}
+	}
+	return 0, 0
+}
+
+func (c *ChatSessionController) reconcileReceiptsLocked() {
+	if c.source == SourceJSONL && len(c.optimistic) > 0 {
+		for _, it := range c.parsedItems {
+			if it.Role != RoleUser || it.FromAgent != "" || c.usedReceipts[it.SourceLine] {
+				continue
+			}
+			start, end := c.receiptRangeLocked(it)
+			if start == end {
+				continue
+			}
+			for _, msg := range c.optimistic[start:end] {
+				if c.pendingReply.id == msg.id {
 					c.pendingReply.userID = it.ID
 					c.pendingReply.phase = "Agent 已收到，等待回复"
 				}
-				usedIdx[i] = true
-				matched = true
+			}
+			if c.usedReceipts == nil {
+				c.usedReceipts = make(map[int]bool)
+			}
+			c.usedReceipts[it.SourceLine] = true
+			c.optimistic = slices.Delete(c.optimistic, start, end)
+			if len(c.optimistic) == 0 {
 				break
 			}
-			if !matched {
-				remaining = append(remaining, opt)
-			}
 		}
-		c.optimistic = remaining
 	}
+	if len(c.optimistic) == 0 {
+		c.usedReceipts = nil
+	}
+}
 
+func (c *ChatSessionController) rebuildMergedLocked() {
+	c.reconcileReceiptsLocked()
+	// Keep unmatched bubbles at the send boundary. Older history may be
+	// prepended and newer assistant/tool turns must still reach the bottom.
 	merged := make([]ChatTurnItem, 0, len(c.parsedItems)+len(c.optimistic))
-	merged = append(merged, c.parsedItems...)
+	next := 0
+	for _, opt := range c.optimistic {
+		for next < len(c.parsedItems) && c.parsedItems[next].SourceLine <= opt.afterLine {
+			merged = append(merged, c.parsedItems[next])
+			next++
+		}
+		merged = append(merged, ChatTurnItem{ID: opt.id, Role: RoleUser, Text: opt.text, DeliveryMode: opt.mode, Optimistic: true})
+	}
+	merged = append(merged, c.parsedItems[next:]...)
 	seenUser := false
 	for i := range merged {
 		it := &merged[i]
-		it.DeliveryMode = c.deliveryModes[it.ID]
 		if c.pendingReply.id == "" {
 			continue
 		}
@@ -1976,15 +2040,6 @@ func (c *ChatSessionController) rebuildMergedLocked() {
 				c.pendingReply = pendingChatReply{}
 			}
 		}
-	}
-	for _, opt := range c.optimistic {
-		merged = append(merged, ChatTurnItem{
-			ID:           opt.id,
-			Role:         RoleUser,
-			Text:         opt.text,
-			DeliveryMode: opt.mode,
-			Optimistic:   true,
-		})
 	}
 	c.mergedItems = merged
 	c.planEntrancesLocked()
@@ -2434,7 +2489,7 @@ func (c *ChatSessionController) tailJSONLFromLastLine(ctx context.Context, path 
 		}
 
 		c.mu.Lock()
-		prevCount := len(c.mergedItems)
+		prevCount := len(c.parsedItems)
 		if len(c.rawLines) > 0 && win.First == c.lastLine {
 			sameTail := len(chunk) == 1 && c.rawLines[len(c.rawLines)-1] == chunk[0] && win.Lines == c.totalLines
 			if sameTail {
@@ -2469,7 +2524,7 @@ func (c *ChatSessionController) tailJSONLFromLastLine(ctx context.Context, path 
 		}
 		c.rebuildMergedLocked()
 		c.persistSnapshotLocked()
-		if len(c.mergedItems) > prevCount {
+		if len(c.parsedItems) > prevCount {
 			grew = true
 		}
 		anyChanged = true

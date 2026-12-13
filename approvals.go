@@ -1,6 +1,27 @@
 package main
 
-import "strings"
+import (
+	"errors"
+	"strings"
+)
+
+func inlineApprovalRequest(p InteractivePrompt, allow bool) (PromptSubmitRequest, error) {
+	if p.Fingerprint != "" && p.Kind() == PromptKindPermission {
+		for i, o := range p.Options {
+			if allow {
+				switch strings.ToLower(strings.TrimSpace(o.Label)) {
+				case "yes", "yes, proceed (y)", "yes, proceed", "allow", "allow once", "允许", "仅允许一次":
+				default:
+					continue
+				}
+			} else if o.Tone != ToneDanger {
+				continue
+			}
+			return PromptSubmitRequest{Expected: p, OptionIndex: i, RequireBlocked: true}, nil
+		}
+	}
+	return PromptSubmitRequest{}, errors.New("未找到对应的单次审批选项，请在终端核对")
+}
 
 // ApprovalAction identifies an inline approval adapter's key sequences.
 type ApprovalAction struct {

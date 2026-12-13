@@ -83,6 +83,8 @@ func TestChatRefreshReadsOverTheSwappedLink(t *testing.T) {
 		t.Fatalf("first open: err=%v source=%q last=%q", err, ctrl.Source(), lastText())
 	}
 
+	pending := ctrl.beginChatSend("again", "")
+	ctrl.confirmSubmission(pending)
 	first.mode.Store(linkHole)
 	mu.Lock()
 	lines = append(lines,
@@ -91,12 +93,12 @@ func TestChatRefreshReadsOverTheSwappedLink(t *testing.T) {
 	mu.Unlock()
 	err := refresh()
 	t.Logf("refresh on the dead link: %v", err)
-	if ctrl.Source() != SourceJSONL || lastText() != "first" {
+	if ctrl.Source() != SourceJSONL || lastText() != "again" || len(ctrl.Items()) != 3 || !ctrl.Items()[2].Optimistic || ctrl.Items()[1].Text != "first" {
 		t.Fatalf("dead link: source=%q last=%q, want the transcript kept", ctrl.Source(), lastText())
 	}
 	waitUntil(t, 5*time.Second, "the pool to dial a new link", func() bool { return dials.Load() == 2 && instanceState(pool, "kr") == stateOnline })
 
-	if err := refresh(); err != nil || lastText() != "second" {
+	if err := refresh(); err != nil || lastText() != "second" || len(ctrl.Items()) != 4 || ctrl.Items()[2].Optimistic || ctrl.Items()[2].Text != "again" {
 		t.Fatalf("refresh after the swap: err=%v last=%q, want the new reply", err, lastText())
 	}
 }

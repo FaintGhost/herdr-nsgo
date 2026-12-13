@@ -39,7 +39,7 @@ type uiController struct {
 	activeTerm      *core.Signal[*SessionTerminal]
 	activeChat      *core.Signal[*ChatSessionController]
 	// subagentChat is the subagent chat open over the session's, read-only, or nil.
-	subagentChat *core.Signal[*subagentChat]
+	subagentChat    *core.Signal[*subagentChat]
 	sessionMode     *core.Signal[string] // "chat" or "vt"
 	sessionModes    map[TermKey]string   // per-session remembered mode during app session
 	autoTerminal    map[TermKey]string   // sessions shown as terminal because they have no transcript -> reason
@@ -499,6 +499,10 @@ func (u *uiController) parkWarmChat(key TermKey, chat *ChatSessionController) {
 		return
 	}
 	chat.PauseLoop()
+	// The search bar belongs to the session screen, which closes even when the transcript stays warm.
+	if chat.searchQuery != nil {
+		chat.searchQuery.Set("")
+	}
 	if u.warmChats == nil {
 		u.warmChats = make(map[TermKey]*ChatSessionController)
 	}

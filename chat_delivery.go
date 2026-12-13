@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Enter uses the agent's normal send RPC. Only alternate submit keys need a PTY write.
+// The mode is the user’s intent. Only a transcript echo confirms delivery.
 type chatSubmitMode string
 
 const (
@@ -56,8 +56,6 @@ func agentSelectorCommand(kind string, effort bool) string {
 
 func alternateSubmitKey(kind string, mode chatSubmitMode) string {
 	switch {
-	case kind == "pi" && mode == chatQueue:
-		return "\x1b\r"
 	case kind == "codex" && mode == chatQueue:
 		return "\t"
 	case kind == "claude" && mode == chatSteer:
@@ -68,7 +66,8 @@ func alternateSubmitKey(kind string, mode chatSubmitMode) string {
 
 func (c *Client) submitChat(ctx context.Context, addr, text, kind string, mode chatSubmitMode) error {
 	key := alternateSubmitKey(kind, mode)
-	if key == "" {
+	piBusy := kind == "pi" && (mode == chatQueue || mode == chatSteer)
+	if !piBusy && key == "" {
 		_, err := c.Send(ctx, addr, text)
 		return err
 	}
@@ -100,8 +99,29 @@ func (c *Client) submitChat(ctx context.Context, addr, text, kind string, mode c
 	if kind == "codex" && res.Terminal.StateWord() != "working" {
 		return errors.New("Codex 工作状态已变化，草稿已保留。")
 	}
-	// One bracketed paste and one submit gesture, without resizing the desktop terminal.
-	return c.typeInto(stream, res, "\x1b[200~"+text+"\x1b[201~"+key)
+	if !piBusy {
+		return c.typeInto(stream, res, "\x1b[200~"+text+"\x1b[201~"+key)
+	}
+	// Let hc encode the key in the active keyboard protocol. ESC CR is a newline
+	// in Pi's enhanced keyboard mode, leaving the whole message in the editor.
+	if res.Terminal.StateWord() == "working" {
+		screen, err := c.Read(ctx, addr, 0)
+		if err != nil {
+			return err
+		}
+		if _, draft, ok := piEditor(screen.Text); !ok || draft != "" {
+			return errors.New("无法确认 Pi 输入框为空，请先在终端查看")
+		}
+	}
+	if err := c.typeInto(stream, res, "\x1b[200~"+text+"\x1b[201~"); err != nil {
+		return err
+	}
+	key = "enter"
+	if mode == chatQueue && res.Terminal.StateWord() != "idle" && res.Terminal.StateWord() != "done" {
+		key = "alt+enter"
+	}
+	_, err = c.Keys(ctx, addr, key)
+	return err
 }
 
 // chatTerminal fetches addr and refuses a terminal that cannot take a typed message for kind.
@@ -143,6 +163,19 @@ func nativeImageMarker(kind string) string {
 	return ""
 }
 
+func imageInputReady(t Terminal) bool {
+	switch t.StateWord() {
+	case "idle", "done", "working":
+		return true
+	}
+	return false
+}
+
+func sameImageTarget(before, now Terminal, kind string) bool {
+	return !now.NeedsYou() && !now.Finished() && DetectHarnessKind(now) == kind &&
+		now.CreatedMS == before.CreatedMS && now.Turn == before.Turn && (kind != "codex" || imageInputReady(now))
+}
+
 // submitChatImage pastes imagePath on its own so the harness attaches the image natively, waits for the
 // attachment to show, then pastes text and submits. It reports whether the attachment showed; when it did
 // not, the path stays in the message as text, which the agent can still read.
@@ -158,24 +191,32 @@ func (c *Client) submitChatImage(ctx context.Context, addr, imagePath, text, kin
 	if err != nil {
 		return false, err
 	}
-	submit := alternateSubmitKey(kind, mode)
-	if submit == "" || (kind == "codex" && mode == chatQueue && terminal.StateWord() != "working") {
-		submit = "\r"
+	// Codex paints an editor while starting up, before it can accept images.
+	if kind == "codex" && !imageInputReady(terminal) {
+		return false, errors.New("Codex 尚未就绪，附件已保留，请稍后再试")
 	}
-	before := 0
-	if r, err := c.Read(ctx, addr, 0); err == nil {
-		before = strings.Count(r.Text, marker)
+	screen, err := c.Read(ctx, addr, 0)
+	if err != nil {
+		return false, err
+	}
+	before := strings.Count(screen.Text, marker)
+	if strings.Contains(screen.Text, imagePath) {
+		return false, errors.New("终端已有同名附件路径，请先核对输入框")
 	}
 	stream, res, err := c.Attach(ctx, AttachParams{Terminal: addr, Resumed: true, Cols: terminal.Cols, Rows: terminal.Rows})
 	if err != nil {
 		return false, err
 	}
 	defer stream.Close()
+	if !sameImageTarget(terminal, res.Terminal, kind) {
+		return false, errors.New("终端状态已变化，未粘贴附件")
+	}
 	if err := c.typeInto(stream, res, "\x1b[200~"+imagePath+"\x1b[201~"); err != nil {
 		return false, err
 	}
 	native, visible := false, false
 	name := path.Base(imagePath)
+	alreadyVisible := strings.Contains(screen.Text, name)
 	for deadline := time.Now().Add(nativeImageWait); time.Now().Before(deadline) && !native; {
 		select {
 		case <-ctx.Done():
@@ -184,12 +225,20 @@ func (c *Client) submitChatImage(ctx context.Context, addr, imagePath, text, kin
 		}
 		if r, err := c.Read(ctx, addr, 0); err == nil {
 			native = strings.Count(r.Text, marker) > before
-			visible = strings.Contains(r.Text, name)
+			visible = !alreadyVisible && strings.Contains(r.Text, name)
 		}
 	}
 	if !native && !visible {
 		// The paste went somewhere else, such as a dialog the agent opened; Enter would answer it.
 		return false, errors.New("Agent 没有接收这张图片（可能弹出了对话框），未提交；请在终端里处理后重发")
+	}
+	latest, err := c.Get(ctx, addr)
+	if err != nil || !sameImageTarget(terminal, latest, kind) {
+		return false, errors.New("粘贴后未能确认终端状态，未提交，请先查看终端")
+	}
+	submit := alternateSubmitKey(kind, mode)
+	if submit == "" || (kind == "codex" && latest.StateWord() != "working") {
+		submit = "\r"
 	}
 	if text != "" && !native {
 		text = "\n" + text // keep the words apart from the path left as text
@@ -201,19 +250,103 @@ func (c *Client) submitChatImage(ctx context.Context, addr, imagePath, text, kin
 	return native, c.typeInto(stream, res, tail)
 }
 
-// steerQueuedChat interrupts the currently running turn cleanly with Esc and nudges Enter
-// so a previously queued message begins executing immediately without duplicating prompt text.
-func (c *Client) steerQueuedChat(ctx context.Context, addr string) error {
-	if _, err := c.Keys(ctx, addr, "esc"); err != nil {
+// piEditor reads the current input and the rows above it, never a previous
+// editor left in the scrollback. Refuse ambiguous layouts for queue changes.
+func piEditor(screen string) (above, draft string, ok bool) {
+	lines := strings.Split(screen, "\n")
+	end := -1
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if !strings.HasPrefix(line, "──") || !strings.HasSuffix(line, "──") {
+			if end < 0 && (strings.Contains(line, "[y/n]") || strings.Contains(line, "[Y/n]")) {
+				return "", "", false
+			}
+			continue
+		}
+		if end < 0 {
+			end = i
+			continue
+		}
+		return strings.TrimSpace(strings.Join(lines[:i], "\n")), strings.TrimSpace(strings.Join(lines[i+1:end], "\n")), true
+	}
+	return "", "", false
+}
+
+// Alt+Up restores ALL queued messages, so only a single exact, untruncated
+// follow-up in an empty editor can be promoted. Never interrupt the running turn.
+func piOnlyFollowUp(screen, text string) bool {
+	if text == "" || strings.ContainsAny(text, "\r\n") {
+		return false
+	}
+	above, draft, ok := piEditor(screen)
+	if !ok || draft != "" {
+		return false
+	}
+	before, hint, ok := strings.CutLast(above, "\n")
+	if !ok {
+		return false
+	}
+	switch strings.TrimSpace(hint) {
+	case "↳ Option+Up to edit all queued messages", "↳ Alt+Up to edit all queued messages":
+	default:
+		return false
+	}
+	previous, queued, found := strings.CutLast(strings.TrimSpace(before), "\n")
+	if !found {
+		queued, previous = before, ""
+	}
+	if strings.TrimSpace(queued) != "Follow-up: "+text {
+		return false
+	}
+	// Ignore transcript text outside the queue, but never merge a second queued entry.
+	_, last, found := strings.CutLast(previous, "\n")
+	if !found {
+		last = previous
+	}
+	last = strings.TrimSpace(last)
+	return !strings.HasPrefix(last, "Steering:") && !strings.HasPrefix(last, "Follow-up:")
+}
+
+func (c *Client) steerQueuedChat(ctx context.Context, addr, text string) error {
+	before, err := c.chatTerminal(ctx, addr, "pi")
+	if err != nil {
 		return err
 	}
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(250 * time.Millisecond):
+	screen, err := c.Read(ctx, addr, 0)
+	if err != nil {
+		return err
 	}
-	_, err := c.Keys(ctx, addr, "enter")
-	return err
+	if before.StateWord() != "working" || !piOnlyFollowUp(screen.Text, text) {
+		return errors.New("无法确认唯一的排队消息，请在终端查看")
+	}
+	if _, err := c.Keys(ctx, addr, "alt+up"); err != nil {
+		return err
+	}
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+		screen, err = c.Read(ctx, addr, 0)
+		if err != nil {
+			return err
+		}
+		above, draft, ok := piEditor(screen.Text)
+		if !ok || draft != text || !strings.Contains(above, "Restored 1 queued message to editor") {
+			continue
+		}
+		now, err := c.chatTerminal(ctx, addr, "pi")
+		if err != nil {
+			return err
+		}
+		if now.StateWord() != "working" || now.Turn != before.Turn || now.CreatedMS != before.CreatedMS {
+			break
+		}
+		_, err = c.Keys(ctx, addr, "enter")
+		return err
+	}
+	return errors.New("未确认 Pi 输入框内容，已停止插队，请查看终端")
 }
 
 type pendingChatReply struct {
@@ -221,77 +354,95 @@ type pendingChatReply struct {
 	since             time.Time
 }
 
-func (c *ChatSessionController) confirmSubmission(id string, mode chatSubmitMode) {
+const deliveryCheckDelay = 15 * time.Second
+
+// confirmSubmission records only that the transport accepted input. A newer
+// user turn in the transcript is the sole source of a delivery confirmation.
+func (c *ChatSessionController) confirmSubmission(id string) {
 	c.mu.Lock()
-	changed := c.pendingReply.id == id && c.pendingReply.phase == "正在发送"
-	if changed {
-		switch mode {
-		case chatQueue:
-			c.pendingReply.phase = "已发送，等待处理"
-		case chatSteer:
-			c.pendingReply.phase = "已发送，正在插队"
-		default:
-			c.pendingReply.phase = "已提交，等待回复"
+	for i := range c.optimistic {
+		if msg := &c.optimistic[i]; msg.id == id && msg.submittedAt.IsZero() {
+			msg.submittedAt = time.Now()
+			if c.pendingReply.id == id {
+				c.pendingReply.phase = "等待确认"
+			}
+			break
 		}
 	}
 	c.mu.Unlock()
-	if changed {
-		c.bumpRev(false)
-	}
+	c.bumpRev(false)
 }
 
-// CanSteerItem reports whether a sent user message is still waiting in queue and can be promoted to steer now.
-func (c *ChatSessionController) CanSteerItem(id string) bool {
-	if c == nil || id == "" {
-		return false
+func (c *ChatSessionController) pendingDelivery(id string) (optimisticMsg, bool) {
+	if c == nil {
+		return optimisticMsg{}, false
 	}
 	if c.rev != nil {
 		_ = c.rev.Get()
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.pendingReply.id == "" || (c.pendingReply.id != id && c.pendingReply.userID != id) {
-		return false
-	}
-	for _, opt := range c.optimistic {
-		if opt.id == id {
-			return opt.mode == string(chatQueue)
+	for _, msg := range c.optimistic {
+		if msg.id == id && !msg.submittedAt.IsZero() {
+			return msg, true
 		}
 	}
-	return c.deliveryModes[id] == string(chatQueue)
+	return optimisticMsg{}, false
 }
 
-// MarkSteered updates a waiting message locally to steered state once the user taps "插队".
-func (c *ChatSessionController) MarkSteered(id string) {
-	if c == nil || id == "" {
+func (c *ChatSessionController) CanSteerItem(id string) bool {
+	msg, ok := c.pendingDelivery(id)
+	if !ok || msg.mode != string(chatQueue) || msg.promoting || msg.promotionFailed {
+		return false
+	}
+	c.mu.Lock()
+	screen := c.activityScreen
+	c.mu.Unlock()
+	return screen != nil && piOnlyFollowUp(screen(), msg.text)
+}
+
+// Don't switch the badge on tap. A failed promotion may leave text in the editor.
+func (c *ChatSessionController) promote(a *App, id string) {
+	if !c.CanSteerItem(id) {
 		return
 	}
 	c.mu.Lock()
-	changed := false
+	var text string
 	for i := range c.optimistic {
-		if c.optimistic[i].id == id && c.optimistic[i].mode != string(chatSteer) {
-			c.optimistic[i].mode = string(chatSteer)
-			changed = true
+		if msg := &c.optimistic[i]; msg.id == id && !msg.promoting {
+			msg.promoting = true
+			text = msg.text
+			break
 		}
 	}
-	if c.deliveryModes == nil {
-		c.deliveryModes = make(map[string]string)
-	}
-	if c.deliveryModes[id] != string(chatSteer) {
-		c.deliveryModes[id] = string(chatSteer)
-		changed = true
-	}
-	if c.pendingReply.id == id || c.pendingReply.userID == id {
-		c.pendingReply.phase = "已插队，等待回复"
-		changed = true
-	}
-	if changed {
-		c.rebuildMergedLocked()
-	}
 	c.mu.Unlock()
-	if changed {
-		c.bumpRev(false)
+	if text == "" {
+		return
 	}
+	c.bumpRev(false)
+	a.SteerQueuedChat(c.Key(), text, func(err error) {
+		c.mu.Lock()
+		for i := range c.optimistic {
+			if msg := &c.optimistic[i]; msg.id == id {
+				msg.promoting = false
+				if err == nil {
+					msg.mode = string(chatSteer)
+					msg.submittedAt = time.Now()
+					msg.unconfirmed = false
+				} else {
+					msg.unconfirmed = true
+					msg.promotionFailed = true
+				}
+				break
+			}
+		}
+		c.mu.Unlock()
+		if err != nil {
+			a.notifyToast("插队未确认：" + explain(err))
+		}
+		c.bumpRev(false)
+		c.RefreshAsync()
+	})
 }
 
 func (c *ChatSessionController) activity(t Terminal) string {
@@ -337,10 +488,10 @@ func activityLabel(phase string) string {
 	switch phase {
 	case "正在发送":
 		return "发送中"
-	case "已发送，等待处理", "已提交，等待回复", "Agent 已收到，等待回复":
+	case "Agent 已收到，等待回复":
 		return "已送达"
-	case "已发送，正在插队", "已插队，等待回复":
-		return "已插队"
+	case "等待确认":
+		return "" // the individual bubble owns the unconfirmed state
 	case "正在思考":
 		return "思考中"
 	case "正在使用工具":
