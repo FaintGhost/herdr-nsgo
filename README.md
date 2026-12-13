@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/FaintGhost/herdr-nsgo/actions/workflows/release.yml"><img src="https://github.com/FaintGhost/herdr-nsgo/actions/workflows/release.yml/badge.svg" alt="Build & Release" /></a>
   <a href="https://github.com/FaintGhost/herdr-nsgo/releases/latest"><img src="https://img.shields.io/github/v/release/FaintGhost/herdr-nsgo?label=Release&color=10b981" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Go-Pure%20Go%20%2B%20NSGo%20v0.4-00ADD8" alt="Pure Go + NSGo" />
+  <img src="https://img.shields.io/badge/Go-Pure%20Go%20%2B%20NSGo%20v0.6-00ADD8" alt="Pure Go + NSGo" />
   <img src="https://img.shields.io/badge/Platforms-Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Linux%20%7C%20Windows-18181b" alt="Platforms" />
 </p>
 
@@ -24,7 +24,7 @@
 ### 1. Chat + VT 双模会话体验
 - **结构化对话流（Chat View）**：自动解析 Claude Code、Codex、Antigravity (Gemini)、Pi / OMP 的本地 JSONL 对话记录，支持 Markdown 渲染、Chroma 全语种语法高亮、可折叠思考过程、结构化工具卡片（含 Git Diff 视图）、上下文窗口占用率指示，以及用户/助手消息的长按选词复制与一键复制。
 - **实时模型 & 思考强度切换**：所有主流 Agent Harness 统一展示当前模型与思考强度芯片，零等待弹出选择器并直接通过远端指令同步切换，支持 `/slash` 远端命令与 Skill 自动补全。
-- **忙碌队列与随时插队**：在设置中自选 Agent 忙碌时的默认发送策略（**等待** / **插队**）；等待中的消息支持一键点击「插队」优先执行；空闲或已完成会话直接正常发送。
+- **忙碌时排队与插队**：在设置中选择忙时发送策略。消息写入终端后先显示待确认，匹配到新的用户会话记录后才确认送达。Pi 显示唯一一条完整的排队消息且输入框为空时，可以点「插队」。其他情况可点「查看终端」核对，避免中断正在执行的任务。
 - **真实 VT 终端 & 无扰观察模式**：桌面/iOS 端使用 Ghostty VT，Android 端无缝运行纯 Go `VTScreen` + `core.Canvas`（完整支持 ANSI 16/256/Truecolor、OSC 7501 进度条、双指缩放、滚回与键帽栏）。默认 `observe: true` 查看不改动桌面端 PTY 列宽。
 - **极速加载与热缓存**：支持冷启动 0ms 首页快照恢复、6 会话内存 LRU 热切换、父/子会话后台预取，以及 Claude `/clear` 后的活跃会话自愈追踪。
 
@@ -50,6 +50,8 @@
 
 ### 从源码开发与构建
 
+使用 Go 1.27.5 和 NSGo v0.6.0，版本以 `go.mod` 为准。
+
 ```sh
 # 1. 运行全量测试套件（含 -race 竞态检测、WCAG 对比度校验、协议与 headless UI 测试）
 go test -race ./...
@@ -67,6 +69,27 @@ adb install -r dist/releases/herdr-nsgo-1.0.0-android-arm64.apk
 go tool nsgo build -target macos_arm64 -output dist
 go tool nsgo build -target ios_arm64 -output dist
 ```
+
+### 消息投递回归
+
+PR 会运行模块校验、`go vet` 和全量竞态测试。改动发送、队列、附件、模型选择、审批、连接或对话解析时，在本机额外运行以下命令。
+
+```sh
+./scripts/check-delivery.sh
+```
+
+需要本地 hc 服务、Pi、Codex、Claude Code、Python 3 和 Go。已测试 hc 0.1.23、Pi 1.10.0、Codex 0.177.4、Claude Code 2.1.346。脚本使用独立临时终端、临时配置和回环地址上的模拟模型。缺少依赖或跳过关键用例时，脚本返回失败。真实编辑器用例由开发者在本机运行，GitHub 托管的 PR 检查不启动本机 Agent。
+
+| 路径 | 如何判断通过 |
+|---|---|
+| 普通发送 | Claude Code 的模型请求中只出现一次目标消息，终端出现对应回复 |
+| 排队和插队 | Pi 保持当前任务，排队、直接插队、排队后插队分别在下一次模型请求和 JSONL 中出现一次 |
+| 消息顺序 | Pi 把相邻输入合成一条记录时清除对应的待确认气泡，其他待确认消息保留在发送位置 |
+| 附件与模型 | Codex 的下一次请求包含选定模型、思考强度、一张可解码且颜色正确的图片和一条说明文字 |
+| 审批 | 仅在临时测试目录内验证 Codex 允许后生成指定内容、拒绝后文件不存在。弹窗目标改变时不得发送按键 |
+| 断线重连 | Pi 排队后断开客户端，重连核对会话记录。另用模拟断流验证连接池恢复后移除待确认气泡，保留后续回复 |
+
+复现问题时记录客户端、hc 和 Agent 版本、忙闲状态及操作顺序。逐项核对手机气泡、终端草稿或队列、会话记录与下一轮请求。**写入成功只能说明输入已经发出**。没有回显时先检查终端，避免重复提交。
 
 ## 自动构建与发布（CI / CD）
 
