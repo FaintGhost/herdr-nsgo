@@ -51,6 +51,7 @@ type SessionTerminal struct {
 	diag            *core.Signal[string]
 	historyHint     *core.Signal[string]
 	scrollRef       core.Ref
+	nativeRef       terminal.Ref
 	viewportW       float32
 	viewportH       float32
 }
@@ -633,7 +634,11 @@ func (st *SessionTerminal) scrollToActiveMatch() {
 
 // ScrollToBottom scrolls the VT scroll view back to the newest line.
 func (st *SessionTerminal) ScrollToBottom() {
-	st.scrollRef.ScrollToEnd(true)
+	if st.Ghostty() != nil {
+		st.nativeRef.ScrollToBottom()
+	} else {
+		st.scrollRef.ScrollToEnd(true)
+	}
 	if st.scrolledUp != nil {
 		st.scrolledUp.Set(false)
 	}
@@ -867,6 +872,7 @@ func RenderSessionTerminalConfigured(
 				core.Dynamic(func(*core.Scope) core.Node {
 					th := GhosttyThemeFor(vtPalFn())
 					return terminal.View{
+						Ref:       &st.nativeRef,
 						Terminal:  gt,
 						Theme:     th,
 						DarkTheme: th,
