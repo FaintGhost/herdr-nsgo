@@ -829,9 +829,12 @@ func (a *App) instanceName(id string) string {
 	return a.hostLabel(id)
 }
 
-// routeLine is one route as the app writes it: "直连 · 32ms", "经 mac · 80ms"; with withAddr, a
-// direct route names its address instead.
-func (a *App) routeLine(r RouteView, withAddr bool) string {
+// The header may truncate a long relay name, but must keep the entire latency.
+type routeLabel struct {
+	where, status string
+}
+
+func (a *App) routeLabel(r RouteView, withAddr bool) routeLabel {
 	where := "直连"
 	if r.Relayed {
 		where = "经 " + a.instanceName(r.Instance)
@@ -839,30 +842,34 @@ func (a *App) routeLine(r RouteView, withAddr bool) string {
 		where = r.Address
 	}
 	if !r.Alive {
-		return where + " · 连不上"
+		return routeLabel{where, " · 连不上"}
 	}
-	line := fmt.Sprintf("%s · %dms", where, r.MedianMS)
-	if withAddr && r.Current {
+	return routeLabel{where, fmt.Sprintf(" · %dms", r.MedianMS)}
+}
+
+func (a *App) routeLine(r RouteView, withAddr bool) string {
+	label := a.routeLabel(r, withAddr)
+	line := label.where + label.status
+	if withAddr && r.Current && r.Alive {
 		line += " · 在用"
 	}
 	return line
 }
 
-// routeTag is the route a session takes now, for its header.
-func (a *App) routeTag(at AggregatedTerminal) string {
+func (a *App) sessionRoute(at AggregatedTerminal) routeLabel {
 	core := at.PeerCoreID
 	if core == "" {
 		core = at.CoreID
 	}
 	for _, r := range a.routeViews.Get()[core] {
 		if r.Current {
-			return a.routeLine(r, false)
+			return a.routeLabel(r, false)
 		}
 	}
 	if at.Relayed && at.RelayVia != "" {
-		return "经 " + at.RelayVia
+		return routeLabel{where: "经 " + at.RelayVia}
 	}
-	return "直连"
+	return routeLabel{where: "直连"}
 }
 
 // pausedOf is the hosts turned off for now.

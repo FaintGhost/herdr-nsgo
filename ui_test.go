@@ -1175,7 +1175,10 @@ func TestSessionShowsRoute(t *testing.T) {
 	}, nsgotest.Size(390, 844))
 	app.Press("id:session-row-mac::t1")
 	app.Find("id:screen-session")
-	if got := app.Find("id:session-route-tag").Text; got != "直连 · 32ms" {
+	routeText := func() string {
+		return app.Find("id:session-route-tag").Text + app.Find("id:session-route-latency").Text
+	}
+	if got := routeText(); got != "直连 · 32ms" {
 		t.Fatalf("route tag %q", got)
 	}
 	app.Post(func() {
@@ -1185,7 +1188,7 @@ func TestSessionShowsRoute(t *testing.T) {
 		}})
 	})
 	app.Settle()
-	if got := app.Find("id:session-route-tag").Text; got != "经 kr-prod · 80ms" {
+	if got := routeText(); got != "经 kr-prod · 80ms" {
 		t.Fatalf("route tag %q after the relay took over", got)
 	}
 }

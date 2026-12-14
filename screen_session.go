@@ -373,14 +373,19 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		},
 	}
 
+	compactHeader := func() bool { return cx.Env().Window().Width < 376 }
+	route := core.NewMemo(cx, func() routeLabel { return a.sessionRoute(curTerm()) }).Get
 	var headerControls []core.Node
 	if showBack {
 		headerControls = append(headerControls, IconTap(cx, a, "session-back-btn", "返回", iconBack, u.closeSession))
 	}
 	headerControls = append(headerControls, base.Button{
-		TestID:    "session-switcher-btn",
-		LabelFunc: func() string { return "切换会话 · " + curTerm().Terminal.Label() },
-		OnPress:   func(core.PressEvent) { showSwitcher.Set(true) },
+		TestID: "session-switcher-btn",
+		LabelFunc: func() string {
+			r := route()
+			return "切换会话 · " + curTerm().Terminal.Label() + " · " + r.where + r.status
+		},
+		OnPress: func(core.PressEvent) { showSwitcher.Set(true) },
 		Style: core.Style{
 			FlexGrow:   1,
 			FlexShrink: core.Shrink(1),
@@ -388,72 +393,93 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			MinHeight:  core.Pt(Tokens.SizeTouch),
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
-			Gap:        core.Points(6),
-			Padding:    core.Symmetric(0, core.Points(4)),
+			Gap:        Tokens.Space1,
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{
-					FlexShrink:     core.NoShrink,
-					Width:          core.Pt(12),
-					Height:         core.Pt(12),
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-				},
+				Style: core.Style{FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, Gap: Tokens.Space1},
 				Children: []core.Node{
-					core.Show{
-						// The header's fixed 12pt slot: the state dot, or a spinner while this chat syncs
-						// or the app reconnects (which used to be a banner pushing the page down).
-						When: func() bool {
-							if active, _ := a.SyncStatus(); active {
-								return true
-							}
-							ch := curChat()
-							return isChatMode() && ch != nil && ch.IsActivelySyncing()
+					HarnessBrandIcon(cx, a, func() Terminal { return curTerm().Terminal }, "", 15),
+					core.View{
+						Style: core.Style{
+							FlexShrink:     core.NoShrink,
+							Width:          core.Pt(12),
+							Height:         core.Pt(12),
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
 						},
-						Then: func(cx *core.Scope) core.Node {
-							return ui.Spinner{
-								TestID: "session-header-sync-spinner",
-								Size:   12,
-								Label:  "同步中",
-							}
-						},
-						Else: func(cx *core.Scope) core.Node {
-							return core.View{
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Width:        core.Pt(8),
-										Height:       core.Pt(8),
-										CornerRadius: 4,
-										Background:   stateDotColor(a.paletteOf(cx), curTerm().Terminal.StateWord()),
+						Children: []core.Node{
+							core.Show{
+								// The header's fixed 12pt slot: the state dot, or a spinner while this chat syncs
+								// or the app reconnects (which used to be a banner pushing the page down).
+								When: func() bool {
+									if active, _ := a.SyncStatus(); active {
+										return true
+									}
+									ch := curChat()
+									return isChatMode() && ch != nil && ch.IsActivelySyncing()
+								},
+								Then: func(cx *core.Scope) core.Node {
+									return ui.Spinner{
+										TestID: "session-header-sync-spinner",
+										Size:   12,
+										Label:  "同步中",
 									}
 								},
-							}
+								Else: func(cx *core.Scope) core.Node {
+									return core.View{
+										StyleFunc: func() core.Style {
+											return core.Style{
+												Width:        core.Pt(8),
+												Height:       core.Pt(8),
+												CornerRadius: 4,
+												Background:   stateDotColor(a.paletteOf(cx), curTerm().Terminal.StateWord()),
+											}
+										},
+									}
+								},
+							},
 						},
 					},
 				},
 			},
-			HarnessBrandIcon(cx, a, func() Terminal { return curTerm().Terminal }, "", 15),
-			core.Text{
-				ContentFunc: func() string { return curTerm().Terminal.Label() },
-				MaxLines:    1,
-				Style: core.Style{
-					FlexShrink: core.Shrink(1),
-					MinWidth:   core.Pt(0),
-					FontSize:   Tokens.FontSession,
-					FontWeight: core.FontWeightSemibold,
+			core.View{
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Overflow: core.Hidden, JustifyContent: core.JustifyCenter},
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space1},
+						Children: []core.Node{
+							core.Text{
+								TestID:      "session-header-title",
+								ContentFunc: func() string { return curTerm().Terminal.Label() },
+								MaxLines:    1,
+								Style:       core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: Tokens.FontSession, FontWeight: core.FontWeightSemibold},
+								StyleFunc:   ui.Colored(func() core.Color { return a.paletteOf(cx).Text }),
+							},
+							ui.Icon(lucide.ChevronDown, 13, func() core.Color { return a.paletteOf(cx).TextMuted }),
+						},
+					},
+					core.View{
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter},
+						Children: []core.Node{
+							core.Text{
+								TestID:      "session-route-tag",
+								ContentFunc: func() string { return route().where },
+								MaxLines:    1,
+								Style:       core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: Tokens.FontSection},
+								StyleFunc:   ui.Colored(func() core.Color { return a.paletteOf(cx).TextMuted }),
+							},
+							core.Text{
+								TestID:      "session-route-latency",
+								ContentFunc: func() string { return route().status },
+								MaxLines:    1,
+								Style:       core.Style{FlexShrink: core.NoShrink, FontSize: Tokens.FontSection},
+								StyleFunc:   ui.Colored(func() core.Color { return a.paletteOf(cx).TextMuted }),
+							},
+						},
+					},
 				},
-				StyleFunc: ui.Colored(func() core.Color { return a.paletteOf(cx).Text }),
 			},
-			core.Text{
-				TestID:      "session-route-tag",
-				ContentFunc: func() string { return a.routeTag(curTerm()) },
-				MaxLines:    1,
-				StyleFunc: func() core.Style {
-					return core.Style{FlexShrink: core.NoShrink, Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontMonoMeta, FontFamily: a.MonoFontFamily()}
-				},
-			},
-			ui.Icon(lucide.ChevronDown, 13, func() core.Color { return a.paletteOf(cx).TextMuted }),
 		},
 	})
 
@@ -944,24 +970,33 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			}
 		},
 		Children: []core.Node{
-			// 48px single flex-row Quiet Studio session header (Search moved into Tools sheet; fixed controls across modes).
+			// Keep the controls fixed and let the route use the full width below the title.
 			core.View{
 				Style: core.Style{
 					PaddingEnv: core.EnvEdges{Top: core.EnvSafeArea},
-					Padding:    core.Symmetric(Tokens.Space1, Tokens.Space2),
 					Borders:    core.Edges{Bottom: 1},
 					Animated:   contentFade,
 				},
 				StyleFunc: func() core.Style {
 					p := a.paletteOf(cx)
-					return core.Style{Background: p.Surface, BorderColor: p.Separator}
+					inset := Tokens.Space2
+					if compactHeader() {
+						inset = Tokens.Space1
+					}
+					return core.Style{Background: p.Surface, BorderColor: p.Separator, Padding: core.Symmetric(Tokens.Space1, inset)}
 				},
 				Children: []core.Node{
 					core.View{
+						StyleFunc: func() core.Style {
+							gap := Tokens.Space1
+							if compactHeader() {
+								gap /= 2
+							}
+							return core.Style{Gap: gap}
+						},
 						Style: core.Style{
 							Direction:  core.Row,
 							AlignItems: core.AlignCenter,
-							Gap:        Tokens.Space1,
 							MinHeight:  core.Pt(Tokens.SizeTopbar),
 						},
 						Children: append(headerControls,
@@ -1949,7 +1984,8 @@ func sessionModeSegmentBtn(cx *core.Scope, a *App, testID, label string, activeF
 			return core.Style{
 				FlexShrink:     core.NoShrink,
 				MinHeight:      core.Pt(26),
-				Padding:        core.Symmetric(core.Points(3), core.Points(11)),
+				MinWidth:       core.Pt(Tokens.SizeTouch),
+				Padding:        core.Symmetric(core.Points(3), Tokens.Space2),
 				CornerRadius:   Tokens.RadiusPill,
 				Background:     bg,
 				AlignItems:     core.AlignCenter,
