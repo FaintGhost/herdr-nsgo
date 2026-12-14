@@ -2352,12 +2352,20 @@ func (a *App) SetVTColorScheme(s VTColorScheme) {
 	a.savePrefs()
 }
 
+// Font size bounds, in points, for the terminal and code text and for the chat body.
+const (
+	vtFontMin   float32 = 10
+	vtFontMax   float32 = 16
+	bodyFontMin float32 = 13
+	bodyFontMax float32 = 19
+)
+
 func (a *App) SetVTFontSize(sz float32) {
-	if sz < 10 {
-		sz = 10
+	if sz < vtFontMin {
+		sz = vtFontMin
 	}
-	if sz > 16 {
-		sz = 16
+	if sz > vtFontMax {
+		sz = vtFontMax
 	}
 	a.vtFontSize.Set(sz)
 	a.savePrefs()
@@ -2380,11 +2388,11 @@ func (a *App) SetMonoFont(f MonoFontPreset) {
 }
 
 func (a *App) SetBodyFontSize(sz float32) {
-	if sz < 13 {
-		sz = 13
+	if sz < bodyFontMin {
+		sz = bodyFontMin
 	}
-	if sz > 19 {
-		sz = 19
+	if sz > bodyFontMax {
+		sz = bodyFontMax
 	}
 	a.bodyFontSize.Set(sz)
 	a.savePrefs()

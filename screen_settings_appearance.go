@@ -665,22 +665,17 @@ func (u *uiController) settingsFontsScreen(cx *core.Scope) core.Node {
 													},
 													Children: []core.Node{
 														core.Text{
-															ContentFunc: func() string { return fmt.Sprintf("聊天正文字号 · %.0f px", a.bodyFontSize.Get()) },
+															Content: "聊天正文字号",
 															StyleFunc: func() core.Style {
 																return core.Style{Color: a.paletteOf(cx).Text, FontSize: Tokens.FontRowTitle, FontWeight: core.FontWeightMedium}
 															},
 														},
-														core.View{
-															Style: core.Style{Direction: core.Row, Gap: Tokens.Space2},
-															Children: []core.Node{
-																ActionButton(cx, a, "body-font-dec-btn", "A-", ActionSecondary, func() {
-																	a.SetBodyFontSize(a.bodyFontSize.Get() - 1)
-																}),
-																ActionButton(cx, a, "body-font-inc-btn", "A+", ActionSecondary, func() {
-																	a.SetBodyFontSize(a.bodyFontSize.Get() + 1)
-																}),
-															},
-														},
+														settingsStepper(cx, a, "body-font-dec-btn", "body-font-inc-btn",
+															func() string { return fmt.Sprintf("%.0f px", a.bodyFontSize.Get()) },
+															func() { a.SetBodyFontSize(a.bodyFontSize.Get() - 1) },
+															func() { a.SetBodyFontSize(a.bodyFontSize.Get() + 1) },
+															func() bool { return a.bodyFontSize.Get() > bodyFontMin },
+															func() bool { return a.bodyFontSize.Get() < bodyFontMax }),
 													},
 												},
 												InsetDivider(cx, a, 14),
@@ -694,22 +689,17 @@ func (u *uiController) settingsFontsScreen(cx *core.Scope) core.Node {
 													},
 													Children: []core.Node{
 														core.Text{
-															ContentFunc: func() string { return fmt.Sprintf("代码与终端字号 · %.0f px", a.vtFontSize.Get()) },
+															Content: "代码与终端字号",
 															StyleFunc: func() core.Style {
 																return core.Style{Color: a.paletteOf(cx).Text, FontSize: Tokens.FontRowTitle, FontWeight: core.FontWeightMedium}
 															},
 														},
-														core.View{
-															Style: core.Style{Direction: core.Row, Gap: Tokens.Space2},
-															Children: []core.Node{
-																ActionButton(cx, a, "fonts-vt-dec-btn", "A-", ActionSecondary, func() {
-																	a.SetVTFontSize(a.vtFontSize.Get() - 1)
-																}),
-																ActionButton(cx, a, "fonts-vt-inc-btn", "A+", ActionSecondary, func() {
-																	a.SetVTFontSize(a.vtFontSize.Get() + 1)
-																}),
-															},
-														},
+														settingsStepper(cx, a, "fonts-vt-dec-btn", "fonts-vt-inc-btn",
+															func() string { return fmt.Sprintf("%.0f px", a.vtFontSize.Get()) },
+															func() { a.SetVTFontSize(a.vtFontSize.Get() - 1) },
+															func() { a.SetVTFontSize(a.vtFontSize.Get() + 1) },
+															func() bool { return a.vtFontSize.Get() > vtFontMin },
+															func() bool { return a.vtFontSize.Get() < vtFontMax }),
 													},
 												},
 											}),
