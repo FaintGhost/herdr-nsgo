@@ -1911,6 +1911,19 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							toggleSearch()
 						}),
 					}
+					primaryRows = append(primaryRows, core.Show{
+						When: func() bool {
+							t := curTerm().Terminal
+							return t.Address != "" && !t.Finished() && (t.Labels[desktopSpaceLabel] == "" || !t.Keep)
+						},
+						Then: func(cx *core.Scope) core.Node {
+							return core.Group{InsetDivider(cx, a, 46), SheetListRow(cx, a, "tool-show-desktop", "在电脑端 Herdr 中显示", "", iconPanels, false, false, func() {
+								target := curTerm()
+								showTools.Set(false)
+								a.showOnDesktop(target)
+							})}
+						},
+					})
 					if on, _ := SplitMachineAddr(curKey().Addr); on == "" {
 						primaryRows = append(primaryRows,
 							InsetDivider(cx, a, 46),

@@ -127,7 +127,7 @@ func (a *App) connectMux(ctx context.Context, instance string, params RunParams,
 	}
 	key, found := existingMuxClient(existing.Terminals, instance, params)
 	if !found {
-		res, err := c.Run(ctx, params)
+		res, err := c.Run(ctx, desktopRunParams(params, existing.Terminals))
 		if err != nil {
 			return TermKey{}, err
 		}

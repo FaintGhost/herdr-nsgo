@@ -2120,7 +2120,7 @@ func (a *App) CreateTerminal(ctx context.Context, instanceID string, p RunParams
 	if c == nil {
 		return TermKey{}, errors.New("目标实例未在线")
 	}
-	res, err := c.Run(ctx, p)
+	res, err := c.Run(ctx, desktopRunParams(p, a.desktopTerms(instanceID)))
 	if err != nil {
 		return TermKey{}, err
 	}

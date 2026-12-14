@@ -45,6 +45,7 @@ type Terminal struct {
 	Cols       int               `json:"cols"`
 	Rows       int               `json:"rows"`
 	Labels     map[string]string `json:"labels"`
+	Keep       bool              `json:"keep,omitempty"`
 	Reason     *string           `json:"reason"`
 	Template   *string           `json:"template"`
 	// Records holds the agent's own subagents and background tasks, each with its status, by id.
