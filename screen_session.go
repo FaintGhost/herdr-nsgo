@@ -210,6 +210,19 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			})
 		})
 	}
+	// A controlled input defers Value changes during an IME composition. Retire
+	// that native edit session when sending so its eventual commit cannot append
+	// the previous draft to the next message. Ordinary sends keep the same field.
+	var composerRef core.Ref
+	var composing, refocus bool
+	editorGeneration := core.NewSignal(cx, 0)
+	clearComposer := func(key TermKey) {
+		a.SetCompose(key.String(), "")
+		if composing && !cx.Disposed() && curKey() == key {
+			refocus = composerRef.HoldsFocus()
+			editorGeneration.Set(editorGeneration.GetUntracked() + 1)
+		}
+	}
 	var vtSendGuard terminalSendGuard
 	sendComposerText := func() {
 		k := curKey()
@@ -217,6 +230,11 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		kind := DetectHarnessKind(term)
 		mode := modeFor(kind, term)
 		draft := a.Compose(k.String())
+		clearIfUnchanged := func() {
+			if a.Compose(k.String()) == draft {
+				clearComposer(k)
+			}
+		}
 		raw := strings.TrimSpace(draft)
 		if strings.HasPrefix(raw, "/") {
 			mode = chatNormal
@@ -235,9 +253,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				markSent() // offline, the send fails at once and keeps the draft: nothing flies off
 			}
 			a.sendChatImage(k, buildFinalSendText(raw), kind, mode, func(message, imageRef string) {
-				if a.Compose(k.String()) == draft {
-					a.SetCompose(k.String(), "")
-				}
+				clearIfUnchanged()
 				if curKey() == k && quotedText.Get() == quote {
 					quotedText.Set("")
 				}
@@ -264,7 +280,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			if chatCtrl != nil {
 				optID = chatCtrl.beginChatSend(text, string(mode))
 			}
-			a.SetCompose(k.String(), "")
+			clearComposer(k)
 			playSelectionHaptic(cx)
 			markSent()
 			// If a test injected a fake TranscriptBackend without a live RPC client, keep the optimistic turn cleanly.
@@ -299,11 +315,15 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		st := curST()
 		if st != nil && st.Attached() {
 			if err := st.SendInput([]byte(text+"\r"), a.vtFontSize.Get()); err == nil {
-				a.SetCompose(k.String(), "")
+				clearComposer(k)
 				return
 			}
 		}
-		a.SendTo(k, text)
+		a.SendToWithCallback(k, text, func(err error) {
+			if err == nil {
+				a.post(clearIfUnchanged)
+			}
+		})
 	}
 
 	keycaps := []KeycapItem{
@@ -514,13 +534,20 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 
 	// Shared single-instance input editor (`id:session-composer`) used in both Floating Chat Glass Card and VT Dock
 	// so there is never a duplicate TestID while switching modes in <1ms!
-	composerEditor := func(cx *core.Scope) core.Node {
+	composerEditor := core.Dynamic(func(cx *core.Scope) core.Node {
+		_ = editorGeneration.Get()
+		composing = false
+		focus := refocus
+		refocus = false
 		return base.Input{
-			TestID:         "session-composer",
-			Label:          "发消息或指令",
-			Placeholder:    "发消息或指令…",
-			Multiline:      true,
-			SubmitBehavior: core.SubmitBehaviorSubmit,
+			Ref:                 &composerRef,
+			AutoFocus:           focus,
+			OnCompositionChange: func(c core.Composition) { composing = c.Composing },
+			TestID:              "session-composer",
+			Label:               "发消息或指令",
+			Placeholder:         "发消息或指令…",
+			Multiline:           true,
+			SubmitBehavior:      core.SubmitBehaviorSubmit,
 			Value: func() string {
 				return a.Compose(curKey().String())
 			},
@@ -600,7 +627,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				}
 			},
 		}
-	}
+	})
 
 	pickPhoto := func(key TermKey, chatMode bool) {
 		if cx == nil {
@@ -1485,7 +1512,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 												ghost("session-upload-btn", "更多输入操作", lucide.Plus, 18, uploadAction),
 												core.View{
 													Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
-													Children: []core.Node{composerEditor(cx)},
+													Children: []core.Node{composerEditor},
 												},
 												ghost("composer-voice-btn", "语音输入", lucide.Mic, 16, func() {
 													playSelectionHaptic(cx)
@@ -1542,7 +1569,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									}),
 									core.View{
 										Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
-										Children: []core.Node{composerEditor(cx)},
+										Children: []core.Node{composerEditor},
 									},
 									sendOrInterruptNode(cx),
 								},
