@@ -947,7 +947,8 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 								},
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FlexShrink: core.Shrink(1),
+										// The machine gives way before the session name does in a narrow column.
+										FlexShrink: core.Shrink(1000),
 										MinWidth:   core.Pt(0),
 										Color:      a.paletteOf(cx).TextMuted,
 										FontSize:   Tokens.FontMonoMeta,
