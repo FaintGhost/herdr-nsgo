@@ -1711,7 +1711,11 @@ func renderChatAssistantCard(
 			}),
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 				core.Text{MaxLines: 1, ContentFunc: func() string {
+					// The same short name as the composer's model chip, so one model reads one way.
 					if model := itemFn().Model; model != "" {
+						if short := ShortModelLabel(model); short != "" {
+							return short
+						}
 						return model
 					}
 					return termFn().Terminal.AppName()
