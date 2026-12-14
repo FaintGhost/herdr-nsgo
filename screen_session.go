@@ -1934,11 +1934,11 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 						InsetDivider(cx, a, 46),
 						SheetListRow(cx, a, "tool-project", "会话文件与 Git 差异", "", iconFolderGt, false, true, func() { showTools.Set(false); projectKey.Set(curKey()) }),
 						InsetDivider(cx, a, 46),
-						SheetListRow(cx, a, "tool-copy-text", "复制干净屏幕文本", "", iconCopy, false, false, func() {
+						SheetListRow(cx, a, "tool-copy-text", "复制终端屏幕文字", "", iconCopy, false, false, func() {
 							if st := curST(); st != nil && cx != nil {
 								clean := StripHerdrScrollbar(st.Screen().PlainText())
 								cx.SetClipboard(clean)
-								a.notifyToast("已复制干净终端文本到剪贴板")
+								a.notifyToast("已复制终端屏幕文字")
 							}
 							showTools.Set(false)
 						}),
@@ -1966,22 +1966,45 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							})
 						}),
 					)
-					dangerRows := []core.Node{
-						SheetListRow(cx, a, "tool-interrupt", "发送中断 (Interrupt)", "", iconStop, false, false, func() {
-							a.InterruptTo(curKey())
-							showTools.Set(false)
-						}),
-						InsetDivider(cx, a, 46),
-						SheetListRow(cx, a, "tool-kill", "终止终端 (Kill)", "", iconOctagonX, true, false, func() {
-							a.KillTerminal(curKey())
-							showTools.Set(false)
-						}),
-						InsetDivider(cx, a, 46),
-						SheetListRow(cx, a, "tool-rm", "清理已结束终端 (Rm)", "", iconTrash, true, false, func() {
-							a.RemoveTerminal(curKey())
-							showTools.Set(false)
-							u.closeSession()
-						}),
+					// Lifecycle rows fit the terminal's state: a live one can be interrupted or ended,
+					// a finished one removed. Ending a live terminal asks first, as it cannot be undone.
+					var dangerRows []core.Node
+					if cur := curTerm().Terminal; cur.Finished() {
+						dangerRows = []core.Node{
+							SheetListRow(cx, a, "tool-rm", "移除已结束的终端", "", iconTrash, true, false, func() {
+								a.RemoveTerminal(curKey())
+								showTools.Set(false)
+								u.closeSession()
+							}),
+						}
+					} else {
+						dangerRows = []core.Node{
+							SheetListRow(cx, a, "tool-interrupt", "中断当前操作", "", iconStop, false, false, func() {
+								a.InterruptTo(curKey())
+								showTools.Set(false)
+							}),
+							InsetDivider(cx, a, 46),
+							SheetListRow(cx, a, "tool-kill", "结束终端…", "", iconOctagonX, true, false, func() {
+								key, name := curKey(), curTerm().Terminal.Label()
+								showTools.Set(false)
+								if cx == nil {
+									return
+								}
+								cx.ShowAlert(core.AlertConfig{
+									Title:   "结束「" + name + "」？",
+									Message: "终端里正在运行的程序会被关闭，这一步无法撤销。",
+									Actions: []core.AlertAction{
+										{Label: "结束终端", Role: core.AlertDestructive},
+										{Label: "取消", Role: core.AlertCancel},
+									},
+									Cancelable: true,
+								}, func(i int) {
+									if i == 0 {
+										a.KillTerminal(key)
+									}
+								})
+							}),
+						}
 					}
 					body := []core.Node{
 						GroupCard(cx, a, "", primaryRows),
