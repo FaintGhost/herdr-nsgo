@@ -245,31 +245,6 @@ func TestChatSessionResolverPaginationTailAndOptimisticDedup(t *testing.T) {
 	}
 }
 
-type liveClientBackend struct {
-	client *Client
-	terms  map[string]Terminal
-}
-
-func (l *liveClientBackend) FindTerminal(key TermKey) (AggregatedTerminal, bool) {
-	t, ok := l.terms[key.Addr]
-	if !ok {
-		return AggregatedTerminal{}, false
-	}
-	return AggregatedTerminal{Key: key, Terminal: t}, true
-}
-
-func (l *liveClientBackend) FileRead(ctx context.Context, _ string, p FileReadParams) (FileReadResult, error) {
-	return l.client.FileRead(ctx, p)
-}
-
-func (l *liveClientBackend) MachineExec(ctx context.Context, _ string, p ExecParams) (ExecResult, error) {
-	return l.client.MachineExec(ctx, p)
-}
-
-func (l *liveClientBackend) ReadTerminal(ctx context.Context, key TermKey, lines int) (ReadResult, error) {
-	return l.client.Read(ctx, key.Addr, lines)
-}
-
 // TestLiveCoreChatSessionEndToEnd exercises real framed RPC + TranscriptResolver + ChatSessionController
 // against the live local herdr-core (and its relayed remote machines) when hc is on PATH.
 func TestLiveCoreChatSessionEndToEnd(t *testing.T) {
@@ -296,7 +271,7 @@ func TestLiveCoreChatSessionEndToEnd(t *testing.T) {
 
 	termMap := make(map[string]Terminal, len(ls.Terminals))
 	byKind := make(map[string]Terminal)
-	for _, tm := range ls.Terminals {
+	for i, tm := range ls.Terminals {
 		if tm.Finished() {
 			continue
 		}
@@ -320,6 +295,7 @@ func TestLiveCoreChatSessionEndToEnd(t *testing.T) {
 				byKind[k] = tm
 			}
 		}
+		ls.Terminals[i] = tm
 		termMap[tm.Address] = tm
 	}
 
@@ -328,14 +304,24 @@ func TestLiveCoreChatSessionEndToEnd(t *testing.T) {
 		byKind["antigravity-t19"] = t19
 	}
 
-	lb := &liveClientBackend{client: c, terms: termMap}
+	// Use the app's backend so large live transcripts take the same line-based
+	// fallback as on the phone when file.read refuses files over 64 MB.
+	app := &App{pool: NewCorePool(nil, nil)}
+	app.pool.workers["local"] = &coreWorker{client: c}
+	app.cachedSnaps = []InstanceSnapshot{{InstanceID: "local", Online: true, Terminals: ls.Terminals}}
+	app.cachedAgg = AggregateTerminals(app.cachedSnaps)
+	lb := NewAppTranscriptBackend(app)
 	resolver := NewTranscriptResolver()
 	resolvedJSONLCount := 0
 
 	for kind, tm := range byKind {
 		key := TermKey{InstanceID: "local", Addr: tm.Address}
 		ctrl := NewChatSessionController(nil, key, lb, resolver, nil)
-		if err := ctrl.RefreshSync(ctx); err != nil {
+		// Give each machine its own read budget, independent of map order.
+		readCtx, stop := context.WithTimeout(t.Context(), 25*time.Second)
+		err := ctrl.RefreshSync(readCtx)
+		stop()
+		if err != nil {
 			ctrl.Close()
 			t.Fatalf("live RefreshSync %s (%s): %v", tm.Address, kind, err)
 		}
