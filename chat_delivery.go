@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path"
 	"strings"
 	"time"
@@ -180,11 +181,22 @@ func sameImageTarget(before, now Terminal, kind string) bool {
 // attachment to show, then pastes text and submits. It reports whether the attachment showed; when it did
 // not, the path stays in the message as text, which the agent can still read.
 func (c *Client) submitChatImage(ctx context.Context, addr, imagePath, text, kind string, mode chatSubmitMode) (bool, error) {
+	return c.submitChatImages(ctx, addr, []string{imagePath}, text, kind, mode)
+}
+
+// Paste one path at a time into the same editor. A multi-image send requires
+// evidence for each attachment before the one and only submit key.
+func (c *Client) submitChatImages(ctx context.Context, addr string, paths []string, text, kind string, mode chatSubmitMode) (bool, error) {
 	marker := nativeImageMarker(kind)
-	if marker == "" {
+	if marker == "" || len(paths) == 0 {
 		return false, errors.New("这个 Agent 不支持原生图片附件")
 	}
-	if strings.ContainsAny(imagePath+text, "\x1b\x00") {
+	for _, p := range paths {
+		if p == "" || strings.ContainsAny(p, "\x1b\x00\r\n") {
+			return false, errors.New("附件路径无效")
+		}
+	}
+	if strings.ContainsAny(text, "\x1b\x00") {
 		return false, errors.New("消息包含终端控制字符，无法提交")
 	}
 	terminal, err := c.chatTerminal(ctx, addr, kind)
@@ -200,8 +212,10 @@ func (c *Client) submitChatImage(ctx context.Context, addr, imagePath, text, kin
 		return false, err
 	}
 	before := strings.Count(screen.Text, marker)
-	if strings.Contains(screen.Text, imagePath) {
-		return false, errors.New("终端已有同名附件路径，请先核对输入框")
+	for _, p := range paths {
+		if strings.Contains(screen.Text, p) {
+			return false, errors.New("终端已有同名附件路径，请先核对输入框")
+		}
 	}
 	stream, res, err := c.Attach(ctx, AttachParams{Terminal: addr, Resumed: true, Cols: terminal.Cols, Rows: terminal.Rows})
 	if err != nil {
@@ -211,30 +225,34 @@ func (c *Client) submitChatImage(ctx context.Context, addr, imagePath, text, kin
 	if !sameImageTarget(terminal, res.Terminal, kind) {
 		return false, errors.New("终端状态已变化，未粘贴附件")
 	}
-	if err := c.typeInto(stream, res, "\x1b[200~"+imagePath+"\x1b[201~"); err != nil {
-		return false, err
-	}
-	native, visible := false, false
-	name := path.Base(imagePath)
-	alreadyVisible := strings.Contains(screen.Text, name)
-	for deadline := time.Now().Add(nativeImageWait); time.Now().Before(deadline) && !native; {
-		select {
-		case <-ctx.Done():
-			return false, ctx.Err()
-		case <-time.After(100 * time.Millisecond):
+	latest := res.Terminal
+	native := false
+	for i, imagePath := range paths {
+		if err := c.typeInto(stream, res, "\x1b[200~"+imagePath+"\x1b[201~"); err != nil {
+			return false, err
 		}
-		if r, err := c.Read(ctx, addr, 0); err == nil {
-			native = strings.Count(r.Text, marker) > before
-			visible = !alreadyVisible && strings.Contains(r.Text, name)
+		name := path.Base(imagePath)
+		alreadyVisible := strings.Contains(screen.Text, name)
+		native = false
+		visible := false
+		for deadline := time.Now().Add(nativeImageWait); time.Now().Before(deadline) && !native; {
+			select {
+			case <-ctx.Done():
+				return false, ctx.Err()
+			case <-time.After(100 * time.Millisecond):
+			}
+			if r, err := c.Read(ctx, addr, 0); err == nil {
+				native = strings.Count(r.Text, marker) == before+i+1
+				visible = !alreadyVisible && strings.Contains(r.Text, name)
+			}
 		}
-	}
-	if !native && !visible {
-		// The paste went somewhere else, such as a dialog the agent opened; Enter would answer it.
-		return false, errors.New("Agent 没有接收这张图片（可能弹出了对话框），未提交；请在终端里处理后重发")
-	}
-	latest, err := c.Get(ctx, addr)
-	if err != nil || !sameImageTarget(terminal, latest, kind) {
-		return false, errors.New("粘贴后未能确认终端状态，未提交，请先查看终端")
+		if !native && (len(paths) > 1 || !visible) {
+			return false, fmt.Errorf("未能确认第 %d 张图片，未提交。请先检查终端中的附件。", i+1)
+		}
+		latest, err = c.Get(ctx, addr)
+		if err != nil || !sameImageTarget(terminal, latest, kind) {
+			return false, errors.New("粘贴后未能确认终端状态，未提交，请先查看终端")
+		}
 	}
 	submit := alternateSubmitKey(kind, mode)
 	if submit == "" || (kind == "codex" && latest.StateWord() != "working") {

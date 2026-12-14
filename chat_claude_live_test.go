@@ -48,8 +48,30 @@ func TestLiveClaudeDelivery(t *testing.T) {
 		}
 		count := 0
 		for _, msg := range req.Messages {
-			if msg.Role == "user" {
-				count += strings.Count(string(msg.Content), prompt)
+			if msg.Role != "user" || !strings.Contains(string(msg.Content), prompt) {
+				continue
+			}
+			var parts []struct{ Type, Text string }
+			if err := json.Unmarshal(msg.Content, &parts); err != nil {
+				t.Error(err)
+				continue
+			}
+			// Claude also asks for a title with a text-only <session> summary.
+			// The actual user turn contains the caption itself, not that wrapper.
+			images, words := 0, 0
+			for _, part := range parts {
+				if part.Type == "image" {
+					images++
+				}
+				if part.Type == "text" && strings.TrimSpace(reImagePlaceholder.ReplaceAllString(part.Text, "")) == prompt {
+					words++
+				}
+			}
+			if words > 0 {
+				if images != 2 {
+					t.Errorf("Claude received %d images, want two", images)
+				}
+				count += words
 			}
 		}
 		if count > 0 {
@@ -99,8 +121,9 @@ data: {"type":"message_stop"}
 			t.Fatal(v.StateWord(), screen())
 		}
 	}
-	if err := c.submitChat(ctx, addr, prompt, "claude", chatNormal); err != nil {
-		t.Fatal(err)
+	paths := uploadTestPhotos(t, ctx, c, addr, true)
+	if native, err := c.submitChatImages(ctx, addr, paths, prompt, "claude", chatNormal); err != nil || !native {
+		t.Fatal(native, err, screen())
 	}
 	select {
 	case n := <-received:

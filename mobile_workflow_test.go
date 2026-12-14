@@ -179,7 +179,7 @@ func TestMobileDraftInputs(t *testing.T) {
 	}
 	h.Find("id:chat-image-attachment")
 	d := app.chatImages.Get()[TermKey{InstanceID: "mac", Addr: "t1"}]
-	if !d.document || string(d.data) != "内容" {
+	if len(d.files) != 1 || !d.files[0].document || string(d.files[0].data) != "内容" {
 		t.Fatal(d)
 	}
 	if _, err := os.Stat(f); !os.IsNotExist(err) {

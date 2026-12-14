@@ -13,6 +13,46 @@ import (
 	"github.com/nsgo-dev/nsgo/ui/chat"
 )
 
+func attachmentStrip(a *App, key TermKey) core.Node {
+	draft := a.chatImages.Get()[key]
+	var children []core.Node
+	if draft.sending {
+		children = append(children, ui.Spinner{Size: 16, Label: "正在发送附件"})
+	}
+	for i, file := range draft.files {
+		chip := chat.Attachment{Label: file.name}
+		if !file.document {
+			chip.Image = core.ImageSource{Data: file.data}
+		}
+		if !draft.sending {
+			chip.RemoveLabel = "移除附件"
+			if len(draft.files) > 1 {
+				chip.RemoveLabel = fmt.Sprintf("移除附件 %d %s", i+1, file.name)
+			}
+			chip.OnRemove = func() { a.removeChatAttachment(key, i) }
+		}
+		if len(draft.files) > 1 {
+			children = append(children, core.View{Style: core.Style{MaxWidth: core.Pt(132), FlexShrink: core.NoShrink}, Children: []core.Node{chip}})
+		} else {
+			children = append(children, chip)
+		}
+	}
+	var strip core.Ref
+	return core.Scroll{
+		TestID: "chat-image-attachment",
+		Ref:    &strip, Horizontal: true, HideIndicator: true, NoShrink: true,
+		Style: core.Style{Height: core.Pt(32)},
+		OnLayout: func(core.Bounds) {
+			if !draft.sending {
+				strip.ScrollToEnd(false)
+			}
+		},
+		Children: []core.Node{
+			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space2}, Children: children},
+		},
+	}
+}
+
 // terminalSearchControls follows incoming output while the search is open.
 func terminalSearchControls(cx *core.Scope, a *App, current func() *SessionTerminal) core.Node {
 	count := core.NewMemo(cx, func() int {
@@ -244,7 +284,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			a.notifyToast(errChatSendInFlight.Error())
 			return
 		}
-		if isChatMode() && a.chatImages.Get()[k].name != "" {
+		if isChatMode() && len(a.chatImages.Get()[k].files) > 0 {
 			chatCtrl := curChat()
 			quote := quotedText.Get()
 			before := chatCtrl.sendBoundary()
@@ -252,13 +292,13 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			if a.clientForKey(k) != nil {
 				markSent() // offline, the send fails at once and keeps the draft: nothing flies off
 			}
-			a.sendChatImage(k, buildFinalSendText(raw), kind, mode, func(message, imageRef string) {
+			a.sendChatImage(k, buildFinalSendText(raw), kind, mode, func(message string, imageCount int) {
 				clearIfUnchanged()
 				if curKey() == k && quotedText.Get() == quote {
 					quotedText.Set("")
 				}
 				if chatCtrl != nil && !chatCtrl.isClosed() {
-					id := chatCtrl.recordAttachment(before, message, imageRef, string(mode))
+					id := chatCtrl.recordAttachment(before, message, imageCount, string(mode))
 					chatCtrl.confirmSubmission(id)
 					chatCtrl.RefreshAsync()
 				}
@@ -633,16 +673,17 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		if cx == nil {
 			return
 		}
-		cx.PickImages(core.PickOptions{Limit: 1, MaxDimension: 2400}, func(files []core.PickedFile) {
+		cx.PickImages(core.PickOptions{Multiple: chatMode, MaxDimension: 2400}, func(files []core.PickedFile) {
 			if len(files) == 0 {
 				return
 			}
-			f := files[0]
 			if chatMode {
-				a.attachChatImage(key, f.Name, f.MIME, f.Data)
+				for _, f := range files {
+					a.attachChatImage(key, f.Name, f.MIME, f.Data)
+				}
 				return
 			}
-			a.UploadFileTo(key, f.Name, f.Data)
+			a.UploadFileTo(key, files[0].Name, files[0].Data)
 		})
 	}
 
@@ -670,7 +711,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 	sendOrInterruptNode := func(cx *core.Scope) core.Node {
 		return core.Show{
 			When: func() bool {
-				return isChatMode() && !justSent.Get() && a.chatImages.Get()[curKey()].name == "" &&
+				return isChatMode() && !justSent.Get() && len(a.chatImages.Get()[curKey()].files) == 0 &&
 					curTerm().Terminal.StateWord() == "working" &&
 					strings.TrimSpace(a.Compose(curKey().String())) == ""
 			},
@@ -724,7 +765,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					}
 				}
 				empty := func() bool {
-					return strings.TrimSpace(a.Compose(curKey().String())) == "" && a.chatImages.Get()[curKey()].name == ""
+					return strings.TrimSpace(a.Compose(curKey().String())) == "" && len(a.chatImages.Get()[curKey()].files) == 0
 				}
 				fly := newSendFlight(cx, sendFlights)
 				return base.Button{
@@ -1463,29 +1504,9 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 										},
 									},
 									core.Show{
-										When: func() bool { return isChatMode() && a.chatImages.Get()[curKey()].name != "" },
+										When: func() bool { return isChatMode() && len(a.chatImages.Get()[curKey()].files) > 0 },
 										Then: func(cx *core.Scope) core.Node {
-											return core.Dynamic(func(cx *core.Scope) core.Node {
-												key := curKey()
-												draft := a.chatImages.Get()[key]
-												chip := chat.Attachment{Label: draft.name}
-												if !draft.document {
-													chip.Image = core.ImageSource{Data: draft.data}
-												}
-												if !draft.sending {
-													chip.RemoveLabel = "移除附件"
-													chip.OnRemove = func() {
-														if !a.chatImages.Get()[key].sending {
-															a.setChatImage(key, chatImageDraft{})
-														}
-													}
-												}
-												children := []core.Node{chip}
-												if draft.sending {
-													children = append(children, ui.Spinner{Size: 16, Label: "正在发送附件"})
-												}
-												return core.View{TestID: "chat-image-attachment", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space2}, Children: children}
-											})
+											return core.Dynamic(func(cx *core.Scope) core.Node { return attachmentStrip(a, curKey()) })
 										},
 									},
 									slashCommandBar(cx, a, func() string { return a.Compose(curKey().String()) }, curTerm, curChat, func() bool { return isChatMode() && quotedText.Get() == "" }),

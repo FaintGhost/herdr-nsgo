@@ -83,7 +83,7 @@ func TestImageReceiptBeforeCallback(t *testing.T) {
 	before := c.sendBoundary()
 	c.lastLine = 11
 	c.parsedItems = []ChatTurnItem{{ID: "u11", Role: RoleUser, SourceLine: 11, Text: "[图片附件]\n确认图片"}}
-	id := c.recordAttachment(before, "确认图片", "shot.png", "")
+	id := c.recordAttachment(before, "确认图片", 1, "")
 	c.confirmSubmission(id)
 	if len(c.Items()) != 1 || c.Items()[0].Optimistic {
 		t.Fatal("fast image echo left a duplicate")
@@ -96,7 +96,7 @@ func TestImageReceiptRequiresExactCaption(t *testing.T) {
 	c.source = SourceJSONL
 	c.lastLine = 11
 	c.parsedItems = []ChatTurnItem{{ID: "u11", Role: RoleUser, SourceLine: 11, Text: "[图片附件]\n这是新图片"}}
-	c.recordAttachment(c.sendBoundary(), "新图片", "shot.png", "")
+	c.recordAttachment(c.sendBoundary(), "新图片", 1, "")
 	c.parsedItems = append(c.parsedItems, ChatTurnItem{ID: "u12", Role: RoleUser, SourceLine: 12, Text: "[图片附件]\n这是另一张新图片"})
 	c.rebuildMergedLocked()
 	if len(c.optimistic) != 1 {
@@ -181,7 +181,7 @@ func TestOptimisticImageMessageMatchesTranscriptEcho(t *testing.T) {
 	defer c.Close()
 	c.source = SourceJSONL
 	c.lastLine = 10
-	c.recordAttachment(c.sendBoundary(), "这是什么报错", "shot.png", "")
+	c.recordAttachment(c.sendBoundary(), "这是什么报错", 1, "")
 	c.parsedItems = []ChatTurnItem{{ID: "u11", Role: RoleUser, Text: "[Image #1] 这是什么报错\n[图片附件]", SourceLine: 11}}
 	c.rebuildMergedLocked()
 	if len(c.optimistic) != 0 {

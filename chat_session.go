@@ -1066,13 +1066,13 @@ type optimisticMsg struct {
 	unconfirmed     bool
 	promoting       bool
 	promotionFailed bool
-	imageRef        string
+	imageCount      int
 }
 
 // matches reports whether a transcript user message is this optimistic message's echo.
 func (o optimisticMsg) matches(text string) bool {
 	text = strings.TrimSpace(text)
-	if o.imageRef == "" {
+	if o.imageCount == 0 {
 		return text == o.text
 	}
 	return tidyImageEcho(text) == o.text
@@ -1890,11 +1890,11 @@ func (c *ChatSessionController) sendBoundary() transcriptBoundary {
 }
 
 // The transcript may already have advanced while we were waiting for the upload and submission RPCs.
-func (c *ChatSessionController) recordAttachment(before transcriptBoundary, text, imageRef, mode string) string {
-	if imageRef != "" {
-		text = strings.TrimSpace("[图片附件]\n" + strings.TrimSpace(text))
+func (c *ChatSessionController) recordAttachment(before transcriptBoundary, text string, imageCount int, mode string) string {
+	if imageCount > 0 {
+		text = strings.TrimSpace(strings.Repeat("[图片附件]\n", imageCount) + strings.TrimSpace(text))
 	}
-	return c.beginOptimistic(optimisticMsg{transcriptBoundary: before, text: text, mode: mode, imageRef: imageRef})
+	return c.beginOptimistic(optimisticMsg{transcriptBoundary: before, text: text, mode: mode, imageCount: imageCount})
 }
 
 func (c *ChatSessionController) beginOptimistic(msg optimisticMsg) string {
@@ -1958,7 +1958,7 @@ func (c *ChatSessionController) receiptRangeLocked(it ChatTurnItem) (int, int) {
 			rest := it.Text
 			for j := i; j < len(c.optimistic); j++ {
 				msg := c.optimistic[j]
-				if msg.imageRef != "" || !eligible(msg) {
+				if msg.imageCount != 0 || !eligible(msg) {
 					break
 				}
 				if j > i && rest == msg.text {

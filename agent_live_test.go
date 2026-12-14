@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -52,6 +51,24 @@ func isolatedEditor(t *testing.T, ctx context.Context, dir string, argv ...strin
 		}
 	})
 	return c, term.Address
+}
+
+func uploadTestPhotos(t *testing.T, ctx context.Context, c *Client, addr string, pair bool) []string {
+	t.Helper()
+	colors := []color.RGBA{{224, 16, 32, 255}}
+	if pair {
+		colors = append(colors, color.RGBA{16, 32, 224, 255})
+	}
+	var paths []string
+	for i, col := range colors {
+		photo := testPhoto(t, fmt.Sprintf("probe-%d.png", i), col)
+		put, err := c.PutFile(ctx, addr, photo.Name, photo.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, put.Path)
+	}
+	return paths
 }
 
 // The local Responses endpoint inspects the image and can request a single
@@ -137,24 +154,11 @@ trust_level = "trusted"
 	if _, err = picker.apply(ctx, effort, "High"); err != nil {
 		t.Fatal(err, screen())
 	}
-	var data bytes.Buffer
-	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
-	for i := range 32 {
-		for j := range 32 {
-			img.Set(i, j, color.RGBA{224, 16, 32, 255})
-		}
-	}
-	if err := png.Encode(&data, img); err != nil {
-		t.Fatal(err)
-	}
-	put, err := c.PutFile(ctx, addr, "probe.png", data.Bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
+	paths := uploadTestPhotos(t, ctx, c, addr, allow)
 	const prompt = "核对附件-731"
-	native, err := c.submitChatImage(ctx, addr, put.Path, prompt, "codex", chatNormal)
+	native, err := c.submitChatImages(ctx, addr, paths, prompt, "codex", chatNormal)
 	if err != nil || !native {
-		t.Errorf("attachment %t %v\n%s", native, err, screen())
+		t.Fatalf("attachment %t %v\n%s", native, err, screen())
 	}
 	select {
 	case body := <-requests:
@@ -194,14 +198,14 @@ trust_level = "trusted"
 						t.Fatal(err)
 					}
 					r, g, b, _ := decoded.At(10, 10).RGBA()
-					if r < 50000 || g > 10000 || b > 12000 {
-						t.Fatal("wrong image")
+					if g > 10000 || (images == 1 && (r < 50000 || b > 12000)) || (images == 2 && (b < 50000 || r > 12000)) {
+						t.Fatal("wrong image or image order")
 					}
 				}
 				words += strings.Count(part.Text, prompt)
 			}
 		}
-		if images != 1 || words != 1 {
+		if images != len(paths) || words != 1 {
 			t.Fatalf("got %d images and %d prompts", images, words)
 		}
 	case <-time.After(6 * time.Second):
@@ -247,5 +251,5 @@ trust_level = "trusted"
 	if allow && (err != nil || string(got) != "test-only\n") || !allow && !os.IsNotExist(err) {
 		t.Fatalf("allow=%t file=%q err=%v", allow, got, err)
 	}
-	t.Logf("one image, one prompt, approval confirmed by filesystem (allow=%t)", allow)
+	t.Logf("%d images, one prompt, approval confirmed by filesystem (allow=%t)", len(paths), allow)
 }

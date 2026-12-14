@@ -3,8 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"image"
-	"image/png"
+	"image/color"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,17 +39,16 @@ func TestLiveChatImageDelivery(t *testing.T) {
 for line in sys.stdin:
     if '请读取附图文件 ' in line:
         path, _ = json.JSONDecoder().raw_decode(line.split('请读取附图文件 ', 1)[1])
-        pathlib.Path(sys.argv[1]).write_bytes(pathlib.Path(path).read_bytes())
-        break`
+        with open(sys.argv[1], 'ab') as out:
+            out.write(pathlib.Path(path).read_bytes())`
 	run, err := client.Run(ctx, RunParams{Argv: []string{python, "-u", "-c", receiver, output}, NoNotify: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = client.Kill(ctx, run.Address); _ = client.Rm(ctx, run.Address) }()
-	var payload bytes.Buffer
-	if err = png.Encode(&payload, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
-		t.Fatal(err)
-	}
+	first := testPhoto(t, "clipboard.png", color.RGBA{200, 12, 15, 255})
+	second := testPhoto(t, "clipboard.png", color.RGBA{10, 12, 200, 255})
+	want := bytes.Join([][]byte{first.Data, second.Data}, nil)
 	var app *App
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a, root := testSeededApp(cx)
@@ -67,7 +65,7 @@ for line in sys.stdin:
 	app.pool.workers["mac"] = &coreWorker{client: client, cancel: cancel}
 	app.pool.mu.Unlock()
 	h.PickImages = func(nsgotest.ImagePick) []core.PickedFile {
-		return []core.PickedFile{{Name: "dogfood.png", MIME: "image/png", Data: payload.Bytes()}}
+		return []core.PickedFile{first, second}
 	}
 	h.Press("id:session-upload-btn")
 	h.Press("id:attachment-photo")
@@ -78,10 +76,10 @@ for line in sys.stdin:
 	for time.Now().Before(deadline) {
 		h.Advance(time.Millisecond * 20)
 		data, readErr := os.ReadFile(output)
-		if readErr == nil && bytes.Equal(data, payload.Bytes()) && len(h.Query("id:chat-image-attachment")) == 0 {
+		if readErr == nil && bytes.Equal(data, want) && len(h.Query("id:chat-image-attachment")) == 0 {
 			return
 		}
 		time.Sleep(time.Millisecond * 30)
 	}
-	t.Fatalf("receiver did not confirm PNG and submitted draft, UI diagnostic=%q", app.toastMsg.Get())
+	t.Fatalf("receiver did not confirm both ordered PNGs and submitted draft, UI diagnostic=%q", app.toastMsg.Get())
 }

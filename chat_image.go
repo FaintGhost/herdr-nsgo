@@ -4,28 +4,34 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/nsgo-dev/nsgo/core"
 	"io"
 	"maps"
 	"mime"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
 )
 
-// The file stays with this terminal's draft until both upload and submission succeed.
+// Files stay with this terminal until the whole message has been submitted.
 type chatImageDraft struct {
+	files   []chatAttachment
+	sending bool
+}
+
+type chatAttachment struct {
 	name       string
 	data       []byte
 	document   bool
 	remotePath string
-	sending    bool
 }
 
 func (a *App) setChatImage(key TermKey, image chatImageDraft) {
 	next := maps.Clone(a.chatImages.Get())
-	if image.name == "" {
+	if len(image.files) == 0 {
 		delete(next, key)
 	} else {
 		next[key] = image
@@ -58,8 +64,9 @@ func readPickedAttachment(f core.File) ([]byte, error) {
 }
 
 func (a *App) attachChatImage(key TermKey, name, mediaType string, data []byte) {
-	if a.chatImages.Get()[key].name != "" {
-		a.notifyToast("请先发送或移除当前附件")
+	draft := a.chatImages.Get()[key]
+	if draft.sending {
+		a.notifyToast("正在发送附件，请稍后再添加")
 		return
 	}
 	if len(data) == 0 || len(data) > maxAttachmentBytes {
@@ -72,7 +79,18 @@ func (a *App) attachChatImage(key TermKey, name, mediaType string, data []byte) 
 			name += extensions[0]
 		}
 	}
-	a.setChatImage(key, chatImageDraft{name: filepath.Base(name), data: data, document: !strings.HasPrefix(mediaType, "image/")})
+	file := chatAttachment{name: filepath.Base(name), data: data, document: !strings.HasPrefix(mediaType, "image/")}
+	draft.files = append(slices.Clip(draft.files), file)
+	a.setChatImage(key, draft)
+}
+
+func (a *App) removeChatAttachment(key TermKey, index int) {
+	draft := a.chatImages.Get()[key]
+	if draft.sending || index < 0 || index >= len(draft.files) {
+		return
+	}
+	draft.files = slices.Delete(slices.Clone(draft.files), index, index+1)
+	a.setChatImage(key, draft)
 }
 
 func chatSendError(err error) string {
@@ -82,12 +100,67 @@ func chatSendError(err error) string {
 	return "发送消息：" + explain(err)
 }
 
-// sendChatImage uploads the draft's file beside the terminal and submits it with prompt. An image goes
-// to Claude Code, Codex and Antigravity as a native attachment; other agents and documents get the path
-// in the message to read. onSent receives the message shown and, for a native image, the file name.
-func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMode, onSent func(text, imageRef string)) {
-	image := a.chatImages.Get()[key]
-	if image.name == "" || image.sending {
+// Keep completed uploads on failure so a retry only transfers the missing files.
+func uploadChatFiles(client *Client, addr string, files []chatAttachment) error {
+	for i := range files {
+		f := &files[i]
+		if f.remotePath != "" {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		result, err := client.PutFile(ctx, addr, f.name, f.data)
+		cancel()
+		if err != nil {
+			return fmt.Errorf("%s：%w", f.name, err)
+		}
+		if result.Path == "" || result.Bytes != len(f.data) {
+			return fmt.Errorf("%s：上传回执缺少路径或文件大小不符", f.name)
+		}
+		f.remotePath = result.Path
+	}
+	return nil
+}
+
+// Agents with numbered image markers can confirm each paste independently.
+// For other agents send every path with the caption in one message.
+func submitChatFiles(client *Client, addr, prompt, kind string, mode chatSubmitMode, files []chatAttachment) (string, int, error) {
+	var paths []string
+	var message strings.Builder
+	message.WriteString(strings.TrimSpace(prompt))
+	marker := nativeImageMarker(kind)
+	for _, f := range files {
+		if !f.document && marker != "" && (len(files) == 1 || kind == "claude" || kind == "codex") {
+			paths = append(paths, f.remotePath)
+			continue
+		}
+		label := "附图文件"
+		if f.document {
+			label = "附件文件"
+		}
+		if message.Len() > 0 {
+			message.WriteString("\n\n")
+		}
+		fmt.Fprintf(&message, "请读取%s %q。", label, f.remotePath)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	text := message.String()
+	if len(paths) == 0 {
+		return text, 0, client.submitChat(ctx, addr, text, kind, mode)
+	}
+	native, err := client.submitChatImages(ctx, addr, paths, text, kind, mode)
+	if err != nil {
+		return "", 0, err
+	}
+	if !native {
+		return strings.TrimSpace(paths[0] + "\n" + text), 0, nil
+	}
+	return text, len(paths), nil
+}
+
+func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMode, onSent func(text string, imageCount int)) {
+	draft := a.chatImages.Get()[key]
+	if len(draft.files) == 0 || draft.sending {
 		return
 	}
 	client, addr, _ := a.ResolveTransport(key)
@@ -99,46 +172,17 @@ func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMod
 		a.notifyToast(errChatSendInFlight.Error())
 		return
 	}
-	image.sending = true
-	a.setChatImage(key, image)
+	draft.sending = true
+	a.setChatImage(key, draft)
+	// The UI still reads the draft's previews while the worker updates paths.
+	files := slices.Clone(draft.files)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		var err error
-		if image.remotePath == "" {
-			var result PutResult
-			result, err = client.PutFile(ctx, addr, image.name, image.data)
-			if err == nil && (result.Path == "" || result.Bytes != len(image.data)) {
-				err = errors.New("上传回执缺少路径或文件大小不符")
-			}
-			if err == nil {
-				image.remotePath = result.Path
-				image.data = nil
-			}
-		}
-		cancel()
-		var message, imageRef, problem string
-		if err != nil {
+		var message, problem string
+		var count int
+		if err := uploadChatFiles(client, addr, files); err != nil {
 			problem = "上传附件失败：" + explain(err)
 		} else {
-			sendCtx, done := context.WithTimeout(context.Background(), 90*time.Second)
-			if !image.document && nativeImageMarker(kind) != "" {
-				message = strings.TrimSpace(prompt)
-				imageRef = filepath.Base(image.remotePath)
-				var attached bool
-				attached, err = client.submitChatImage(sendCtx, addr, image.remotePath, message, kind, mode)
-				if err == nil && !attached {
-					message = strings.TrimSpace(image.remotePath + "\n" + message)
-					imageRef = ""
-				}
-			} else {
-				label := "附图文件"
-				if image.document {
-					label = "附件文件"
-				}
-				message = strings.TrimSpace(prompt + "\n\n" + fmt.Sprintf("请读取%s %q。", label, image.remotePath))
-				err = client.submitChat(sendCtx, addr, message, kind, mode)
-			}
-			done()
+			message, count, err = submitChatFiles(client, addr, prompt, kind, mode, files)
 			if err != nil {
 				problem = chatSendError(err)
 			}
@@ -146,13 +190,12 @@ func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMod
 		a.post(func() {
 			a.endChatSending(key)
 			if problem != "" {
-				image.sending = false
-				a.setChatImage(key, image)
+				a.setChatImage(key, chatImageDraft{files: files})
 				a.notifyToast(problem)
 				return
 			}
 			a.setChatImage(key, chatImageDraft{})
-			onSent(message, imageRef)
+			onSent(message, count)
 		})
 	}()
 }
