@@ -48,7 +48,7 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 				func() { a.SetVTFontSize(a.vtFontSize.Get() + 1) },
 				func() bool { return a.vtFontSize.Get() > vtFontMin },
 				func() bool { return a.vtFontSize.Get() < vtFontMax }), nil),
-		settingsRow(cx, a, "", func() string { return "Agent 忙时发消息" }, func() string { return "Pi 只有一条可核对的排队消息时，可改为插队" },
+		settingsRow(cx, a, "", func() string { return "Agent 忙时发消息" }, func() string { return "排队等这一轮做完，插队马上送到" },
 			settingsSegmented(cx, a, false,
 				settingsOption{TestID: "settings-send-mode-queue", Label: "排队", Active: func() bool { return a.DefaultSendMode() == chatQueue }, Choose: func() { a.SetDefaultSendMode(chatQueue) }},
 				settingsOption{TestID: "settings-send-mode-steer", Label: "插队", Active: func() bool { return a.DefaultSendMode() == chatSteer }, Choose: func() { a.SetDefaultSendMode(chatSteer) }},
