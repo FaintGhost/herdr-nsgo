@@ -823,9 +823,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 														Children: []core.Node{
 															core.Text{
 																ContentFunc: func() string {
-																	if showFinished() {
-																		return fmt.Sprintf("收起已结束会话 · %d", len(grouped().finished))
-																	}
+																	// The chevron says open or closed; the title stays a title.
 																	return fmt.Sprintf("已结束会话 · %d", len(grouped().finished))
 																},
 																StyleFunc: func() core.Style {
