@@ -429,7 +429,22 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 					},
 				},
 				quietAction("inst-delete-"+id, "删除", iconTrash, true, func() {
-					a.RemoveHost(itemFn().InstanceID)
+					cur := itemFn()
+					// Deleting drops the saved address, user, password and key on this device,
+					// which cannot come back without typing them again, so it asks first.
+					cx.ShowAlert(core.AlertConfig{
+						Title:   "删除「" + cur.InstanceName + "」？",
+						Message: "这台设备上保存的地址、用户名、密码和私钥会一起删掉，之后要重新填写。机器上正在运行的会话不受影响。",
+						Actions: []core.AlertAction{
+							{Label: "删除", Role: core.AlertDestructive},
+							{Label: "取消", Role: core.AlertCancel},
+						},
+						Cancelable: true,
+					}, func(i int) {
+						if i == 0 {
+							a.RemoveHost(cur.InstanceID)
+						}
+					})
 				}),
 			},
 		},
@@ -559,7 +574,11 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 		}
 	}
 
-	return SheetModal(cx, a, "instance-form", "添加 / 编辑 SSH 实例", "instance-form-close", func() {
+	title := "添加 SSH 实例"
+	if isSavedHost(a.Hosts(), initial) {
+		title = "编辑 SSH 实例"
+	}
+	return SheetModal(cx, a, "instance-form", title, "instance-form-close", func() {
 		u.showAddInstance.Set(false)
 	}, []core.Node{
 		field("form-label", "实例备注名", "例如 mac-mini / kr-prod", label.Get, label.Set, false),
@@ -722,4 +741,19 @@ func (u *uiController) suggestionRow(cx *core.Scope, sg func() Suggestion) core.
 				})
 			}()
 		})
+}
+
+// isSavedHost reports whether the form opened on a machine that is already saved, so its title can say
+// whether it adds one or edits one.
+func isSavedHost(saved []Host, h Host) bool {
+	if h.Target == "" {
+		return false
+	}
+	id := h.EffectiveID()
+	for _, s := range saved {
+		if s.EffectiveID() == id {
+			return true
+		}
+	}
+	return false
 }
