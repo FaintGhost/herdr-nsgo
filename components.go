@@ -1600,14 +1600,14 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 		}
 	}
 	var children []core.Node
-	// Sheet header: 18px title + circular 32x32 Lucide X close button (ui.Sheet renders the top drag handle)
+	// Sheet header: 18px title + circular 32x32 Lucide X close button (ui.Sheet renders the top drag handle),
+	// flush with the body's left and right edges so the title lines up with the labels under it.
 	children = append(children, core.View{
 		Style: core.Style{
 			FlexShrink:     core.NoShrink,
 			Direction:      core.Row,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifySpaceBetween,
-			Padding:        core.Symmetric(0, Tokens.Space1),
 		},
 		Children: []core.Node{
 			core.Text{
