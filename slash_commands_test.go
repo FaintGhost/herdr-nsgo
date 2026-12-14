@@ -111,7 +111,7 @@ func TestUIChatSlashCommands(t *testing.T) {
 		t.Fatal("terminal mode should leave slash input alone")
 	}
 	h.Press("id:session-back-btn")
-	h.Press("id:session-row-kr::t8")
+	h.Press("id:attention-open-kr::t8")
 	h.Type(editor, "/di")
 	h.Find("id:slash-command-diff")
 	if got := app.Compose("mac::t1"); got != "/" {

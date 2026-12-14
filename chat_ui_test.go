@@ -140,7 +140,7 @@ func TestUIChatViewDefaultSwitchExpandAndObserveSafeSend(t *testing.T) {
 	h.Find("id:chat-surface")
 	h.Press("id:session-back-btn")
 
-	h.Press("id:session-row-kr::t8")
+	h.Press("id:attention-open-kr::t8")
 	h.Find("id:chat-surface")
 	h.Press("id:attention-open-kr::t8")
 	h.Find("id:vt-surface")

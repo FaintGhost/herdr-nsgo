@@ -93,6 +93,11 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 			return buckets{working: SortSessionGroups(active, mode, order, live), finished: fin}
 		}
 		for _, g := range active {
+			// A session waiting on you already has its card under 需要你: a second row for it
+			// would list it as ready and idle. One with sub-sessions keeps its row, which holds them.
+			if g.Primary.Terminal.NeedsYou() && len(g.Children) == 0 {
+				continue
+			}
 			isWorking := g.Primary.Terminal.StateWord() == "working" || g.ActiveChildren > 0
 			if isWorking {
 				working = append(working, g)
@@ -104,6 +109,14 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 		rest = SortSessionGroups(rest, mode, order, live)
 		return buckets{working: working, rest: rest, finished: fin}
 	}, nil).Get
+	needsYouShown := func() bool {
+		for _, it := range filtered() {
+			if it.Terminal.NeedsYou() {
+				return true
+			}
+		}
+		return false
+	}
 	allVisibleGroupKeys := func() []string {
 		w, r := grouped().working, grouped().rest
 		keys := make([]string, 0, len(w)+len(r))
@@ -660,7 +673,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 										When: func() bool {
 											b := grouped()
 											syncing, _ := a.SyncStatus()
-											return len(b.working) == 0 && len(b.rest) == 0 && syncing && !searching()
+											return len(b.working) == 0 && len(b.rest) == 0 && !needsYouShown() && syncing && !searching()
 										},
 										Then: func(cx *core.Scope) core.Node {
 											return HomeSkeletonFeed(cx, a, "home-connecting-skeleton")
@@ -680,7 +693,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 											if syncing || searching() {
 												return false
 											}
-											return len(b.working) == 0 && len(b.rest) == 0
+											return len(b.working) == 0 && len(b.rest) == 0 && !needsYouShown()
 										},
 										Then: func(cx *core.Scope) core.Node {
 											return EmptyStateCard(cx, a,
