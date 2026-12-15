@@ -317,6 +317,9 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 							inputField("new-session-cwd", "工作目录（可选，默认主目录）", "~/workspace/project", cwd.Get, func(v string) {
 								cwd.Set(v)
 								cwdOpen.Set(true)
+								// Until the machine answers, keep only what still matches, so a directory
+								// that no longer fits the typed path never lingers in the list.
+								cwdSuggestions.Set(narrowCwdSuggestions(cwdSuggestions.GetUntracked(), v))
 								refreshCwd()
 							}, true, func() {
 								cwdOpen.Set(true)

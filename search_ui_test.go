@@ -40,7 +40,7 @@ func TestHomeSearchDismiss(t *testing.T) {
 	h.Press("id:home-search-btn")
 	h.Advance(time.Second)
 	h.Screenshot("search-dismissed")
-	if len(h.Query("id:home-search")) != 0 || len(h.Query("id:session-row-mac::t1")) == 0 || len(h.Query("id:session-row-kr::t7")) != 0 {
+	if len(h.Query("id:home-search")) != 0 || len(h.Query("id:session-row-mac::t1")) == 0 || len(h.Query("id:attention-card-kr::t7")) != 0 {
 		t.Fatal("closing search should restore the selected instance's sessions")
 	}
 }
@@ -73,11 +73,11 @@ func TestHomeSearchNavigation(t *testing.T) {
 	h.Type("id:home-search", "herdr")
 	h.Press("id:session-row-mac::t1")
 	h.Press("id:session-back-btn")
-	if len(h.Query("id:home-search")) == 0 || len(h.Query("id:session-row-kr::t7")) > 0 {
+	if len(h.Query("id:home-search")) == 0 || len(h.Query("id:attention-card-kr::t7")) > 0 {
 		t.Fatal("returning to filtered results must show the active search")
 	}
 	h.Press("id:home-search-close")
-	h.Find("id:session-row-kr::t7")
+	h.Find("id:attention-card-kr::t7")
 }
 
 func TestSessionSearchDismiss(t *testing.T) {

@@ -254,3 +254,22 @@ func (c *cwdCompleter) suggest(ctx context.Context, inst, on, input string, rece
 	}
 	return out
 }
+
+// narrowCwdSuggestions keeps the suggestions that still extend input, as suggest would list them.
+func narrowCwdSuggestions(rows []cwdSuggestion, input string) []cwdSuggestion {
+	typed := strings.ToLower(strings.TrimSpace(input))
+	if typed == "" || typed == "~" {
+		return rows
+	}
+	if !strings.HasPrefix(typed, "/") && !strings.HasPrefix(typed, "~/") {
+		typed = "~/" + typed // as splitPathInput reads it
+	}
+	var out []cwdSuggestion
+	for _, r := range rows {
+		v := strings.ToLower(r.Value)
+		if v != typed && strings.HasPrefix(v, typed) {
+			out = append(out, r)
+		}
+	}
+	return out
+}

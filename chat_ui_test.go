@@ -89,7 +89,7 @@ func TestUIChatViewDefaultSwitchExpandAndObserveSafeSend(t *testing.T) {
 
 	// User bubble, assistant reply, model label, and code block render cleanly.
 	h.Find("text:请帮我实现 Chat View")
-	h.Find("text:claude-opus-4-7")
+	h.Find("id:chat-surface >> text:Opus 4.7")
 	h.Find("text:/已完成分析/")
 	h.Find("text:/func Chat/")
 
@@ -140,7 +140,7 @@ func TestUIChatViewDefaultSwitchExpandAndObserveSafeSend(t *testing.T) {
 	h.Find("id:chat-surface")
 	h.Press("id:session-back-btn")
 
-	h.Press("id:session-row-kr::t8")
+	h.Press("id:attention-open-kr::t8")
 	h.Find("id:chat-surface")
 	h.Press("id:attention-open-kr::t8")
 	h.Find("id:vt-surface")
