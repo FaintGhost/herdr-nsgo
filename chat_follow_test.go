@@ -73,3 +73,22 @@ func TestChatReaderScrollingUpPausesFollowing(t *testing.T) {
 	}
 	h.Find("id:chat-scroll-bottom-fab")
 }
+
+// A search that matches nothing shows the "no match" card; there is nothing to jump to, so the
+// jump-to-latest button stays hidden even when the reader had scrolled up before searching.
+func TestChatSearchMissHidesJumpToLatest(t *testing.T) {
+	h, ctrl := followingChat(t, nsgotest.Size(390, 600))
+	h.Scroll("id:chat-transcript-scroll", -300)
+	h.Advance(time.Second)
+	h.Find("id:chat-scroll-bottom-fab")
+	h.Post(func() { ctrl.searchQuery.Set("没有这条") })
+	h.Settle()
+	h.Find("id:chat-search-reset")
+	// On the desktop target the platform sends no scroll event when the content shrinks under the
+	// viewport, so the scrolled-up flag can stay set; keep it set here the same way.
+	h.Post(func() { ctrl.scrolledUp.Set(true) })
+	h.Settle()
+	if len(h.Query("id:chat-scroll-bottom-fab")) != 0 {
+		t.Fatal("offered a jump to latest beside the no-match card")
+	}
+}
