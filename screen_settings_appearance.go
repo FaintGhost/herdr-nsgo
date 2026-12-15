@@ -31,8 +31,10 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 				animateSpringLayout(cx)
 				a.SetThemePreset(preset)
 			},
+			// Grid tiles share the row evenly (basis 0), not in proportion to their names.
 			Style: core.Style{
 				FlexGrow:   1,
+				FlexBasis:  core.Pt(0),
 				FlexShrink: core.Shrink(1),
 				MinWidth:   core.Pt(0),
 				Animated:   pressAnimStyle(scale),
@@ -40,17 +42,19 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 			StyleFunc: func() core.Style {
 				pal := a.paletteOf(cx)
 				border := pal.Border
-				bw := core.Points(1)
+				bw, pad := core.Points(1), core.Points(10)
 				if isSelected() {
+					// The thicker ring takes its extra point from the padding, so the tile keeps its
+					// size and its content does not shift.
 					border = pal.Running
-					bw = 2
+					bw, pad = 2, 9
 				}
 				return core.Style{
 					Background:   pal.Surface,
 					BorderColor:  border,
 					BorderWidth:  bw,
 					CornerRadius: Tokens.RadiusCard,
-					Padding:      core.All(core.Points(10)),
+					Padding:      core.All(pad),
 					Gap:          Tokens.Space2,
 				}
 			},
@@ -176,25 +180,27 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 				playSelectionHaptic(cx)
 				a.SetVTColorScheme(scheme)
 			},
+			// Grid tiles share the row evenly (basis 0), not in proportion to their names.
 			Style: core.Style{
 				FlexGrow:   1,
+				FlexBasis:  core.Pt(0),
 				FlexShrink: core.Shrink(1),
 				MinWidth:   core.Pt(0),
 			},
 			StyleFunc: func() core.Style {
 				vp := VTPaletteFor(a.paletteOf(cx), a.vtThemeMode.Get(), scheme)
 				border := a.paletteOf(cx).Border
-				bw := core.Points(1)
+				bw, padV, padH := core.Points(1), core.Points(9), core.Points(8)
 				if isSelected() {
 					border = a.paletteOf(cx).Running
-					bw = 2
+					bw, padV, padH = 2, 8, 7
 				}
 				return core.Style{
 					Background:     vp.Bg,
 					BorderColor:    border,
 					BorderWidth:    bw,
 					CornerRadius:   Tokens.RadiusCtrl,
-					Padding:        core.Symmetric(core.Points(9), core.Points(8)),
+					Padding:        core.Symmetric(padV, padH),
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 					Gap:            core.Points(4),

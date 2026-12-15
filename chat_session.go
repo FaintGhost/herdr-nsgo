@@ -1814,6 +1814,14 @@ func (c *ChatSessionController) itemCount() int {
 }
 
 // Source returns the current transcript source (JSONL, VT fallback, or loading).
+// hasTranscript reports whether the controller reads a real agent transcript. Unlike Source it
+// subscribes to nothing, so it is safe to call while deciding how to open a session.
+func (c *ChatSessionController) hasTranscript() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.source == SourceJSONL
+}
+
 func (c *ChatSessionController) Source() TranscriptSource {
 	if c.rev != nil {
 		_ = c.rev.Get()

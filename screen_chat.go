@@ -481,14 +481,19 @@ func RenderChatSessionWithCallbacks(
 							core.Show{
 								When: func() bool { return chatCtrl.Source() != SourceLoading && chatCtrl.itemCount() == 0 },
 								Then: func(cx *core.Scope) core.Node {
-									body := "你可以直接在下方悬浮输入框发送指令开启对话，或切回「终端」查看原始屏幕。"
-									if reason := chatCtrl.NoTranscriptReason(); reason != "" {
-										body = reason
+									// The title says which of three cases this is: an agent with nothing said yet,
+									// a shell (which never keeps a conversation), or an agent whose transcript
+									// cannot be found (the body says why).
+									title, body := "还没有对话", "在下面发一条消息开始，或切到「终端」看原始屏幕。"
+									if isPlainTerminal(termFn()) {
+										title, body = "Shell 没有对话记录", "Shell 不记对话，发出的命令和输出都在「终端」里。"
+									} else if reason := chatCtrl.NoTranscriptReason(); reason != "" {
+										title, body = "看不到对话记录", reason
 									}
 									return EmptyStateCard(
 										cx,
 										a,
-										"当前暂无结构化对话记录",
+										title,
 										body,
 										"chat-empty-switch-vt",
 										"切到终端视图",
@@ -629,6 +634,10 @@ func RenderChatSessionWithCallbacks(
 			// Floating Glass Scroll-to-Bottom button (stays clear of the floating composer)
 			core.Show{
 				When: func() bool {
+					// A search with no matches leaves nothing to scroll to.
+					if query() != "" && len(matches()) == 0 {
+						return false
+					}
 					return chatCtrl.scrolledUp != nil && chatCtrl.scrolledUp.Get()
 				},
 				Then: func(cx *core.Scope) core.Node {
@@ -934,6 +943,9 @@ func deliveryBadge(cx *core.Scope, a *App, chat *ChatSessionController, id strin
 		t := termFn().Terminal
 		return t.StateWord() == "working" && DetectHarnessKind(t) == "pi" && chat.CanSteerItem(id)
 	}).Get
+	// A plain shell keeps no transcript, so nothing will ever confirm the message: once the terminal
+	// took it, it is sent, and its output is on the terminal.
+	plain := func() bool { return isPlainTerminal(termFn()) }
 	label := func() string {
 		msg, ok := chat.pendingDelivery(id)
 		switch {
@@ -943,6 +955,8 @@ func deliveryBadge(cx *core.Scope, a *App, chat *ChatSessionController, id strin
 			return "正在请求插队"
 		case canPromote():
 			return "已排队"
+		case plain():
+			return "已发到终端"
 		case msg.unconfirmed:
 			return "尚未确认送达"
 		case msg.mode == string(chatQueue):
@@ -980,14 +994,26 @@ func deliveryBadge(cx *core.Scope, a *App, chat *ChatSessionController, id strin
 					return core.Show{
 						When: func() bool {
 							msg, ok := chat.pendingDelivery(id)
-							return ok && !msg.promoting && onSwitchToVT != nil && (msg.unconfirmed || msg.mode != "")
+							return ok && !msg.promoting && onSwitchToVT != nil && (msg.unconfirmed || msg.mode != "" || plain())
 						},
-						Then: func(cx *core.Scope) core.Node { return action(cx, "chat-check-"+id, "查看终端", onSwitchToVT) },
+						Then: func(cx *core.Scope) core.Node {
+							title := "查看终端"
+							if plain() {
+								title = "看输出"
+							}
+							return action(cx, "chat-check-"+id, title, onSwitchToVT)
+						},
 					}
 				},
 			},
 		},
 	}
+}
+
+// isPlainTerminal reports whether the pane is a known terminal that runs no agent: a shell or
+// any other program whose output only the terminal shows.
+func isPlainTerminal(at AggregatedTerminal) bool {
+	return at.Terminal.Address != "" && !IsAgentTerminal(at.Terminal)
 }
 
 func chatItemMatchesQuery(it ChatTurnItem, q string) bool {

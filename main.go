@@ -141,7 +141,12 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		}
 		// Re-attach VT live ANSI stream automatically after SSH reconnects so VT never stays
 		// frozen on a dead stream or temporary plain-text read fallback.
-		if st := u.activeTerm.Get(); st != nil && !st.Attached() && u.attachBusy.Load() == 0 && app.clientForKey(cur) != nil {
+		// A finished terminal has no stream to come back to: reattaching only fails again.
+		finished := false
+		if at, ok := app.FindTerminal(cur); ok && at.Terminal.Finished() {
+			finished = true
+		}
+		if st := u.activeTerm.Get(); st != nil && !finished && !st.Attached() && u.attachBusy.Load() == 0 && app.clientForKey(cur) != nil {
 			st.ReattachIfDetached(app.vtFontSize.Get())
 		}
 	})
@@ -791,7 +796,10 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 		isAgent := false
 		if at, ok := u.app.FindTerminal(key); ok && IsAgentTerminal(at.Terminal) {
 			isAgent = true
-		} else if _, hasWarm := u.warmChats[key]; hasWarm {
+		} else if warm, hasWarm := u.warmChats[key]; hasWarm && warm.hasTranscript() {
+			// A transcript kept warm from the last visit: an agent briefly hidden behind a
+			// subprocess. Every session leaves a warm chat behind, so a plain shell's (with no
+			// transcript) says nothing and the shell reopens in its terminal.
 			isAgent = true
 		} else if u.app.snapshots != nil {
 			if snap, ok := u.app.snapshots.LoadChat(key); ok && snap.Source == SourceJSONL && len(snap.Items) > 0 {
@@ -907,8 +915,19 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 					})
 					return
 				}
-				st.SetDiag("attach 失败，尝试读取快照：" + err.Error())
+				// A finished terminal has no live stream; its last screen is all there is, and the
+				// session screen already says it ended, so no line is needed above it.
+				ended := false
+				if rpc, ok := errors.AsType[*RPCError](err); ok && rpc.Kind() == "finished" {
+					ended = true
+					st.SetDiag("")
+				} else {
+					st.SetDiag("正在读取终端快照…")
+				}
 				if r, rerr := client.Read(ctx, attachAddr, 200); rerr == nil && r.Text != "" {
+					if !ended {
+						st.SetDiag("")
+					}
 					st.FeedPlaintextFallback([]byte(strings.ReplaceAll(r.Text, "\n", "\r\n")))
 					u.app.post(func() { st.ScrollToBottom() })
 					return

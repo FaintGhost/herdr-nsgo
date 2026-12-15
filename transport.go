@@ -9,6 +9,7 @@ import (
 	"net"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -20,22 +21,31 @@ type conn struct {
 	io.ReadWriteCloser
 	dialPreview func(context.Context, string, string) (net.Conn, error)
 	closers     []func() error
+
+	closeOnce sync.Once
+	closeErr  error
 }
 
 // Close runs the closers first: over SSH the first is the client's, which closes the TCP socket.
 // Closing stdin or the session first would queue behind a write stuck on a full socket buffer, as
 // both go through the SSH transport's write lock.
+//
+// The pool's worker and its shutdown can both close one link; the closers (a process wait among
+// them) run once, and a second Close returns what the first did.
 func (c *conn) Close() error {
-	var err error
-	for _, f := range c.closers {
-		if e := f(); e != nil && err == nil {
+	c.closeOnce.Do(func() {
+		var err error
+		for _, f := range c.closers {
+			if e := f(); e != nil && err == nil {
+				err = e
+			}
+		}
+		if e := c.ReadWriteCloser.Close(); e != nil && err == nil {
 			err = e
 		}
-	}
-	if e := c.ReadWriteCloser.Close(); e != nil && err == nil {
-		err = e
-	}
-	return err
+		c.closeErr = err
+	})
+	return c.closeErr
 }
 
 func sshConnectCommand() string {

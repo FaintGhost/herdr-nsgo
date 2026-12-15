@@ -1431,10 +1431,24 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							}
 						},
 						Children: []core.Node{
-							composerMetaStrip(cx),
+							core.Show{When: func() bool { return curTerm().Terminal.Finished() }, Then: func(cx *core.Scope) core.Node {
+								return core.View{
+									StyleFunc: func() core.Style {
+										return core.Style{Width: core.Pct(100), MaxWidth: core.Pt(Tokens.ChatMaxWidth), CornerRadius: Tokens.RadiusCard, Borders: core.All(1), BorderColor: a.paletteOf(cx).Border}
+									},
+									Children: []core.Node{sessionEndedBar(cx, a, func() Terminal { return curTerm().Terminal }, func() {
+										a.RemoveTerminal(curKey())
+										u.closeSession()
+									})},
+								}
+							}},
+							core.Show{When: func() bool { return !curTerm().Terminal.Finished() }, Then: func(cx *core.Scope) core.Node { return composerMetaStrip(cx) }},
 							core.View{
 								TestID: "chat-glass-composer",
 								StyleFunc: func() core.Style {
+									if curTerm().Terminal.Finished() {
+										return core.Style{Display: core.DisplayNone}
+									}
 									pal := a.paletteOf(cx)
 									safeBottom := core.Points(0)
 									if cx.Env().KeyboardHeight() == 0 {
@@ -1475,7 +1489,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 												Children: []core.Node{
 													core.Text{
 														MaxLines:    1,
-														ContentFunc: func() string { return "引用: " + singleLineClip(quotedText.Get(), 64) },
+														ContentFunc: func() string { return "引用: " + singleLineClip(plainQuotePreview(quotedText.Get()), 64) },
 														StyleFunc: func() core.Style {
 															return core.Style{
 																FlexGrow:   1,
@@ -1566,11 +1580,22 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					}
 				},
 				Children: []core.Node{
-					core.Show{When: func() bool { return supportedMux(curTerm().Terminal.Labels[muxKindLabel]) }, Then: func(cx *core.Scope) core.Node {
+					// A finished terminal takes no input: say so where the keys were, with the way out.
+					core.Show{When: func() bool { return curTerm().Terminal.Finished() }, Then: func(cx *core.Scope) core.Node {
+						return sessionEndedBar(cx, a, func() Terminal { return curTerm().Terminal }, func() {
+							a.RemoveTerminal(curKey())
+							u.closeSession()
+						})
+					}},
+					core.Show{When: func() bool {
+						return !curTerm().Terminal.Finished() && supportedMux(curTerm().Terminal.Labels[muxKindLabel])
+					}, Then: func(cx *core.Scope) core.Node {
 						return KeycapBar(cx, a, append([]KeycapItem{{TestID: "keycap-mux", LabelFunc: func() string { return curTerm().Terminal.Labels[muxKindLabel] }, OnPress: func() { muxKey.Set(curKey()) }}}, keycaps...))
-					}, Else: func(cx *core.Scope) core.Node { return KeycapBar(cx, a, keycaps) }},
+					}, Else: func(cx *core.Scope) core.Node {
+						return core.Show{When: func() bool { return !curTerm().Terminal.Finished() }, Then: func(cx *core.Scope) core.Node { return KeycapBar(cx, a, keycaps) }}
+					}},
 					core.Show{
-						When: func() bool { return !isChatMode() && composerExpanded.Get() },
+						When: func() bool { return !isChatMode() && composerExpanded.Get() && !curTerm().Terminal.Finished() },
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
 								StyleFunc: func() core.Style {
@@ -2133,4 +2158,53 @@ func newSendFlight(cx *core.Scope, flights *core.Signal[int]) *core.AnimatedStyl
 		), nil)
 	})
 	return &core.AnimatedStyle{TranslateY: y, Opacity: op, Scale: sc}
+}
+
+// sessionEndedBar stands where the keys and composer were once the terminal has finished: what
+// happened, and the one thing left to do with it.
+func sessionEndedBar(cx *core.Scope, a *App, term func() Terminal, onRemove func()) core.Node {
+	detail := func() string {
+		t := term()
+		switch {
+		case t.ExitCode != nil && *t.ExitCode == 0:
+			return "程序正常退出，不能再输入。"
+		case t.ExitCode != nil:
+			return fmt.Sprintf("程序退出，退出码 %d，不能再输入。", *t.ExitCode)
+		default:
+			return "程序已经结束，不能再输入。"
+		}
+	}
+	return core.View{
+		TestID: "session-ended-bar",
+		StyleFunc: func() core.Style {
+			pal := a.paletteOf(cx)
+			return core.Style{
+				Direction:   core.Row,
+				AlignItems:  core.AlignCenter,
+				Gap:         Tokens.Space3,
+				Padding:     core.Symmetric(Tokens.Space3, Tokens.Space4),
+				PaddingEnv:  core.EnvEdges{Bottom: core.EnvSafeArea},
+				Background:  pal.Surface,
+				Borders:     core.Edges{Top: 1},
+				BorderColor: pal.Separator,
+			}
+		},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: core.Points(2)},
+				Children: []core.Node{
+					core.Text{Content: "终端已结束", StyleFunc: func() core.Style {
+						return core.Style{Color: a.paletteOf(cx).Text, FontSize: Tokens.FontBody, FontWeight: core.FontWeightSemibold}
+					}},
+					core.Text{ContentFunc: detail, StyleFunc: func() core.Style {
+						return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption}
+					}},
+				},
+			},
+			ActionButton(cx, a, "session-ended-remove", "移除", ActionSecondary, func() {
+				playSelectionHaptic(cx)
+				onRemove()
+			}),
+		},
+	}
 }

@@ -697,8 +697,8 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 										},
 										Then: func(cx *core.Scope) core.Node {
 											return EmptyStateCard(cx, a,
-												"当前筛选下没有活跃会话",
-												"点击右上角「+」在已连上的实例里启动一个 Claude / Codex 或 Shell 终端。",
+												"这里还没有活跃会话",
+												"在已连上的实例里启动 Claude、Codex 或 Shell。",
 												"home-empty-new-btn", "新建会话", func() {
 													u.showNewSession.Set(true)
 												},
