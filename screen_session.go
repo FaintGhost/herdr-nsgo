@@ -1292,6 +1292,9 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 											st := curST()
 											cols, rows := 0, 0
 											if st != nil {
+												if st.rev != nil {
+													st.rev.Get() // the grid's size changes with a fit or a resize, not with a signal of its own
+												}
 												cols, rows = st.Screen().Size()
 											}
 											if cols <= 0 {
