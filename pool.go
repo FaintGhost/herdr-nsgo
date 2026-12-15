@@ -195,6 +195,8 @@ func AggregateTerminals(snaps []InstanceSnapshot) []AggregatedTerminal {
 		}
 	}
 
+	out = dedupeSameSession(out, snaps)
+
 	// Deterministic priority sort: NeedsYou first, then working, then idle/live, then finished; tie-break by CreatedMS desc.
 	sort.SliceStable(out, func(i, j int) bool {
 		ri := termSortRank(out[i].Terminal)
@@ -210,19 +212,68 @@ func AggregateTerminals(snaps []InstanceSnapshot) []AggregatedTerminal {
 	return out
 }
 
+// dedupeSameSession keeps one row per session when two routes still both list it. That happens while
+// connections settle, above all on a cold start, where every remembered machine is offline and the rules
+// above (which need an online route) can't tell a machine's own copy from the one relayed through another.
+// The row on an online connection wins, then the direct one.
+func dedupeSameSession(out []AggregatedTerminal, snaps []InstanceSnapshot) []AggregatedTerminal {
+	online := make(map[string]bool, len(snaps))
+	for _, s := range snaps {
+		online[s.InstanceID] = s.Online
+	}
+	better := func(a, b AggregatedTerminal) bool {
+		if oa, ob := online[a.Key.InstanceID], online[b.Key.InstanceID]; oa != ob {
+			return oa
+		}
+		return !a.Relayed && b.Relayed
+	}
+	at := make(map[string]int, len(out))
+	kept := out[:0:0]
+	for _, it := range out {
+		id := it.CanonicalID()
+		if id == it.Key.String() {
+			kept = append(kept, it) // owning machine unknown: nothing to match on
+			continue
+		}
+		if i, ok := at[id]; ok {
+			if better(it, kept[i]) {
+				kept[i] = it
+			}
+			continue
+		}
+		at[id] = len(kept)
+		kept = append(kept, it)
+	}
+	return kept
+}
+
 // alertTracker computes deduplicated NeedsYou and completion-report notification diffs over AggregateTerminals snapshots.
-// First sight of an instance/terminal seeds silently so reconnecting doesn't spam stale alerts.
+// It remembers each session for alertMemory even while it is out of the list, so a machine that drops and
+// comes back, a route switch or the app's own resume never pushes a completion that was already pushed.
+// A completion only pushes when it happens while the app is listening: the session was known and its
+// machine online at both the previous and the current diff. What arrives as a machine (re)connects is seeded silently.
 type alertTracker struct {
 	mu        sync.Mutex
 	seeded    bool
-	seen      map[string]string // canonical terminal identity -> last status signature
-	lastState map[string]string // canonical terminal identity -> previous StateWord
+	seen      map[string]string    // canonical terminal identity -> last status signature
+	lastState map[string]string    // canonical terminal identity -> previous StateWord
+	lastSeen  map[string]time.Time // canonical terminal identity -> when it was last in the list
+	alias     map[string]string    // route key -> canonical identity it had last time
+	online    map[string]bool      // instances online at the previous diff
+	now       func() time.Time
 }
+
+// alertMemory is how long a session that left the list is still remembered.
+const alertMemory = 12 * time.Hour
 
 func newAlertTracker() *alertTracker {
 	return &alertTracker{
 		seen:      make(map[string]string),
 		lastState: make(map[string]string),
+		lastSeen:  make(map[string]time.Time),
+		alias:     make(map[string]string),
+		online:    make(map[string]bool),
+		now:       time.Now,
 	}
 }
 
@@ -271,13 +322,34 @@ func (tr *alertTracker) diff(snaps []InstanceSnapshot, agg []AggregatedTerminal)
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
 
-	active := make(map[string]bool, len(agg))
+	now := tr.now()
+	online := make(map[string]bool, len(snaps))
+	for _, s := range snaps {
+		if s.Online {
+			online[s.InstanceID] = true
+		}
+	}
 	var alerts []AggregatedTerminal
 	for _, it := range agg {
 		id := it.CanonicalID()
-		active[id] = true
+		key := it.Key.String()
+		// The identity changes once a machine's core ID is learned; carry what was known under the old one.
+		if old, ok := tr.alias[key]; ok && old != id {
+			if _, known := tr.lastSeen[id]; !known {
+				if sig, ok := tr.seen[old]; ok {
+					tr.seen[id] = sig
+				}
+				if st, ok := tr.lastState[old]; ok {
+					tr.lastState[id] = st
+				}
+			}
+		}
+		tr.alias[key] = id
+		tr.lastSeen[id] = now
+
 		curState := it.Terminal.StateWord()
-		prevState := tr.lastState[id]
+		prevState, known := tr.lastState[id]
+		listening := tr.seeded && known && online[it.Key.InstanceID] && tr.online[it.Key.InstanceID]
 
 		switch {
 		case it.Terminal.NeedsYou():
@@ -298,7 +370,7 @@ func (tr *alertTracker) diff(snaps []InstanceSnapshot, agg []AggregatedTerminal)
 			sig := completionSignature(it.Terminal)
 			if tr.seen[id] != sig {
 				tr.seen[id] = sig
-				if tr.seeded {
+				if listening {
 					alerts = append(alerts, it)
 				}
 			}
@@ -307,16 +379,19 @@ func (tr *alertTracker) diff(snaps []InstanceSnapshot, agg []AggregatedTerminal)
 		}
 		tr.lastState[id] = curState
 	}
-	for id := range tr.seen {
-		if !active[id] {
+	for id, at := range tr.lastSeen {
+		if now.Sub(at) > alertMemory {
+			delete(tr.lastSeen, id)
 			delete(tr.seen, id)
-		}
-	}
-	for id := range tr.lastState {
-		if !active[id] {
 			delete(tr.lastState, id)
 		}
 	}
+	for key, id := range tr.alias {
+		if _, ok := tr.lastSeen[id]; !ok {
+			delete(tr.alias, key)
+		}
+	}
+	tr.online = online
 	tr.seeded = true
 	return alerts
 }
