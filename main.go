@@ -796,7 +796,10 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 		isAgent := false
 		if at, ok := u.app.FindTerminal(key); ok && IsAgentTerminal(at.Terminal) {
 			isAgent = true
-		} else if _, hasWarm := u.warmChats[key]; hasWarm {
+		} else if warm, hasWarm := u.warmChats[key]; hasWarm && warm.hasTranscript() {
+			// A transcript kept warm from the last visit: an agent briefly hidden behind a
+			// subprocess. Every session leaves a warm chat behind, so a plain shell's (with no
+			// transcript) says nothing and the shell reopens in its terminal.
 			isAgent = true
 		} else if u.app.snapshots != nil {
 			if snap, ok := u.app.snapshots.LoadChat(key); ok && snap.Source == SourceJSONL && len(snap.Items) > 0 {

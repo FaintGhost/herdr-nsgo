@@ -129,4 +129,13 @@ func TestE2ERealCoreChatAndSwitcher(t *testing.T) {
 		t.Error("switcher: the command typed after switching reached alpha too")
 	}
 	h.Screenshot("e2e-chat-4-beta")
+
+	// Leaving a shell and coming back opens its terminal again, not an empty chat view.
+	h.Press("id:session-back-btn")
+	h.WaitFor("id:screen-home", 5*time.Second)
+	h.Press("id:session-row-local::" + beta)
+	h.WaitFor("id:screen-session", 5*time.Second)
+	if !appWaitUntil(h, 3*time.Second, func() bool { return ui.sessionMode.Get() == "vt" && h.Exists("id:vt-surface") }) {
+		t.Errorf("reopen: a shell came back in %q mode instead of its terminal", ui.sessionMode.Get())
+	}
 }
