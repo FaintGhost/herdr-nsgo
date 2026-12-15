@@ -288,7 +288,7 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 									func(cx *core.Scope, item func() Template, _ func() int) core.Node {
 										t0 := item()
 										return FilterPill(cx, a, "tpl-chip-"+t0.Name, func() string {
-											return item().Name
+											return templateChipLabel(item().Name)
 										}, func() bool {
 											return selectedTpl.Get() == item().Name
 										}, nil, func() {
@@ -317,6 +317,9 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 							inputField("new-session-cwd", "工作目录（可选，默认主目录）", "~/workspace/project", cwd.Get, func(v string) {
 								cwd.Set(v)
 								cwdOpen.Set(true)
+								// Until the machine answers, keep only what still matches, so a directory
+								// that no longer fits the typed path never lingers in the list.
+								cwdSuggestions.Set(narrowCwdSuggestions(cwdSuggestions.GetUntracked(), v))
 								refreshCwd()
 							}, true, func() {
 								cwdOpen.Set(true)
@@ -482,4 +485,14 @@ func cwdSuggestionList(cx *core.Scope, a *App, rows func() []cwdSuggestion, pick
 			),
 		},
 	}
+}
+
+// templateChipLabel names a launch template the way the rest of the app names its agent:
+// a template called exactly "claude" or "codex" reads Claude or Codex beside Shell. Any other
+// name is the user's own and shows as they wrote it.
+func templateChipLabel(name string) string {
+	if label := harnessDisplayName(name); label != "" {
+		return label
+	}
+	return name
 }

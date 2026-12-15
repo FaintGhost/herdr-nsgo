@@ -865,7 +865,9 @@ func SessionRowWithDivider(cx *core.Scope, a *App, itemFn func() AggregatedTermi
 
 // InlineApprovalCard renders a Quiet Studio "需要你" attention card with soft semantic border,
 // pal.Bg monospace command block, and one-tap Allow/Deny buttons ONLY when CanInlineApprove(term) passes.
-func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal, onOpen func(TermKey)) core.Node {
+// InlineApprovalCard is a session's attention card. inChat is true when the card sits inside that
+// session's own chat, where the open button switches to the terminal rather than to the chat.
+func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal, onOpen func(TermKey), inChat bool) core.Node {
 	initial := itemFn()
 	keyStr := initial.Key.String()
 	expandedAll := core.NewSignal(cx, false)
@@ -947,7 +949,8 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 								},
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FlexShrink: core.Shrink(1),
+										// The machine gives way before the session name does in a narrow column.
+										FlexShrink: core.Shrink(1000),
 										MinWidth:   core.Pt(0),
 										Color:      a.paletteOf(cx).TextMuted,
 										FontSize:   Tokens.FontMonoMeta,
@@ -1209,13 +1212,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 						},
 						Children: []core.Node{
 							core.Text{
-								ContentFunc: func() string {
-									t := itemFn().Terminal
-									if t.StateWord() == "blocked" && t.Status != nil && t.Status.Kind == "question" {
-										return "去聊天回答"
-									}
-									return "进入终端处理"
-								},
+								ContentFunc: func() string { return attentionOpenLabel(itemFn().Terminal, inChat) },
 								StyleFunc: func() core.Style {
 									return core.Style{
 										Color:      a.paletteOf(cx).Text,
@@ -1230,6 +1227,19 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 			},
 		},
 	}
+}
+
+// attentionOpenLabel names where an attention card's open button goes. A question opens the chat,
+// except inside that chat, where the button opens the terminal; everything else opens the terminal.
+func attentionOpenLabel(t Terminal, inChat bool) string {
+	question := t.StateWord() == "blocked" && t.Status != nil && t.Status.Kind == "question"
+	switch {
+	case question && inChat:
+		return "去终端回答"
+	case question:
+		return "去聊天回答"
+	}
+	return "进入终端处理"
 }
 
 // KeycapItem defines one terminal keycap on the single-row keycap bar.
@@ -1600,14 +1610,14 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 		}
 	}
 	var children []core.Node
-	// Sheet header: 18px title + circular 32x32 Lucide X close button (ui.Sheet renders the top drag handle)
+	// Sheet header: 18px title + circular 32x32 Lucide X close button (ui.Sheet renders the top drag handle),
+	// flush with the body's left and right edges so the title lines up with the labels under it.
 	children = append(children, core.View{
 		Style: core.Style{
 			FlexShrink:     core.NoShrink,
 			Direction:      core.Row,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifySpaceBetween,
-			Padding:        core.Symmetric(0, Tokens.Space1),
 		},
 		Children: []core.Node{
 			core.Text{

@@ -694,7 +694,7 @@ func TestInstantColdStartResumeAndModelPicker(t *testing.T) {
 	sess.Press("id:session-row-mac::t1")
 	_ = uiRef.activeChat.Get().RefreshSync(t.Context())
 	// Composer chip dynamically displays short model name from transcript!
-	sess.Find("text:Opus 4.7")
+	sess.Find("id:chat-model-selector >> text:Opus 4.7")
 
 	// Model picker opens in 0ms with instant Claude options (zero remote TUI wait)!
 	sess.Press("id:chat-model-selector")

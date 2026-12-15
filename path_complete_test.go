@@ -164,3 +164,26 @@ func TestNewSessionCwdSuggestions(t *testing.T) {
 		t.Fatalf("expected one listing per directory, got %d exec calls", n)
 	}
 }
+
+func TestNarrowCwdSuggestions(t *testing.T) {
+	rows := []cwdSuggestion{{Value: "~/workspace/"}, {Value: "~/Documents/"}, {Value: "/srv/api/", Recent: true}}
+	got := func(in string) []string {
+		var out []string
+		for _, r := range narrowCwdSuggestions(rows, in) {
+			out = append(out, r.Value)
+		}
+		return out
+	}
+	if g := got("~/wo"); !slices.Equal(g, []string{"~/workspace/"}) {
+		t.Fatalf("~/wo: %v", g)
+	}
+	if g := got("doc"); !slices.Equal(g, []string{"~/Documents/"}) {
+		t.Fatalf("doc: %v", g)
+	}
+	if g := got(""); len(g) != 3 {
+		t.Fatalf("empty input keeps all: %v", g)
+	}
+	if g := got("~/workspace/"); len(g) != 0 {
+		t.Fatalf("an exact match is not a suggestion: %v", g)
+	}
+}

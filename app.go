@@ -578,11 +578,16 @@ func (a *App) RefreshNotificationPermission() {
 	})
 }
 
+// RequestNotificationPermissionIfNeeded may run off the UI thread (NewApp calls it from a timer), so
+// the environment is read inside the posted func, where it cannot race a change of environment.
 func (a *App) RequestNotificationPermissionIfNeeded(force bool) {
-	if a.cx == nil || a.cx.Env().Simulated() {
+	if a.cx == nil {
 		return
 	}
 	a.post(func() {
+		if a.cx.Env().Simulated() {
+			return
+		}
 		a.cx.NotificationPermission(func(p core.NotificationPermission) {
 			a.post(func() {
 				a.notifPerm.Set(p)
@@ -2352,12 +2357,20 @@ func (a *App) SetVTColorScheme(s VTColorScheme) {
 	a.savePrefs()
 }
 
+// Font size bounds, in points, for the terminal and code text and for the chat body.
+const (
+	vtFontMin   float32 = 10
+	vtFontMax   float32 = 16
+	bodyFontMin float32 = 13
+	bodyFontMax float32 = 19
+)
+
 func (a *App) SetVTFontSize(sz float32) {
-	if sz < 10 {
-		sz = 10
+	if sz < vtFontMin {
+		sz = vtFontMin
 	}
-	if sz > 16 {
-		sz = 16
+	if sz > vtFontMax {
+		sz = vtFontMax
 	}
 	a.vtFontSize.Set(sz)
 	a.savePrefs()
@@ -2380,11 +2393,11 @@ func (a *App) SetMonoFont(f MonoFontPreset) {
 }
 
 func (a *App) SetBodyFontSize(sz float32) {
-	if sz < 13 {
-		sz = 13
+	if sz < bodyFontMin {
+		sz = bodyFontMin
 	}
-	if sz > 19 {
-		sz = 19
+	if sz > bodyFontMax {
+		sz = bodyFontMax
 	}
 	a.bodyFontSize.Set(sz)
 	a.savePrefs()

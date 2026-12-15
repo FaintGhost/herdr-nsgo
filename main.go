@@ -377,7 +377,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 															return core.View{
 																Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.All(Tokens.Space6)},
 																Children: []core.Node{
-																	EmptyStateCard(cx, app, "选择一个会话开始查看", "点击左侧任意会话即可在此实时查看对话流与完整 VT 终端。", "", "", nil),
+																	EmptyStateCard(cx, app, "选一个会话", "点左侧的会话，就能在这里看对话和终端。", "", "", nil),
 																},
 															}
 														},

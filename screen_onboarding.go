@@ -127,7 +127,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 												},
 											},
 											core.Text{
-												Content: "直连多台运行 herdr-core 的开发机，在手机上实时看完整 VT 终端、审批 Agent 权限并随时下发任务。",
+												Content: "在手机上直连运行 herdr-core 的电脑：看终端、批准 Agent 的权限请求、随时派任务。",
 												StyleFunc: func() core.Style {
 													pal := a.paletteOf(cx)
 													return core.Style{
@@ -156,7 +156,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 												InsetDivider(cx, a, 50),
 												stepRow("2", "授权本机 ed25519 公钥（或直接填密码）", "点击下方一键复制命令在远端执行即可免密连接；也可以直接在表单填 SSH 密码登录。"),
 												InsetDivider(cx, a, 50),
-												stepRow("3", "填写主机地址", "支持同时添加多台独立实例，客户端会自动按 CoreID 去重并保留直连优先。"),
+												stepRow("3", "填写主机地址", "可以添加多台。同一台机器用不同地址添加，会话也不会重复显示，优先走直连。"),
 											}),
 										},
 									},
