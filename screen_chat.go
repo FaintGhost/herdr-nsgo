@@ -481,16 +481,19 @@ func RenderChatSessionWithCallbacks(
 							core.Show{
 								When: func() bool { return chatCtrl.Source() != SourceLoading && chatCtrl.itemCount() == 0 },
 								Then: func(cx *core.Scope) core.Node {
-									body := "你可以直接在下方悬浮输入框发送指令开启对话，或切回「终端」查看原始屏幕。"
+									// The title says which of three cases this is: an agent with nothing said yet,
+									// a shell (which never keeps a conversation), or an agent whose transcript
+									// cannot be found (the body says why).
+									title, body := "还没有对话", "在下面发一条消息开始，或切到「终端」看原始屏幕。"
 									if isPlainTerminal(termFn()) {
-										body = "Shell 不记对话，发出的命令和输出都在「终端」里。"
+										title, body = "Shell 没有对话记录", "Shell 不记对话，发出的命令和输出都在「终端」里。"
 									} else if reason := chatCtrl.NoTranscriptReason(); reason != "" {
-										body = reason
+										title, body = "看不到对话记录", reason
 									}
 									return EmptyStateCard(
 										cx,
 										a,
-										"当前暂无结构化对话记录",
+										title,
 										body,
 										"chat-empty-switch-vt",
 										"切到终端视图",
@@ -631,6 +634,10 @@ func RenderChatSessionWithCallbacks(
 			// Floating Glass Scroll-to-Bottom button (stays clear of the floating composer)
 			core.Show{
 				When: func() bool {
+					// A search with no matches leaves nothing to scroll to.
+					if query() != "" && len(matches()) == 0 {
+						return false
+					}
 					return chatCtrl.scrolledUp != nil && chatCtrl.scrolledUp.Get()
 				},
 				Then: func(cx *core.Scope) core.Node {
