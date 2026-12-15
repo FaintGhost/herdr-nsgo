@@ -18,6 +18,8 @@ import (
 const (
 	chatInitialVisibleItems = 36
 	chatVisibleStepItems    = 50
+	// chatEarlierPrefetchScreens is how many screens from the top scrolling up starts paging in earlier turns.
+	chatEarlierPrefetchScreens = 1.5
 )
 
 type activeDiffModal struct {
@@ -138,6 +140,35 @@ func RenderChatSessionWithCallbacks(
 	filteredItems := func() []ChatTurnItem {
 		return matches()[hiddenLocalCount():]
 	}
+	// showEarlier reveals the next page of older turns: cached ones at once, then older lines of the
+	// transcript. The reader's place is kept by followAfterLayout.
+	showEarlier := func() {
+		buffered := hiddenLocalCount() > 0
+		limit := windowLimit()
+		limit.Set(limit.Get() + chatVisibleStepItems)
+		if !buffered {
+			chatCtrl.LoadOlder()
+		}
+	}
+	// Scrolling up near the top pages earlier turns in on its own, before the reader reaches the end
+	// of what is shown, so reading back never stops at a button.
+	var lastAutoEarlier time.Time
+	autoEarlier := func(ev core.ScrollEvent) {
+		if ev.Stale || ev.ContentSize.Height <= ev.Size.Height || ev.Offset.Y > ev.Size.Height*chatEarlierPrefetchScreens {
+			return
+		}
+		if chatCtrl.scrolledUp == nil || !chatCtrl.scrolledUp.Get() && !chatCtrl.readerScrolling {
+			return // only a reader's own scrolling, not a layout that put the top in view
+		}
+		if chatCtrl.IsLoadingOlder() || (hiddenLocalCount() == 0 && !chatCtrl.HasOlder()) {
+			return
+		}
+		if time.Since(lastAutoEarlier) < 300*time.Millisecond {
+			return
+		}
+		lastAutoEarlier = time.Now()
+		showEarlier()
+	}
 	windowEdges = func() (string, string, int) {
 		vis := filteredItems()
 		if len(vis) == 0 {
@@ -215,6 +246,7 @@ func RenderChatSessionWithCallbacks(
 					if !ev.Stale && chatCtrl.scrolledUp != nil && distanceFromLatest(ev) <= 2 {
 						chatCtrl.scrolledUp.Set(false)
 					}
+					autoEarlier(ev)
 				},
 				OnScrollDragStart: func(core.ScrollEvent) { chatCtrl.readerScrolling = true },
 				OnScrollEnd:       readerCameToRest,
@@ -452,13 +484,7 @@ func RenderChatSessionWithCallbacks(
 										return fmt.Sprintf("↑ 加载更早对话（剩余 %d 行）", chatCtrl.OlderRemaining())
 									}, ActionSecondary, func() {
 										animateSpringLayout(cx)
-										buffered := hiddenLocalCount() > 0
-										limit := windowLimit()
-										limit.Set(limit.Get() + chatVisibleStepItems)
-										if buffered {
-											return
-										}
-										chatCtrl.LoadOlder()
+										showEarlier()
 									})
 								},
 							},
@@ -960,6 +986,10 @@ func deliveryBadge(cx *core.Scope, a *App, chat *ChatSessionController, id strin
 		case msg.unconfirmed:
 			return "尚未确认送达"
 		case msg.mode == string(chatQueue):
+			switch termFn().Terminal.StateWord() {
+			case "working", "blocked":
+				return "已排队 · 这一轮做完后处理"
+			}
 			return "排队 · 待确认"
 		case msg.mode == string(chatSteer):
 			return "插队 · 待确认"

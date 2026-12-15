@@ -221,8 +221,9 @@ func TestChatSearchWindow(t *testing.T) {
 	if len(h.Query("id:chat-user-turn-0")) != 0 || len(h.Query("id:chat-load-older-btn")) == 0 {
 		t.Fatal("a broad search mounted every match instead of paging")
 	}
+	// Scrolling up to the top pages the earlier matches in.
 	h.Scroll("id:chat-transcript-scroll", -10000)
-	h.Press("id:chat-load-older-btn")
+	h.Advance(time.Second)
 	h.Find("id:chat-user-turn-0")
 	h.Post(func() { ctrl.searchQuery.Set("turn-0") })
 	h.Settle()
