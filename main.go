@@ -56,6 +56,8 @@ type uiController struct {
 	warmChats     map[TermKey]*ChatSessionController
 	warmOrder     []TermKey
 	pendingAttach func() // chat mode's deferred first VT attach until it fires; the switch to the terminal fires it early
+	// pageDepthShown is the depth (pageDepth) of the full-screen page last shown, to tell going deeper from going back.
+	pageDepthShown int
 
 	// Off-UI-thread prefetched transcripts for child sub-sessions / parent session.
 	prefetchMu    sync.Mutex
@@ -325,26 +327,38 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 				When: func() bool { return u.subPage.Get() != "" },
 				Then: func(cx *core.Scope) core.Node {
 					return core.Dynamic(func(cx *core.Scope) core.Node {
-						switch u.subPage.Get() {
+						page := u.subPage.Get()
+						depth := pageDepth(page)
+						enter := pageEnter(cx, depth >= u.pageDepthShown)
+						u.pageDepthShown = depth
+						var screen core.Node
+						switch page {
 						case "tokens":
-							return u.tokensGalleryScreen(cx)
+							screen = u.tokensGalleryScreen(cx)
 						case "settings-theme":
-							return u.settingsThemeScreen(cx)
+							screen = u.settingsThemeScreen(cx)
 						case "settings-fonts":
-							return u.settingsFontsScreen(cx)
+							screen = u.settingsFontsScreen(cx)
 						case "settings-snippets":
-							return u.settingsSnippetsScreen(cx)
+							screen = u.settingsSnippetsScreen(cx)
 						case "settings-key":
-							return u.settingsKeyScreen(cx)
+							screen = u.settingsKeyScreen(cx)
 						case "settings-hosts":
-							return u.settingsHostsScreen(cx)
+							screen = u.settingsHostsScreen(cx)
 						default:
-							return u.settingsScreen(cx)
+							screen = u.settingsScreen(cx)
 						}
+						return pageLayer(cx, enter, screen)
 					})
 				},
 				Else: func(cx *core.Scope) core.Node {
-					return core.Show{
+					// Back from Settings, the tabs come in from the left; at launch they are just there.
+					var enter *core.AnimatedStyle
+					if u.pageDepthShown > 0 {
+						enter = pageEnter(cx, false)
+					}
+					u.pageDepthShown = 0
+					return pageLayer(cx, enter, core.Show{
 						When: func() bool { return !hasAnyInstance() },
 						Then: func(cx *core.Scope) core.Node { return u.onboardingScreen(cx) },
 						Else: func(cx *core.Scope) core.Node {
@@ -402,15 +416,15 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 								},
 							}
 						},
-					}
+					})
 				},
 			},
 			// Modal sheets layer
-			core.Show{
+			core.Presence{
 				When: u.showNewSession.Get,
 				Then: func(cx *core.Scope) core.Node { return u.newSessionSheet(cx) },
 			},
-			core.Show{
+			core.Presence{
 				When: u.showAddInstance.Get,
 				Then: func(cx *core.Scope) core.Node { return u.addInstanceModal(cx) },
 			},

@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 )
@@ -514,6 +515,7 @@ func FilterPill(cx *core.Scope, a *App, testID string, labelFn func() string, ac
 				Background:   bg,
 				BorderWidth:  bw,
 				BorderColor:  bc,
+				Transition:   motionSelect,
 			}
 		},
 		Children: func() []core.Node {
@@ -1610,14 +1612,14 @@ func SheetListRowFunc(cx *core.Scope, a *App, testID string, titleFn, valueFn fu
 }
 
 // SheetModal renders a unified Quiet Studio bottom sheet (20px top radius, drag handle, circular X close button).
-func SheetModal(cx *core.Scope, a *App, testID, title, closeTestID string, onClose func(), body []core.Node) ui.Sheet {
+func SheetModal(cx *core.Scope, a *App, testID, title, closeTestID string, onClose func(), body []core.Node) base.Sheet {
 	return SheetModalFixed(cx, a, testID, title, closeTestID, onClose, nil, body, nil)
 }
 
 // SheetModalFixed renders a Quiet Studio bottom sheet with optional pinned header and footer regions
 // outside the scrollable body, disabling panel-wide CloseOnSwipe so Android nested core.Scroll
 // never loses vertical touch gestures to a parent pan handler.
-func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, onClose func(), header, body, footer []core.Node) ui.Sheet {
+func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, onClose func(), header, body, footer []core.Node) base.Sheet {
 	closeFn := func() {
 		if onClose != nil {
 			onClose()
@@ -1705,15 +1707,41 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 			Children: footer,
 		})
 	}
-	return ui.Sheet{
-		Open:         func() bool { return true },
-		OnClose:      closeFn,
-		CloseOnSwipe: false,
-		Label:        title,
-		TestID:       testID,
-		StyleFunc: func() core.Style {
+	// The sheet stays open while its branch is shown. Mounted in a core.Presence, a branch that leaves
+	// (its signal set false, from the close button, a row, back or the backdrop) closes the sheet first:
+	// the panel slides down and the backdrop fades before the branch goes. Under a plain core.Show the
+	// branch, and the sheet, go at once.
+	open := core.NewSignal(cx, true)
+	var exitDone func()
+	finishExit := func() {
+		if d := exitDone; d != nil {
+			exitDone = nil
+			d()
+		}
+	}
+	cx.OnExit(func(done func()) {
+		exitDone = done
+		open.Set(false)
+		// The sheet reports its close once its motion ends; never hold the branch past it.
+		cx.AfterFunc(sheetExitGrace, finishExit)
+	})
+	env := cx.Env()
+	return base.Sheet{
+		Open: open.Get,
+		OnOpenChange: func(o bool, _ base.Reason) {
+			if !o {
+				closeFn()
+			}
+		},
+		OnClose:       finishExit,
+		CloseOnSwipe:  false,
+		Label:         title,
+		TestID:        testID,
+		BackdropStyle: core.Style{Background: ui.Black(0.4)},
+		PopupStyleFunc: func() core.Style {
 			pal := a.paletteOf(cx)
 			return core.Style{
+				Padding:   core.Edges{Top: 8, Right: 16, Bottom: env.SafeArea().Bottom + 16, Left: 16},
 				Width:     core.Pct(100),
 				MaxWidth:  core.Pt(560),
 				MaxHeight: core.Pct(84),
@@ -1730,9 +1758,16 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 				PaddingEnv: core.EnvEdges{Bottom: core.EnvKeyboard},
 			}
 		},
-		Children: children,
+		// The drag handle, as ui.Sheet draws it.
+		Children: append([]core.Node{core.View{
+			Style:     core.Style{Width: core.Pt(36), Height: core.Pt(5), CornerRadius: 3, AlignSelf: core.AlignCenter},
+			StyleFunc: ui.Filled(ui.ColorsOf(cx).Border),
+		}}, children...),
 	}
 }
+
+// sheetExitGrace bounds how long a leaving sheet's branch waits for the sheet's own close (200 ms).
+const sheetExitGrace = 400 * time.Millisecond
 
 // SyncStatusBanner is the connecting/syncing indicator shown during cold start or a foreground
 // resume, so the app never looks frozen while SSH/RPC catches up. It lives in the top header,

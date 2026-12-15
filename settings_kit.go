@@ -155,6 +155,7 @@ func settingsSegmented(cx *core.Scope, a *App, full bool, options ...settingsOpt
 					JustifyContent: core.JustifyCenter,
 					Padding:        core.Symmetric(core.Points(6), core.Points(12)),
 					CornerRadius:   Tokens.RadiusCtrl - 2,
+					Transition:     motionSelect,
 				}
 				if full {
 					st.FlexGrow, st.FlexBasis = 1, core.Pt(0)

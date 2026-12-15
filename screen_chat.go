@@ -665,7 +665,7 @@ func RenderChatSessionWithCallbacks(
 				},
 			},
 			// Swipe-dismissable Fullscreen Diff Sheet (official NSGo ui/diff + ui.Sheet)
-			core.Show{
+			core.Presence{
 				When: func() bool { return diffSheet.Get() != nil },
 				Then: func(cx *core.Scope) core.Node {
 					modal := diffSheet.Get()

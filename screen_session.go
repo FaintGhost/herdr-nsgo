@@ -158,6 +158,18 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 	curST := func() *SessionTerminal { return u.activeTerm.Get() }
 	curChat := func() *ChatSessionController { return u.activeChat.Get() }
 	isChatMode := func() bool { return u.sessionMode.Get() == "chat" }
+	// A switch between 聊天 and 终端 in the same session animates the view that comes in; opening a
+	// session, or moving to another one, does not.
+	modeAnim := newModeSwap(cx)
+	modeStyle := modeAnim.style()
+	modeSeen, modeSeenKey, modeSeenChat := false, TermKey{}, false
+	cx.Effect(func() {
+		k, chat := curKey(), isChatMode()
+		if modeSeen && k == modeSeenKey && chat != modeSeenChat {
+			modeAnim.play(cx, !chat)
+		}
+		modeSeen, modeSeenKey, modeSeenChat = true, k, chat
+	})
 
 	searchChat := func() *ChatSessionController {
 		if sc := u.subagentChat.Get(); sc != nil {
@@ -1224,6 +1236,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 								Left:          core.Pt(0),
 								PointerEvents: core.PointerEventsAuto,
 								ZIndex:        2,
+								Animated:      modeStyle,
 							}
 						},
 						Children: []core.Node{
@@ -1267,6 +1280,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 								Left:          core.Pt(0),
 								PointerEvents: core.PointerEventsAuto,
 								ZIndex:        2,
+								Animated:      modeStyle,
 							}
 						},
 						Children: []core.Node{
@@ -1631,7 +1645,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				return mobileAgentPicker(cx, a, curTerm(), latestTranscriptModel(), selector.Get() == "思考强度", func() { selector.Set("") })
 			}},
 			// Quiet Studio Quick Session Switcher Sheet (grouped GroupCards: 需要你 -> 运行中 -> 空闲与在线)
-			core.Show{
+			core.Presence{
 				When: showSwitcher.Get,
 				Then: func(cx *core.Scope) core.Node {
 					all := a.aggTerms.Get()
@@ -1754,7 +1768,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					}, body)
 				},
 			},
-			core.Show{When: func() bool { return showAttachments.Get() && attachmentKey == curKey() && isChatMode() }, Then: func(sheet *core.Scope) core.Node {
+			core.Presence{When: func() bool { return showAttachments.Get() && attachmentKey == curKey() && isChatMode() }, Then: func(sheet *core.Scope) core.Node {
 				key := attachmentKey
 				close := func() { showAttachments.Set(false) }
 				expandLabel := "展开长文编辑"
@@ -1824,14 +1838,14 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					}),
 				})
 			}},
-			core.Show{When: func() bool { return showVoice.Get() != (TermKey{}) && showVoice.Get() == curKey() }, Then: func(cx *core.Scope) core.Node {
+			core.Presence{When: func() bool { return showVoice.Get() != (TermKey{}) && showVoice.Get() == curKey() }, Then: func(cx *core.Scope) core.Node {
 				return dictationSheet(cx, a, curKey(), func() { showVoice.Set(TermKey{}) })
 			}},
-			core.Show{When: func() bool { return muxKey.Get() != (TermKey{}) && muxKey.Get() == curKey() && !isChatMode() }, Then: func(cx *core.Scope) core.Node {
+			core.Presence{When: func() bool { return muxKey.Get() != (TermKey{}) && muxKey.Get() == curKey() && !isChatMode() }, Then: func(cx *core.Scope) core.Node {
 				return muxControls(cx, a, curTerm().Terminal.Labels[muxKindLabel], curKey(), func() { muxKey.Set(TermKey{}) })
 			}},
 			// Snippets bottom sheet
-			core.Show{
+			core.Presence{
 				When: showSnippets.Get,
 				Then: func(cx *core.Scope) core.Node {
 					return SheetModal(cx, a, "sheet-snippets", "语音与常用短语", "sheet-snippets-close", func() {
@@ -1919,14 +1933,14 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					})
 				},
 			},
-			core.Show{When: func() bool { return projectKey.Get() != (TermKey{}) && projectKey.Get() == curKey() }, Then: func(cx *core.Scope) core.Node {
+			core.Presence{When: func() bool { return projectKey.Get() != (TermKey{}) && projectKey.Get() == curKey() }, Then: func(cx *core.Scope) core.Node {
 				return projectSheet(cx, a, curTerm(), func() { projectKey.Set(TermKey{}) })
 			}},
-			core.Show{When: func() bool { return previewKey.Get() != (TermKey{}) && previewKey.Get() == curKey() }, Then: func(cx *core.Scope) core.Node {
+			core.Presence{When: func() bool { return previewKey.Get() != (TermKey{}) && previewKey.Get() == curKey() }, Then: func(cx *core.Scope) core.Node {
 				return browserPreviewSheet(cx, a, curKey(), func() { previewKey.Set(TermKey{}) })
 			}},
 			// Quiet Studio Tools / Links / Lifecycle bottom sheet (GroupCard + SheetListRow, Search entry included)
-			core.Show{
+			core.Presence{
 				When: showTools.Get,
 				Then: func(cx *core.Scope) core.Node {
 					var links []string
@@ -2102,6 +2116,7 @@ func sessionModeSegmentBtn(cx *core.Scope, a *App, testID, label string, activeF
 				Background:     bg,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
+				Transition:     motionSelect,
 			}
 		},
 		Children: []core.Node{

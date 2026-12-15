@@ -642,7 +642,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 				})
 			},
 		},
-		core.Show{
+		core.Presence{
 			When: confirmAuthorize.Get,
 			Then: func(cx *core.Scope) core.Node {
 				return SheetModal(cx, a, "authorize-confirm", "授权这台手机？", "authorize-close", func() { confirmAuthorize.Set(false) }, []core.Node{

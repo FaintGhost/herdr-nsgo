@@ -99,7 +99,7 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 	})
 
 	closeConfirm := func() { confirming.Set(false) }
-	dialog := core.Show{When: confirming.Get, Then: func(cx *core.Scope) core.Node {
+	dialog := core.Presence{When: confirming.Get, Then: func(cx *core.Scope) core.Node {
 		return SheetModal(cx, a, "key-regenerate-dialog", "重新生成密钥？", "key-regenerate-close", closeConfirm, []core.Node{
 			core.Text{Content: "旧密钥会作废，所有机器都要重新授权这台手机，之前复制过的授权命令也不再有效。", StyleFunc: func() core.Style {
 				return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption + 0.5}
