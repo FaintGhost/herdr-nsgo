@@ -18,6 +18,8 @@ import (
 const (
 	chatInitialVisibleItems = 36
 	chatVisibleStepItems    = 50
+	// chatEarlierPrefetchScreens is how many screens from the top scrolling up starts paging in earlier turns.
+	chatEarlierPrefetchScreens = 1.5
 )
 
 type activeDiffModal struct {
@@ -138,6 +140,35 @@ func RenderChatSessionWithCallbacks(
 	filteredItems := func() []ChatTurnItem {
 		return matches()[hiddenLocalCount():]
 	}
+	// showEarlier reveals the next page of older turns: cached ones at once, then older lines of the
+	// transcript. The reader's place is kept by followAfterLayout.
+	showEarlier := func() {
+		buffered := hiddenLocalCount() > 0
+		limit := windowLimit()
+		limit.Set(limit.Get() + chatVisibleStepItems)
+		if !buffered {
+			chatCtrl.LoadOlder()
+		}
+	}
+	// Scrolling up near the top pages earlier turns in on its own, before the reader reaches the end
+	// of what is shown, so reading back never stops at a button.
+	var lastAutoEarlier time.Time
+	autoEarlier := func(ev core.ScrollEvent) {
+		if ev.Stale || ev.ContentSize.Height <= ev.Size.Height || ev.Offset.Y > ev.Size.Height*chatEarlierPrefetchScreens {
+			return
+		}
+		if chatCtrl.scrolledUp == nil || !chatCtrl.scrolledUp.Get() && !chatCtrl.readerScrolling {
+			return // only a reader's own scrolling, not a layout that put the top in view
+		}
+		if chatCtrl.IsLoadingOlder() || (hiddenLocalCount() == 0 && !chatCtrl.HasOlder()) {
+			return
+		}
+		if time.Since(lastAutoEarlier) < 300*time.Millisecond {
+			return
+		}
+		lastAutoEarlier = time.Now()
+		showEarlier()
+	}
 	windowEdges = func() (string, string, int) {
 		vis := filteredItems()
 		if len(vis) == 0 {
@@ -215,6 +246,7 @@ func RenderChatSessionWithCallbacks(
 					if !ev.Stale && chatCtrl.scrolledUp != nil && distanceFromLatest(ev) <= 2 {
 						chatCtrl.scrolledUp.Set(false)
 					}
+					autoEarlier(ev)
 				},
 				OnScrollDragStart: func(core.ScrollEvent) { chatCtrl.readerScrolling = true },
 				OnScrollEnd:       readerCameToRest,
@@ -452,13 +484,7 @@ func RenderChatSessionWithCallbacks(
 										return fmt.Sprintf("↑ 加载更早对话（剩余 %d 行）", chatCtrl.OlderRemaining())
 									}, ActionSecondary, func() {
 										animateSpringLayout(cx)
-										buffered := hiddenLocalCount() > 0
-										limit := windowLimit()
-										limit.Set(limit.Get() + chatVisibleStepItems)
-										if buffered {
-											return
-										}
-										chatCtrl.LoadOlder()
+										showEarlier()
 									})
 								},
 							},
@@ -960,6 +986,10 @@ func deliveryBadge(cx *core.Scope, a *App, chat *ChatSessionController, id strin
 		case msg.unconfirmed:
 			return "尚未确认送达"
 		case msg.mode == string(chatQueue):
+			switch termFn().Terminal.StateWord() {
+			case "working", "blocked":
+				return "已排队 · 这一轮做完后处理"
+			}
 			return "排队 · 待确认"
 		case msg.mode == string(chatSteer):
 			return "插队 · 待确认"
@@ -1016,8 +1046,20 @@ func isPlainTerminal(at AggregatedTerminal) bool {
 	return at.Terminal.Address != "" && !IsAgentTerminal(at.Terminal)
 }
 
+// userBubbleHeader names who wrote a user-role turn when it was not the person: a child
+// session's report or a background task's notice. It is empty for their own words.
+func userBubbleHeader(it ChatTurnItem) string {
+	switch {
+	case it.Notice != "":
+		return it.Notice
+	case it.FromAgent != "":
+		return "子会话汇报 · " + it.FromAgent
+	}
+	return ""
+}
+
 func chatItemMatchesQuery(it ChatTurnItem, q string) bool {
-	if strings.Contains(strings.ToLower(it.Text), q) || strings.Contains(strings.ToLower(it.FromAgent), q) {
+	if strings.Contains(strings.ToLower(it.Text), q) || strings.Contains(strings.ToLower(userBubbleHeader(it)), q) {
 		return true
 	}
 	for _, tc := range it.Tools {
@@ -1054,8 +1096,10 @@ func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionControlle
 				Style: core.Style{Width: core.Pct(100), Padding: core.Edges{Left: 32}, AlignItems: core.AlignEnd, Gap: core.Points(4), Animated: arrive},
 				Children: []core.Node{
 					core.View{
-						Selectable: true,
-						Style:      core.Style{Animated: arriveScale},
+						TestID:      "chat-user-bubble-" + it0.ID,
+						Selectable:  !pickTextByLongPress,
+						OnLongPress: func(core.PressEvent) { a.openTextPick(cx, "选择文字", itemFn().Text, false) },
+						Style:       core.Style{Animated: arriveScale},
 						StyleFunc: func() core.Style {
 							pal := a.paletteOf(cx)
 							return core.Style{
@@ -1072,12 +1116,13 @@ func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionControlle
 						},
 						Children: []core.Node{
 							core.Show{
-								When: func() bool { return itemFn().FromAgent != "" },
+								When: func() bool { return userBubbleHeader(itemFn()) != "" },
 								Then: func(cx *core.Scope) core.Node {
 									return core.Text{
+										TestID:      "chat-user-header-" + it0.ID,
 										MaxLines:    1,
 										Selectable:  core.SelectableOff,
-										ContentFunc: func() string { return "子会话汇报 · " + itemFn().FromAgent },
+										ContentFunc: func() string { return userBubbleHeader(itemFn()) },
 										StyleFunc: func() core.Style {
 											pal := a.paletteOf(cx)
 											return core.Style{
@@ -1091,7 +1136,7 @@ func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionControlle
 								},
 							},
 							core.Text{
-								Selectable:  core.SelectableOn,
+								Selectable:  chatSelectable(),
 								ContentFunc: func() string { return itemFn().Text },
 								StyleFunc: func() core.Style {
 									pal := a.paletteOf(cx)
@@ -1596,11 +1641,12 @@ func renderChatToolGroup(
 																if lang := toolOutputLanguage(tc); lang != "" {
 																	return core.Scroll{
 																		Style: core.Style{MaxHeight: core.Pt(240), FlexShrink: core.Shrink(1)},
-																		Children: []core.Node{
-																			ui.TextView{
+																		Children: []core.Node{core.View{
+																			OnLongPress: func(core.PressEvent) { a.openTextPick(cx, "工具输出", getTC().Output, true) },
+																			Children: []core.Node{ui.TextView{
 																				MarkdownFunc: func() string { return fencedCodeMarkdown(lang, getTC().Output) },
 																				Highlighter:  highlighter,
-																				Selectable:   true,
+																				Selectable:   !pickTextByLongPress,
 																				Options:      textview.Options{NoMath: true, NoHTML: true},
 																				StyleOf: func(part textview.Part) core.Style {
 																					pal := a.paletteOf(cx)
@@ -1619,16 +1665,18 @@ func renderChatToolGroup(
 																				CodeBlockActions: []textview.CodeAction{
 																					{ID: textview.CopyAction, Label: "复制"},
 																				},
-																			},
+																			}}},
 																		},
 																	}
 																}
 															}
 															return core.View{
-																Selectable: true,
+																TestID:      "chat-tool-output",
+																Selectable:  !pickTextByLongPress,
+																OnLongPress: func(core.PressEvent) { a.openTextPick(cx, "工具输出", getTC().Output, true) },
 																Children: []core.Node{
 																	core.Text{
-																		Selectable: core.SelectableOn,
+																		Selectable: chatSelectable(),
 																		ContentFunc: func() string {
 																			curOut := getTC().Output
 																			if curOut == "" {
@@ -1684,14 +1732,15 @@ func renderChatAssistantCard(
 	cardID := itemFn().ID
 
 	return core.View{TestID: "chat-assistant-" + cardID,
-		Style: core.Style{MinWidth: core.Pt(0), Gap: 4, Padding: core.Edges{Top: 4, Bottom: 6}},
+		OnLongPress: func(core.PressEvent) { a.openTextPick(cx, "选择文字", itemFn().Text, false) },
+		Style:       core.Style{MinWidth: core.Pt(0), Gap: 4, Padding: core.Edges{Top: 4, Bottom: 6}},
 		Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				isStreaming := streamingFn != nil && streamingFn()
 				return ui.TextView{
 					MarkdownFunc: func() string { return itemFn().Text },
 					Highlighter:  highlighter,
-					Selectable:   true,
+					Selectable:   !pickTextByLongPress,
 					Options:      textview.Options{Streaming: isStreaming},
 					StyleOf: func(part textview.Part) core.Style {
 						pal := a.paletteOf(cx)

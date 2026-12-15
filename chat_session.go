@@ -1059,10 +1059,14 @@ type transcriptBoundary struct {
 
 type optimisticMsg struct {
 	transcriptBoundary
-	id              string
-	text            string
-	mode            string
-	submittedAt     time.Time // the transport returned, not an acknowledgement from the agent
+	id          string
+	text        string
+	mode        string
+	submittedAt time.Time // the transport returned, not an acknowledgement from the agent
+	// heldAt is the last time a queued message was seen waiting behind the agent's running turn.
+	// The agent writes a queued message to its transcript only when it takes it up, so the wait for
+	// that echo starts when the turn is over, not when the message was typed.
+	heldAt          time.Time
 	unconfirmed     bool
 	promoting       bool
 	promotionFailed bool
@@ -1654,6 +1658,7 @@ func (c *ChatSessionController) StartLoop() {
 }
 
 func (c *ChatSessionController) shouldPollWorking() bool {
+	busy := c.agentBusy()
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
@@ -1666,9 +1671,17 @@ func (c *ChatSessionController) shouldPollWorking() bool {
 	// A transport receipt alone must not spin forever or keep a dead link polling forever.
 	changed := false
 	hasOpt := c.pendingReply.id != ""
+	now := time.Now()
 	for i := range c.optimistic {
 		msg := &c.optimistic[i]
-		if !msg.submittedAt.IsZero() && !msg.unconfirmed && time.Since(msg.submittedAt) >= deliveryCheckDelay {
+		if busy && msg.mode == string(chatQueue) && !msg.unconfirmed && !msg.submittedAt.IsZero() {
+			msg.heldAt = now
+		}
+		waitFrom := msg.submittedAt
+		if msg.heldAt.After(waitFrom) {
+			waitFrom = msg.heldAt
+		}
+		if !msg.submittedAt.IsZero() && !msg.unconfirmed && now.Sub(waitFrom) >= deliveryCheckDelay {
 			msg.unconfirmed = true
 			changed = true
 		}
@@ -1986,7 +1999,7 @@ func (c *ChatSessionController) receiptRangeLocked(it ChatTurnItem) (int, int) {
 func (c *ChatSessionController) reconcileReceiptsLocked() {
 	if c.source == SourceJSONL && len(c.optimistic) > 0 {
 		for _, it := range c.parsedItems {
-			if it.Role != RoleUser || it.FromAgent != "" || c.usedReceipts[it.SourceLine] {
+			if it.Role != RoleUser || it.FromAgent != "" || it.Notice != "" || c.usedReceipts[it.SourceLine] {
 				continue
 			}
 			start, end := c.receiptRangeLocked(it)
@@ -2744,4 +2757,18 @@ func isOffsetPastEOF(err error, requestedOffset int) bool {
 		return false
 	}
 	return strings.Contains(rpcErr.Message, "the file has") && requestedOffset > 0
+}
+
+// agentBusy reports whether the session's agent is in a turn (or waiting on the user inside one),
+// so a message queued behind that turn is still waiting its turn.
+func (c *ChatSessionController) agentBusy() bool {
+	if c.backend == nil {
+		return false
+	}
+	at, ok := c.backend.FindTerminal(c.currentKey())
+	if !ok {
+		return false
+	}
+	st := at.Terminal.StateWord()
+	return st == "working" || st == "blocked"
 }

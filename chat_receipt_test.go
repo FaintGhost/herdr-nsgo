@@ -213,3 +213,37 @@ func TestDeliveryPreviewUI(t *testing.T) {
 		t.Fatal("unconfirmed preview offers success or steering")
 	}
 }
+
+// A message queued behind a running Claude turn shows up in the transcript only when Claude takes it
+// up. Zhang saw such a message marked 尚未确认送达 while the turn was still running: the wait for
+// its echo must start when the turn is over.
+func TestDeliveryQueuedWaitsForTheTurn(t *testing.T) {
+	key := TermKey{InstanceID: "test", Addr: "t1"}
+	be := &fakeTranscriptBackend{terms: map[TermKey]AggregatedTerminal{
+		key: {Key: key, Terminal: Terminal{Address: "t1", State: "working", Argv: []string{"claude"}}},
+	}}
+	c := NewChatSessionController(nil, key, be, nil, nil)
+	defer c.Close()
+	c.source = SourceJSONL
+	id := c.beginChatSend("1 加 然后跑", string(chatQueue))
+	c.confirmSubmission(id)
+	c.optimistic[0].submittedAt = time.Now().Add(-3 * time.Minute)
+	c.shouldPollWorking()
+	if msg, _ := c.pendingDelivery(id); msg.unconfirmed {
+		t.Fatal("a message queued behind a running turn was marked unconfirmed")
+	}
+	be.mu.Lock()
+	be.terms[key] = AggregatedTerminal{Key: key, Terminal: Terminal{Address: "t1", State: "idle", Argv: []string{"claude"}}}
+	be.mu.Unlock()
+	c.shouldPollWorking()
+	if msg, _ := c.pendingDelivery(id); msg.unconfirmed {
+		t.Fatal("unconfirmed the moment the turn ended, before Claude could record the message")
+	}
+	c.mu.Lock()
+	c.optimistic[0].heldAt = time.Now().Add(-20 * time.Second)
+	c.mu.Unlock()
+	c.shouldPollWorking()
+	if msg, _ := c.pendingDelivery(id); !msg.unconfirmed {
+		t.Fatal("still waiting long after the turn ended with no echo")
+	}
+}
