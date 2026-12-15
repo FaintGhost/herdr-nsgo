@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/ui"
 )
 
 // Motion follows the "有分量的弹性" direction chosen on the motion-direction board: every spring
@@ -81,3 +82,101 @@ const (
 	motionContentDelay = 120 * time.Millisecond
 	motionContentFade  = 160 * time.Millisecond
 )
+
+// Full-screen pages (Settings and its pages) change by a short sideways shift with a fade, as
+// Material's shared axis: the page you go to comes in from the right, the one you go back to from the
+// left, so the direction says which way you went.
+const (
+	motionPageResponse = 380 * time.Millisecond
+	motionPageShift    = 28.0 // points
+	motionPageFade     = 200 * time.Millisecond
+)
+
+var motionPageSpring = springFor(motionPageResponse)
+
+// pageDepth is how deep a full-screen page sits: the tabs 0, Settings 1, a page of Settings 2.
+func pageDepth(page string) int {
+	switch page {
+	case "":
+		return 0
+	case "settings":
+		return 1
+	default:
+		return 2
+	}
+}
+
+// pageEnter brings a page in: from the right when it is deeper than the page it replaces, from the
+// left when it is shallower. With reduced motion it is simply there.
+func pageEnter(cx *core.Scope, deeper bool) *core.AnimatedStyle {
+	if cx == nil || ui.ReduceMotion(cx) {
+		return nil
+	}
+	shift := motionPageShift
+	if !deeper {
+		shift = -shift
+	}
+	x := core.NewAnimatedValue(cx, shift)
+	op := core.NewAnimatedValue(cx, 0)
+	cx.StartAnimation(core.Parallel(
+		core.Spring(x, 0, motionPageSpring),
+		core.Timing(op, 1, core.TimingConfig{Duration: motionPageFade, Easing: chatEaseOut}),
+	), nil)
+	return &core.AnimatedStyle{TranslateX: x, Opacity: op}
+}
+
+// pageLayer holds a full-screen page and brings it in with pageEnter when it replaced another.
+func pageLayer(cx *core.Scope, enter *core.AnimatedStyle, page core.Node) core.Node {
+	return core.View{
+		Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Width: core.Pct(100), Animated: enter},
+		Children: []core.Node{page},
+	}
+}
+
+// The 聊天/终端 switch in a session cross-fades the view that comes in and slides it a little from the
+// side of its segment (终端 from the right, 聊天 from the left), so the swap reads as one movement and
+// not a cut.
+const (
+	motionModeShift = 14.0 // points
+	motionModeFade  = 160 * time.Millisecond
+)
+
+var motionModeSpring = springFor(320 * time.Millisecond)
+
+type modeSwap struct {
+	op, x *core.AnimatedValue
+}
+
+func newModeSwap(cx *core.Scope) *modeSwap {
+	return &modeSwap{op: core.NewAnimatedValue(cx, 1), x: core.NewAnimatedValue(cx, 0)}
+}
+
+// style is what both the chat and the terminal layer wear; only the shown one is drawn.
+func (m *modeSwap) style() *core.AnimatedStyle {
+	return &core.AnimatedStyle{Opacity: m.op, TranslateX: m.x}
+}
+
+// play brings in the view just switched to. toTerminal says which way it comes from.
+func (m *modeSwap) play(cx *core.Scope, toTerminal bool) {
+	if ui.ReduceMotion(cx) {
+		return
+	}
+	shift := motionModeShift
+	if !toTerminal {
+		shift = -shift
+	}
+	m.op.Set(0)
+	m.x.Set(shift)
+	cx.StartAnimation(core.Parallel(
+		core.Timing(m.op, 1, core.TimingConfig{Duration: motionModeFade, Easing: chatEaseOut}),
+		core.Spring(m.x, 0, motionModeSpring),
+	), nil)
+}
+
+// motionSelect eases a control's fill in and out when it becomes the chosen one (filter pills, the
+// 聊天/终端 switch, segmented settings), so picking one reads as a quick change and not a blink.
+var motionSelect = core.Transition{
+	Duration:   180 * time.Millisecond,
+	Easing:     core.EaseOut,
+	Properties: core.TransitionBackground | core.TransitionBorder | core.TransitionShadow,
+}

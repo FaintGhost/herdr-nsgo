@@ -388,7 +388,7 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 			}()
 		}),
 	})
-	return core.Show{When: showMux.Get, Then: func(cx *core.Scope) core.Node {
+	return core.Presence{When: showMux.Get, Then: func(cx *core.Scope) core.Node {
 		return u.muxPicker(cx, selectedInst.Get(), selectedMachine.Get(), cwd.Get(), func() { showMux.Set(false) })
 	}, Else: func(*core.Scope) core.Node { return form }}
 }

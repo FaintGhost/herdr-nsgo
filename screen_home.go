@@ -907,7 +907,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 				},
 			}}},
 			// Sort Mode Bottom Sheet
-			core.Show{
+			core.Presence{
 				When: showSortSheet.Get,
 				Then: func(cx *core.Scope) core.Node {
 					pickSort := func(mode SessionSortMode, toast string) {

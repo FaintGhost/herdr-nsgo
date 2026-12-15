@@ -55,7 +55,7 @@ func (u *uiController) settingsSnippetsScreen(cx *core.Scope) core.Node {
 					settingsNote(cx, a, "在聊天输入框上方的短语栏里点一下就发送。"),
 				}},
 			),
-			core.Show{When: editing.Get, Then: func(cx *core.Scope) core.Node {
+			core.Presence{When: editing.Get, Then: func(cx *core.Scope) core.Node {
 				title := "添加短语"
 				if editID != "" {
 					title = "编辑短语"

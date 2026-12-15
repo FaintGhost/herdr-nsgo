@@ -76,7 +76,7 @@ func (u *uiController) settingsHostsScreen(cx *core.Scope) core.Node {
 					},
 				},
 			),
-			core.Show{When: func() bool { return open.Get() != "" }, Then: func(cx *core.Scope) core.Node {
+			core.Presence{When: func() bool { return open.Get() != "" }, Then: func(cx *core.Scope) core.Node {
 				id := open.Get()
 				rec, _ := a.tofu.Get(id)
 				body := []core.Node{
