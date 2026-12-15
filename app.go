@@ -578,11 +578,16 @@ func (a *App) RefreshNotificationPermission() {
 	})
 }
 
+// RequestNotificationPermissionIfNeeded may run off the UI thread (NewApp calls it from a timer), so
+// the environment is read inside the posted func, where it cannot race a change of environment.
 func (a *App) RequestNotificationPermissionIfNeeded(force bool) {
-	if a.cx == nil || a.cx.Env().Simulated() {
+	if a.cx == nil {
 		return
 	}
 	a.post(func() {
+		if a.cx.Env().Simulated() {
+			return
+		}
 		a.cx.NotificationPermission(func(p core.NotificationPermission) {
 			a.post(func() {
 				a.notifPerm.Set(p)
