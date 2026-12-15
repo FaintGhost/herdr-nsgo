@@ -327,7 +327,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 									},
 									Children: []core.Node{
 										core.Icon{
-											SVG: iconSubagent,
+											SVG: iconChildTerm,
 											StyleFunc: func() core.Style {
 												pal := a.paletteOf(cx)
 												fg := pal.TextMuted
@@ -341,9 +341,9 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 											ContentFunc: func() string {
 												g := item()
 												if g.ActiveChildren > 0 {
-													return fmt.Sprintf("%d 个子会话 · %d 活跃", len(g.Children), g.ActiveChildren)
+													return fmt.Sprintf("%d 个子终端 · %d 个在运行", len(g.Children), g.ActiveChildren)
 												}
-												return fmt.Sprintf("%d 个子会话", len(g.Children))
+												return fmt.Sprintf("%d 个子终端", len(g.Children))
 											},
 											StyleFunc: func() core.Style {
 												pal := a.paletteOf(cx)

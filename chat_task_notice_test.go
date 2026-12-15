@@ -41,7 +41,7 @@ func TestClaudeTaskNotificationReadsAsNotice(t *testing.T) {
 				t.Fatalf("want one user item, got %+v", items)
 			}
 			it := items[0]
-			if it.Notice != "后台任务 · 已完成" {
+			if it.Notice != "子 agent · 已完成" {
 				t.Fatalf("notice = %q", it.Notice)
 			}
 			for _, raw := range []string{"<task-id>", "<summary>", "output-file", "Read the output file", "a83ca7635e3397978"} {
@@ -76,7 +76,7 @@ func TestTaskNotificationBubbleOnScreen(t *testing.T) {
 		return RenderChatSession(cx, a, ctrl, func() AggregatedTerminal { return term }, nil)
 	}, nsgotest.Size(390, 700))
 	h.Advance(time.Second)
-	if !h.Exists("text:后台任务 · 已完成") {
+	if !h.Exists("text:子 agent · 已完成") {
 		t.Fatal("the notice has no header")
 	}
 	dump := h.Dump()

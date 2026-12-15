@@ -63,11 +63,12 @@ func readTaskNotifications(s string) (body, label string, ok bool) {
 		return "", "", false
 	}
 	parts := make([]string, 0, len(blocks)+1)
-	var statuses []string
+	var statuses, kinds []string
 	for _, m := range blocks {
 		b := m[1]
 		status := taskNoticeStatus(taskNoticeField(b, "status"))
 		statuses = append(statuses, status)
+		kinds = append(kinds, taskNoticeKind(taskNoticeField(b, "task-id"), taskNoticeField(b, "summary")))
 		head := taskNoticeField(b, "summary")
 		if head == "" {
 			if id := taskNoticeField(b, "task-id"); id != "" {
@@ -97,7 +98,7 @@ func readTaskNotifications(s string) (body, label string, ok bool) {
 		parts = append(parts, strings.Join(extra, "\n"))
 	}
 	if len(blocks) == 1 {
-		label = "后台任务 · " + statuses[0]
+		label = nonEmpty(kinds[0], "后台任务") + " · " + statuses[0]
 	} else {
 		label = strconv.Itoa(len(blocks)) + " 个后台任务有更新"
 	}

@@ -601,6 +601,19 @@ func RenderChatSessionWithCallbacks(
 														},
 														Children: []core.Node{
 															ui.Spinner{Size: 11, Variant: ui.SpinnerSpokes, Label: "在后台工作", Tint: func() core.Color { return a.paletteOf(cx).Running }},
+															core.Show{
+																When: func() bool { return recordKindLabel(rFn().ID, recordKinds(chatCtrl.Items())) != "" },
+																Then: func(cx *core.Scope) core.Node {
+																	return core.Text{
+																		TestID:      "chat-subagent-kind-" + rFn().ID,
+																		MaxLines:    1,
+																		ContentFunc: func() string { return recordKindLabel(rFn().ID, recordKinds(chatCtrl.Items())) },
+																		StyleFunc: func() core.Style {
+																			return core.Style{FlexShrink: core.NoShrink, Color: a.paletteOf(cx).Text, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightSemibold}
+																		},
+																	}
+																},
+															},
 															core.Text{
 																ContentFunc: func() string { return rFn().Title },
 																MaxLines:    1,
@@ -895,7 +908,7 @@ func renderSubagentStrip(
 					Children: []core.Node{
 						renderPulseDot(cx, func() core.Color { return a.paletteOf(cx).Running }),
 						core.Icon{
-							SVG: iconSubagent,
+							SVG: iconChildTerm,
 							StyleFunc: func() core.Style {
 								return core.Style{Width: core.Pt(14), Height: core.Pt(14), Color: a.paletteOf(cx).Running}
 							},
@@ -911,9 +924,9 @@ func renderSubagentStrip(
 									}
 								}
 								if running > 0 {
-									return fmt.Sprintf("子代理协作中 · %d/%d 活跃（点按跳转）", running, len(kids))
+									return fmt.Sprintf("它开的子终端 · %d/%d 在运行（点按切换）", running, len(kids))
 								}
-								return fmt.Sprintf("派生子会话 · %d 个（点按查看）", len(kids))
+								return fmt.Sprintf("它开的子终端 · %d 个（点按切换）", len(kids))
 							},
 							StyleFunc: func() core.Style {
 								pal := a.paletteOf(cx)
@@ -1052,8 +1065,10 @@ func userBubbleHeader(it ChatTurnItem) string {
 	switch {
 	case it.Notice != "":
 		return it.Notice
+	case it.FromAgent == "hc":
+		return "子终端发来"
 	case it.FromAgent != "":
-		return "子会话汇报 · " + it.FromAgent
+		return "子终端 " + it.FromAgent + " 发来"
 	}
 	return ""
 }
@@ -1178,15 +1193,17 @@ func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionControlle
 func renderToolIndicator(cx *core.Scope, a *App, tool func() ChatToolCall, isLive func() bool) core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		t := tool()
-		icon, label := lucide.Wrench, "未收到工具结果"
+		// The row's own icon says what kind of step it is; a spinner or a cross takes its place while
+		// it runs or once it failed.
+		icon, label := toolKindIcon(t), "未收到工具结果"
 		ink := func() core.Color { return a.paletteOf(cx).TextMuted }
 		switch {
 		case t.IsError:
 			icon, label = lucide.X, "工具执行失败"
 			ink = func() core.Color { return a.paletteOf(cx).Danger }
 		case t.HasResult || t.Output != "":
-			icon, label = lucide.Check, "工具已完成"
-			ink = func() core.Color { return a.paletteOf(cx).Running }
+			label = "工具已完成"
+			ink = func() core.Color { return a.paletteOf(cx).TextSecondary }
 		case isLive():
 			return ui.Spinner{Size: 14, Variant: ui.SpinnerSpokes, Label: "工具执行中", Tint: func() core.Color { return a.paletteOf(cx).Running }}
 		}
@@ -1370,7 +1387,7 @@ func renderChatToolGroup(
 								return ui.Icon(icon, 12, func() core.Color { return a.paletteOf(cx).TextMuted })
 							}),
 							core.Text{
-								MaxLines:    1,
+								MaxLines:    2,
 								ContentFunc: func() string { return stepSummary(itemFn().Tools) },
 								StyleFunc: func() core.Style {
 									pal := a.paletteOf(cx)
@@ -1462,7 +1479,7 @@ func renderChatToolGroup(
 										renderToolIndicator(cx, a, getTC, isLive),
 										core.Text{
 											MaxLines:    1,
-											ContentFunc: func() string { return singleLineClip(getTC().Name, 24) },
+											ContentFunc: func() string { return singleLineClip(toolKindLabel(getTC()), 24) },
 											StyleFunc: func() core.Style {
 												pal := a.paletteOf(cx)
 												fg := pal.Text
@@ -1472,9 +1489,8 @@ func renderChatToolGroup(
 												return core.Style{
 													FlexShrink: core.NoShrink,
 													Color:      fg,
-													FontSize:   Tokens.FontMonoMeta,
+													FontSize:   Tokens.FontCaption,
 													FontWeight: core.FontWeightSemibold,
-													FontFamily: core.FontMonospace,
 												}
 											},
 										},
