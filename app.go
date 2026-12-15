@@ -1793,7 +1793,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 	}
 	// Resolve client + wire address together so direct <-> relay transitions never misroute.
 	c, effAddr, _ := a.ResolveTransport(key)
-	if c == nil {
+	if c == nil && !a.instanceKnown(key.InstanceID) {
 		a.endChatSending(key)
 		err := errors.New("该实例尚未连上，先检查实例连接。")
 		a.notifyToast(err.Error())
@@ -1802,8 +1802,26 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 		}
 		return
 	}
+	if c == nil {
+		// The link dropped a moment ago (a network switch, the core restarting) and the pool is
+		// already bringing it back: hold the message briefly and send it once the link is up,
+		// rather than make the person press Send again.
+		a.notifyToast("正在重新连接，连上后自动发送。")
+	}
 	go func() {
 		defer a.endChatSending(key)
+		if c == nil {
+			c, effAddr = a.awaitTransport(key, sendReconnectWait)
+			if c == nil {
+				err := errors.New("还没连上实例，这条没有发出，草稿已保留。")
+				a.notifyToast(err.Error())
+				if onDone != nil {
+					onDone(err)
+				}
+				return
+			}
+			a.dismissToast()
+		}
 		// hc can hold a send while the terminal has an unfinished draft (60s by default).
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
@@ -1815,6 +1833,37 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 			onDone(err)
 		}
 	}()
+}
+
+// sendReconnectWait is how long a send waits for a dropped link to come back before it gives up.
+var sendReconnectWait = 12 * time.Second
+
+// instanceKnown reports whether the instance is one the pool keeps trying to reach, so a missing
+// client is a link on its way back rather than a host that is not set up.
+func (a *App) instanceKnown(id string) bool {
+	if a == nil || a.pool == nil || id == "" {
+		return false
+	}
+	for _, sn := range a.pool.Snapshots() {
+		if sn.InstanceID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// awaitTransport waits up to d for key's instance to be reachable again, off the UI thread.
+func (a *App) awaitTransport(key TermKey, d time.Duration) (*Client, string) {
+	deadline := time.Now().Add(d)
+	for {
+		if c, addr, _ := a.ResolveTransport(key); c != nil {
+			return c, addr
+		}
+		if time.Now().After(deadline) {
+			return nil, ""
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 }
 
 // PressTo sends logical keys to key.
