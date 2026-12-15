@@ -732,6 +732,33 @@ func singleLineClip(s string, maxRunes int) string {
 	return s
 }
 
+// plainQuotePreview turns a markdown snippet into plain text for a one-line
+// preview, such as the quote chip above the composer: it drops code fences,
+// heading and list markers, and emphasis/code marks. The quoted text that is
+// sent keeps its markdown; only the preview is plain.
+func plainQuotePreview(s string) string {
+	var out []string
+	for _, ln := range strings.Split(s, "\n") {
+		t := strings.TrimSpace(ln)
+		if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+			continue
+		}
+		t = strings.TrimLeft(t, "#>")
+		t = strings.TrimSpace(t)
+		for _, m := range []string{"- ", "* ", "+ "} {
+			if strings.HasPrefix(t, m) {
+				t = strings.TrimSpace(t[len(m):])
+				break
+			}
+		}
+		t = strings.NewReplacer("**", "", "__", "", "`", "").Replace(t)
+		if t != "" {
+			out = append(out, t)
+		}
+	}
+	return strings.Join(out, " ")
+}
+
 // ParseTranscriptLines dispatches lines (starting at line 1) to the matching Harness JSONL parser.
 func ParseTranscriptLines(format TranscriptFormat, lines []string) []ChatTurnItem {
 	return ParseTranscriptLinesAt(format, lines, 1)

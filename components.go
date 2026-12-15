@@ -152,6 +152,20 @@ func HarnessBrandIcon(cx *core.Scope, a *App, termFn func() Terminal, keyStr str
 	}
 }
 
+// sessionKindLabel is the row's kind word. It follows the agent the icon shows, so a Claude or
+// Codex that runs under node, or behind a wrapper script, is not called "node" or "Shell".
+func sessionKindLabel(t Terminal) string {
+	lbl := shortHarnessLabel(t.AppName())
+	switch lbl {
+	case "Claude", "Codex", "Gemini", "Pi", "OpenCode":
+		return lbl
+	}
+	if kind := harnessDisplayName(DetectHarnessKind(t)); kind != "" {
+		return kind
+	}
+	return lbl
+}
+
 // shortHarnessLabel formats a concise right-aligned harness label (Claude, Codex, Gemini, Pi, Shell).
 func shortHarnessLabel(app string) string {
 	norm := strings.ToLower(strings.TrimSpace(app))
@@ -723,7 +737,7 @@ func SessionRowWithDivider(cx *core.Scope, a *App, itemFn func() AggregatedTermi
 										_, _, lbl := stateColor(a.paletteOf(cx), st)
 										return lbl
 									}
-									return shortHarnessLabel(it.Terminal.AppName())
+									return sessionKindLabel(it.Terminal)
 								},
 								StyleFunc: func() core.Style {
 									pal := a.paletteOf(cx)
@@ -1700,10 +1714,13 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 		StyleFunc: func() core.Style {
 			pal := a.paletteOf(cx)
 			return core.Style{
-				Width:        core.Pct(100),
-				MaxWidth:     core.Pt(560),
-				MaxHeight:    core.Pct(84),
-				AlignSelf:    core.AlignCenter,
+				Width:     core.Pct(100),
+				MaxWidth:  core.Pt(560),
+				MaxHeight: core.Pct(84),
+				AlignSelf: core.AlignCenter,
+				// The sheet's panel is pinned to both sides of the window, so on a wide window the
+				// auto margins, not AlignSelf, are what centre it under the content.
+				AutoMargin:   core.SidesHorizontal,
 				Background:   pal.Bg,
 				CornerRadius: Tokens.RadiusSheet,
 				Borders:      core.Edges{Top: 1, Left: 1, Right: 1},

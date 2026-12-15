@@ -341,6 +341,7 @@ func (st *SessionTerminal) Attach(stream *AttachStream, cols, rows int) {
 
 func (st *SessionTerminal) readLoop(stream *AttachStream) {
 	buf := make([]byte, 16*1024)
+	first := true
 	for {
 		n, err := stream.Read(buf)
 		if n > 0 {
@@ -348,6 +349,13 @@ func (st *SessionTerminal) readLoop(stream *AttachStream) {
 			copy(chunk, buf[:n])
 			st.Feed(chunk)
 			_ = stream.SendCredit(uint32(n))
+			if first {
+				// This stream is live: whatever it was connecting to is connected, even when the
+				// screen already held bytes (a re-attach, or a screen kept from before) and Feed
+				// saw no first frame.
+				first = false
+				st.SetDiag("")
+			}
 		}
 		if err != nil {
 			st.mu.Lock()
