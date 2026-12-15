@@ -197,17 +197,24 @@ func settingsSegmented(cx *core.Scope, a *App, full bool, options ...settingsOpt
 	}
 }
 
-// settingsStepper is − value + in one bordered control.
-func settingsStepper(cx *core.Scope, a *App, decID, incID string, value func() string, dec, inc func()) core.Node {
-	button := func(testID, label, glyph string, do func()) core.Node {
+// settingsStepper is − value + in one bordered control. canDec and canInc say whether a step
+// is still possible; at a limit its button dims and stops taking presses.
+func settingsStepper(cx *core.Scope, a *App, decID, incID string, value func() string, dec, inc func(), canDec, canInc func() bool) core.Node {
+	button := func(testID, label string, icon *core.SVG, can func() bool, do func()) core.Node {
 		return core.View{
-			TestID:  testID,
-			Role:    core.RoleButton,
-			Label:   label,
-			OnPress: func(core.PressEvent) { playSelectionHaptic(cx); do() },
-			Style:   core.Style{Width: core.Pt(36), Height: core.Pt(32), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-			Children: []core.Node{core.Text{Content: glyph, StyleFunc: func() core.Style {
-				return core.Style{FontSize: 17, FontWeight: core.FontWeightMedium, Color: a.paletteOf(cx).Text}
+			TestID:   testID,
+			Role:     core.RoleButton,
+			Label:    label,
+			Disabled: func() bool { return !can() },
+			OnPress:  func(core.PressEvent) { playSelectionHaptic(cx); do() },
+			Style:    core.Style{Width: core.Pt(36), Height: core.Pt(32), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+			Children: []core.Node{core.Icon{SVG: icon, StyleFunc: func() core.Style {
+				pal := a.paletteOf(cx)
+				c := pal.Text
+				if !can() {
+					c = pal.TextMuted
+				}
+				return core.Style{Width: core.Pt(16), Height: core.Pt(16), Color: c}
 			}}},
 		}
 	}
@@ -217,7 +224,7 @@ func settingsStepper(cx *core.Scope, a *App, decID, incID string, value func() s
 			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, BorderWidth: 1, BorderColor: pal.Border, CornerRadius: Tokens.RadiusCtrl, Background: pal.Surface, FlexShrink: core.NoShrink}
 		},
 		Children: []core.Node{
-			button(decID, "减小", "−", dec),
+			button(decID, "减小", iconMinus, canDec, dec),
 			core.View{
 				StyleFunc: func() core.Style {
 					pal := a.paletteOf(cx)
@@ -227,7 +234,7 @@ func settingsStepper(cx *core.Scope, a *App, decID, incID string, value func() s
 					return core.Style{FontSize: Tokens.FontCaption + 0.5, FontWeight: core.FontWeightMedium, Color: a.paletteOf(cx).Text, FontFeatures: map[string]int{"tnum": 1}}
 				}}},
 			},
-			button(incID, "增大", "+", inc),
+			button(incID, "增大", iconPlus, canInc, inc),
 		},
 	}
 }

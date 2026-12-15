@@ -288,7 +288,7 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 									func(cx *core.Scope, item func() Template, _ func() int) core.Node {
 										t0 := item()
 										return FilterPill(cx, a, "tpl-chip-"+t0.Name, func() string {
-											return item().Name
+											return templateChipLabel(item().Name)
 										}, func() bool {
 											return selectedTpl.Get() == item().Name
 										}, nil, func() {
@@ -485,4 +485,14 @@ func cwdSuggestionList(cx *core.Scope, a *App, rows func() []cwdSuggestion, pick
 			),
 		},
 	}
+}
+
+// templateChipLabel names a launch template the way the rest of the app names its agent:
+// a template called exactly "claude" or "codex" reads Claude or Codex beside Shell. Any other
+// name is the user's own and shows as they wrote it.
+func templateChipLabel(name string) string {
+	if label := harnessDisplayName(name); label != "" {
+		return label
+	}
+	return name
 }

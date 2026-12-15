@@ -13,6 +13,7 @@ var (
 	iconSettings = lucide.Settings()
 	iconBack     = lucide.ChevronLeft()
 	iconPlus     = lucide.Plus()
+	iconMinus    = lucide.Minus()
 	iconSearch   = lucide.Search()
 	iconMore     = lucide.Ellipsis()
 	iconKey      = lucide.KeyRound()
