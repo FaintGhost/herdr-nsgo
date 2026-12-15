@@ -316,6 +316,9 @@ func NewApp(cx *core.Scope) *App {
 	a.ensureLocalKey()
 
 	a.pool = NewCorePool(func(ctx context.Context, h Host) (io.ReadWriteCloser, error) {
+		if dialHostForTest != nil {
+			return dialHostForTest(ctx, h)
+		}
 		resolved := a.resolveCredentials(h)
 		return DialWithTOFU(ctx, resolved, a.tofu)
 	}, func() {
@@ -441,6 +444,10 @@ func (a *App) post(fn func()) {
 	}
 	fn()
 }
+
+// dialHostForTest, when set, replaces the SSH dial of every machine, so a test can run the whole app
+// against a fake core over the real protocol.
+var dialHostForTest func(ctx context.Context, h Host) (io.ReadWriteCloser, error)
 
 // withColdStartCache returns live with each machine that is still connecting showing its sessions from
 // cached, the list remembered from the last run. still reports whether any machine shows remembered sessions.
