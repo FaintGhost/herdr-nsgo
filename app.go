@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/updater"
 )
 
 // Connection states, as the UI shows them.
@@ -53,6 +54,10 @@ type AppPrefs struct {
 	ObserveDefault     bool            `json:"observe_default"`
 	FrameCacheOn       bool            `json:"frame_cache_on"`
 	NotifyAlerts       bool            `json:"notify_alerts"`
+	// AutoUpdate is the Android build's own 自动检查更新: there the app reads its appcast itself
+	// (self_update.go), so NSGo's updater preference does not apply. LastUpdateCheck is Unix seconds.
+	AutoUpdate      bool  `json:"auto_update"`
+	LastUpdateCheck int64 `json:"last_update_check,omitempty"`
 	DefaultSendMode    chatSubmitMode  `json:"default_send_mode,omitempty"`
 	SessionSort        SessionSortMode `json:"session_sort,omitempty"`
 	ManualSessionOrder []string        `json:"manual_session_order,omitempty"`
@@ -71,6 +76,7 @@ func defaultPrefs() AppPrefs {
 		ObserveDefault:  true,
 		FrameCacheOn:    true,
 		NotifyAlerts:    true,
+		AutoUpdate:      true,
 		DefaultSendMode: chatQueue,
 		SessionSort:     SortActiveNewest,
 	}
@@ -164,6 +170,8 @@ type App struct {
 	observeDefault       *core.Signal[bool]
 	frameCacheOn         *core.Signal[bool]
 	notifyAlerts         *core.Signal[bool]
+	autoUpdate           *core.Signal[bool]
+	lastUpdateCheck      int64
 	notifPerm            *core.Signal[core.NotificationPermission]
 	defaultSendMode      *core.Signal[chatSubmitMode]
 	sessionSort          *core.Signal[SessionSortMode]
@@ -256,6 +264,8 @@ func NewApp(cx *core.Scope) *App {
 		observeDefault:       core.NewSignal(cx, prefs.ObserveDefault),
 		frameCacheOn:         core.NewSignal(cx, prefs.FrameCacheOn),
 		notifyAlerts:         core.NewSignal(cx, prefs.NotifyAlerts),
+		autoUpdate:           core.NewSignal(cx, prefs.AutoUpdate),
+		lastUpdateCheck:      prefs.LastUpdateCheck,
 		notifPerm:            core.NewSignal(cx, core.NotificationsNotAsked),
 		defaultSendMode:      core.NewSignal(cx, prefs.DefaultSendMode),
 		sessionSort:          core.NewSignal(cx, prefs.SessionSort),
@@ -339,6 +349,7 @@ func NewApp(cx *core.Scope) *App {
 			}
 		})
 		if !cx.Env().Simulated() {
+			a.scheduleAndroidUpdateCheck(cx)
 			a.RefreshNotificationPermission()
 			if prefs.NotifyAlerts {
 				time.AfterFunc(600*time.Millisecond, func() {
@@ -2318,6 +2329,8 @@ func (a *App) savePrefs() {
 		ObserveDefault:     a.observeDefault.Get(),
 		FrameCacheOn:       a.frameCacheOn.Get(),
 		NotifyAlerts:       a.notifyAlerts.Get(),
+		AutoUpdate:         a.autoUpdate.Get(),
+		LastUpdateCheck:    a.lastUpdateCheck,
 		DefaultSendMode:    a.defaultSendMode.Get(),
 		SessionSort:        a.sessionSort.Get(),
 		ManualSessionOrder: append([]string(nil), a.manualSessionOrder.Get()...),
@@ -2421,6 +2434,26 @@ func (a *App) BodyFontSize() core.Points {
 func (a *App) SetObserveDefault(v bool) {
 	a.observeDefault.Set(v)
 	a.savePrefs()
+}
+
+// AutoUpdate reports whether the app checks for updates by itself: the app's own preference on
+// Android, NSGo's updater elsewhere.
+func (a *App) AutoUpdate(cx *core.Scope) bool {
+	if cx != nil && cx.Env().OS() == core.OSAndroid {
+		return a.autoUpdate.Get()
+	}
+	return cx != nil && updater.Status(cx).AutomaticChecks
+}
+
+func (a *App) SetAutoUpdate(cx *core.Scope, v bool) {
+	if cx != nil && cx.Env().OS() == core.OSAndroid {
+		a.autoUpdate.Set(v)
+		a.savePrefs()
+		return
+	}
+	if cx != nil {
+		updater.SetAutomaticChecks(cx, v)
+	}
 }
 
 func (a *App) SetNotifyAlerts(v bool) {
