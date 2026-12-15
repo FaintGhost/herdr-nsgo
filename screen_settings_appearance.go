@@ -347,7 +347,10 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 														},
 													},
 												},
-												InsetDivider(cx, a, 0),
+												// The preview's background runs edge to edge, so its hairline does too.
+												core.View{StyleFunc: func() core.Style {
+													return core.Style{Height: core.Pt(1), Background: a.paletteOf(cx).Separator}
+												}},
 												core.View{
 													Style: core.Style{Direction: core.Row, Gap: Tokens.Space2, Padding: core.Symmetric(core.Points(12), core.Points(14))},
 													Children: []core.Node{
