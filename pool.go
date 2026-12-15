@@ -4,6 +4,7 @@ import (
 	"container/list"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -703,14 +704,17 @@ type coreWorker struct {
 	coreVersion string
 	state       string
 	onlineAt    time.Time
-	problem     string
-	latencyMS   int64
-	machines    []MachineView
-	templates   []Template
-	terminals   map[string]Terminal
-	revision    uint64 // Changes to terminal membership or state since the last RPC began.
-	termOrder   []string
-	notified    map[string]string // addr -> last notified state+msg key
+	// quietFails counts the failed dials in a row, before this machine first came up in this run,
+	// that only say the network is not there yet (see dialFailureIsQuiet).
+	quietFails int
+	problem    string
+	latencyMS  int64
+	machines   []MachineView
+	templates  []Template
+	terminals  map[string]Terminal
+	revision   uint64 // Changes to terminal membership or state since the last RPC began.
+	termOrder  []string
+	notified   map[string]string // addr -> last notified state+msg key
 }
 
 // NewCorePool creates a concurrent multi-instance connection pool.
@@ -976,6 +980,11 @@ func (w *coreWorker) snapshot() InstanceSnapshot {
 	if w.state == stateOnline {
 		onlineSince = w.onlineAt
 	}
+	state, problem := w.state, w.problem
+	if state == stateFailed && w.onlineAt.IsZero() && w.quietFails <= startupQuietRetries {
+		// Not reached yet on a network that is still coming up: still connecting, as far as anyone can tell.
+		state, problem = stateDialing, ""
+	}
 	return InstanceSnapshot{
 		InstanceID:   w.host.EffectiveID(),
 		InstanceName: name,
@@ -984,10 +993,10 @@ func (w *coreWorker) snapshot() InstanceSnapshot {
 		User:         w.host.User,
 		CoreID:       w.coreID,
 		CoreVersion:  w.coreVersion,
-		State:        w.state,
+		State:        state,
 		Online:       w.state == stateOnline,
 		OnlineSince:  onlineSince,
-		Problem:      w.problem,
+		Problem:      problem,
 		LatencyMS:    w.latencyMS,
 		Machines:     machines,
 		Templates:    templates,
@@ -1020,7 +1029,7 @@ func (w *coreWorker) run(ctx context.Context) {
 			continue // a wake gave up on this dial: dial again now
 		}
 		if err != nil {
-			w.setState(stateFailed, explain(err))
+			w.dialFailed(err)
 			if !w.sleepOrWake(ctx, backoffs[min(attempt, len(backoffs)-1)]) {
 				return
 			}
@@ -1049,7 +1058,7 @@ func (w *coreWorker) run(ctx context.Context) {
 		hcancel()
 		if err != nil {
 			_ = c.Close()
-			w.setState(stateFailed, explain(err))
+			w.dialFailed(err)
 			if !w.sleepOrWake(ctx, backoffs[min(attempt, len(backoffs)-1)]) {
 				return
 			}
@@ -1074,7 +1083,7 @@ func (w *coreWorker) run(ctx context.Context) {
 		initMachines := <-machinesCh
 		if subErr != nil {
 			_ = c.Close()
-			w.setState(stateFailed, explain(subErr))
+			w.dialFailed(subErr)
 			if !w.sleepOrWake(ctx, backoffs[min(attempt, len(backoffs)-1)]) {
 				return
 			}
@@ -1201,6 +1210,42 @@ func (w *coreWorker) loadMetadata(ctx context.Context, c *Client) {
 	}
 	w.mu.Unlock()
 	w.pool.emitChange()
+}
+
+// startupQuietRetries is how many failed dials in a row, on a network that is not up yet, a machine
+// that has not connected in this run goes on showing as connecting. A phone opening the app often has
+// no route for its first second or two, and its first retries come after 1s, 2s and 5s: saying
+// 「连接异常」 and "no sessions" in between only flashes and then goes away.
+const startupQuietRetries = 3
+
+// dialFailureIsQuiet reports whether err only says the machine could not be reached yet: not an
+// answer from it (an RPC error), a changed host key, a refused login or a bad address, which are
+// shown at once.
+func dialFailureIsQuiet(err error) bool {
+	var re *RPCError
+	var mismatch *HostKeyMismatchError
+	if errors.As(err, &re) || errors.As(err, &mismatch) {
+		return false
+	}
+	msg := err.Error()
+	for _, loud := range []string{"unable to authenticate", "missing port", "hc is not on", "hc connect", "connection refused"} {
+		if strings.Contains(msg, loud) {
+			return false
+		}
+	}
+	return true
+}
+
+// dialFailed records a failed dial.
+func (w *coreWorker) dialFailed(err error) {
+	w.mu.Lock()
+	if w.onlineAt.IsZero() && dialFailureIsQuiet(err) {
+		w.quietFails++
+	} else {
+		w.quietFails = startupQuietRetries + 1
+	}
+	w.mu.Unlock()
+	w.setState(stateFailed, explain(err))
 }
 
 func (w *coreWorker) setState(st, problem string) {

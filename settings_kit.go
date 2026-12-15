@@ -24,7 +24,7 @@ func settingsGroup(cx *core.Scope, a *App, title string, rows ...core.Node) core
 		Style: core.Style{Gap: Tokens.Space2},
 		Children: []core.Node{
 			core.View{TestID: "settings-section-" + title, Children: []core.Node{SectionHeader(cx, a, func() string { return title }, nil)}},
-			GroupCard(cx, a, "", children),
+			GroupCard(cx, a, "settings-card-"+title, children),
 		},
 	}
 }
@@ -178,7 +178,12 @@ func settingsSegmented(cx *core.Scope, a *App, full bool, options ...settingsOpt
 			}},
 		})
 	}
+	var testID string
+	if len(options) > 0 && options[0].TestID != "" {
+		testID = options[0].TestID + "-group"
+	}
 	return core.View{
+		TestID: testID,
 		StyleFunc: func() core.Style {
 			st := core.Style{
 				Direction:    core.Row,
@@ -189,7 +194,8 @@ func settingsSegmented(cx *core.Scope, a *App, full bool, options ...settingsOpt
 				FlexShrink:   core.NoShrink,
 			}
 			if full {
-				st.Margin = core.Edges{Top: 4, Left: 14, Right: 14, Bottom: 12}
+				// The same space above and below as in a row, so the control sits in the middle of its band.
+				st.Margin = core.Edges{Top: 12, Left: 14, Right: 14, Bottom: 12}
 			}
 			return st
 		},

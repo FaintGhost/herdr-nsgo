@@ -298,3 +298,36 @@ func (a *App) startAndroidUpdateInstall(cx *core.Scope, check core.UpdateCheck) 
 		})
 	}()
 }
+
+// androidUpdateCheckEvery is how often the Android build looks for a new version by itself.
+const androidUpdateCheckEvery = 24 * time.Hour
+
+// androidUpdateCheckDue reports whether a release build with 自动检查更新 on should look for a new
+// version now, last being the Unix second of its last look. A development build (version 1.0.0)
+// never does, and a last look in the future means the clock was set back, so it looks again.
+func androidUpdateCheckDue(on bool, version string, last int64, now time.Time) bool {
+	if !on || strings.TrimPrefix(version, "v") == "1.0.0" {
+		return false
+	}
+	if last <= 0 {
+		return true
+	}
+	since := now.Sub(time.Unix(last, 0))
+	return since < 0 || since >= androidUpdateCheckEvery
+}
+
+// scheduleAndroidUpdateCheck looks for a new version a few seconds after launch, at most once a day,
+// when 自动检查更新 is on. Other platforms leave this to NSGo's own updater.
+func (a *App) scheduleAndroidUpdateCheck(cx *core.Scope) {
+	if cx == nil || cx.Env().OS() != core.OSAndroid {
+		return
+	}
+	if !androidUpdateCheckDue(a.autoUpdate.GetUntracked(), appBuildVersion, a.lastUpdateCheck, cx.WallTime()) {
+		return
+	}
+	cx.AfterFunc(3*time.Second, func() {
+		a.lastUpdateCheck = cx.WallTime().Unix()
+		a.savePrefs()
+		a.CheckForAppUpdates(cx, true)
+	})
+}

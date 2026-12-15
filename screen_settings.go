@@ -91,12 +91,8 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 
 	updates := settingsGroup(cx, a, "更新",
 		settingsToggleRow(cx, a, "settings-auto-update", "自动检查更新", "有新版本时提醒你",
-			func() bool { return updater.Status(cx).AutomaticChecks },
-			func(v bool) {
-				if cx != nil {
-					updater.SetAutomaticChecks(cx, v)
-				}
-			}),
+			func() bool { return a.AutoUpdate(cx) },
+			func(v bool) { a.SetAutoUpdate(cx, v) }),
 		settingsRow(cx, a, "settings-check-update-btn", func() string { return "当前版本" }, nil,
 			settingsValue(cx, a, func() string { return updateRowValue(cx, a) }, true),
 			func() { a.CheckForAppUpdates(cx, false) }),
