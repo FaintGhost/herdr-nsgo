@@ -1714,10 +1714,13 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 		StyleFunc: func() core.Style {
 			pal := a.paletteOf(cx)
 			return core.Style{
-				Width:        core.Pct(100),
-				MaxWidth:     core.Pt(560),
-				MaxHeight:    core.Pct(84),
-				AlignSelf:    core.AlignCenter,
+				Width:     core.Pct(100),
+				MaxWidth:  core.Pt(560),
+				MaxHeight: core.Pct(84),
+				AlignSelf: core.AlignCenter,
+				// The sheet's panel is pinned to both sides of the window, so on a wide window the
+				// auto margins, not AlignSelf, are what centre it under the content.
+				AutoMargin:   core.SidesHorizontal,
 				Background:   pal.Bg,
 				CornerRadius: Tokens.RadiusSheet,
 				Borders:      core.Edges{Top: 1, Left: 1, Right: 1},
