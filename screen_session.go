@@ -1489,7 +1489,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 												Children: []core.Node{
 													core.Text{
 														MaxLines:    1,
-														ContentFunc: func() string { return "引用: " + singleLineClip(quotedText.Get(), 64) },
+														ContentFunc: func() string { return "引用: " + singleLineClip(plainQuotePreview(quotedText.Get()), 64) },
 														StyleFunc: func() core.Style {
 															return core.Style{
 																FlexGrow:   1,
