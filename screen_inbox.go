@@ -46,7 +46,7 @@ func (u *uiController) inboxScreen(cx *core.Scope, wide bool) core.Node {
 							func(cx *core.Scope, item func() AggregatedTerminal, _ func() int) core.Node {
 								return InlineApprovalCard(cx, a, item, func(k TermKey) {
 									u.openSession(cx, k)
-								})
+								}, false)
 							},
 						),
 					},

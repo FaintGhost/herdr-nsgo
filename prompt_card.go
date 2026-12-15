@@ -660,7 +660,7 @@ func ChatInteractivePromptCard(
 						if onOpenVT != nil {
 							onOpenVT()
 						}
-					})
+					}, true)
 				},
 			}
 		},
