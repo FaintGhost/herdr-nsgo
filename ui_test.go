@@ -638,7 +638,7 @@ func TestInstantColdStartResumeAndModelPicker(t *testing.T) {
 	cold.Find("id:sync-status-banner")
 	cold.Find("text:正在连接 kr-prod…")
 	cold.Find("id:home-connecting-skeleton")
-	if len(cold.Query("text:当前筛选下没有活跃会话")) != 0 {
+	if cold.Exists("id:home-empty-new-btn") {
 		t.Fatal("cold start dialing must show skeleton instead of flashing empty state")
 	}
 	cold.Screenshot("actual-home-connecting")
