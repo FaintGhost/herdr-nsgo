@@ -21,6 +21,9 @@ const maxRawCacheBytes = 128 * 1024
 // It enforces the observe-by-default PTY resize policy: entering a session never
 // alters the remote desktop PTY size until the user explicitly fits width or sends input.
 type SessionTerminal struct {
+	// pickText opens text a long press on the terminal picked for selecting (text_pick.go);
+	// the session screen sets it on the UI thread.
+	pickText   func(text string)
 	key        TermKey
 	frameCache *FrameCache
 
@@ -976,6 +979,16 @@ func RenderSessionTerminalConfigured(
 				},
 				Children: []core.Node{
 					core.View{
+						TestID: "vt-press",
+						// A long press opens the lines around it for selecting and copying: the grid is
+						// drawn on a canvas, which has no text of its own to select.
+						OnLongPress: func(ev core.PressEvent) {
+							if st.pickText == nil {
+								return
+							}
+							cellH := getFontSize() * 1.40
+							st.pickText(vtPickText(st.screen, int((float32(ev.Position.Y)-padY)/cellH)))
+						},
 						OnPress: func(ev core.PressEvent) {
 							if !st.RightClickArmed() {
 								return

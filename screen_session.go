@@ -1373,6 +1373,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 										},
 										func(st *SessionTerminal) *SessionTerminal { return st },
 										func(cx *core.Scope, item func() *SessionTerminal, _ func() int) core.Node {
+											item().pickText = func(text string) { a.openTextPick(cx, "终端文字", text, true) }
 											return RenderSessionTerminalConfigured(
 												cx,
 												item(),

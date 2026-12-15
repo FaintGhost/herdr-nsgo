@@ -1999,7 +1999,7 @@ func (c *ChatSessionController) receiptRangeLocked(it ChatTurnItem) (int, int) {
 func (c *ChatSessionController) reconcileReceiptsLocked() {
 	if c.source == SourceJSONL && len(c.optimistic) > 0 {
 		for _, it := range c.parsedItems {
-			if it.Role != RoleUser || it.FromAgent != "" || c.usedReceipts[it.SourceLine] {
+			if it.Role != RoleUser || it.FromAgent != "" || it.Notice != "" || c.usedReceipts[it.SourceLine] {
 				continue
 			}
 			start, end := c.receiptRangeLocked(it)

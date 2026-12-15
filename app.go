@@ -186,6 +186,7 @@ type App struct {
 	localPubKey          *core.Signal[string]
 	toastMsg             *core.Signal[string]
 	toast                *core.Signal[toastNotice]
+	textPick             *core.Signal[textPick] // what a long press opened for selecting (text_pick.go)
 	resuming             *core.Signal[bool]
 	showingHomeCache     *core.Signal[bool]
 	sessionModels        *core.Signal[map[TermKey]string]
@@ -277,6 +278,7 @@ func NewApp(cx *core.Scope) *App {
 		localPubKey:          core.NewSignal(cx, ""),
 		toastMsg:             core.NewSignal(cx, ""),
 		toast:                core.NewSignal(cx, toastNotice{}),
+		textPick:             core.NewSignal(cx, textPick{}),
 		resuming:             core.NewSignal(cx, false),
 		showingHomeCache:     core.NewSignal(cx, false),
 		sessionModels:        core.NewSignalFunc(cx, map[TermKey]string{}, nil),

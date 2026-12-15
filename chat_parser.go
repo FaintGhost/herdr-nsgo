@@ -77,10 +77,13 @@ func (tc ChatToolCall) HasDiff() bool {
 
 // ChatTurnItem is the immutable normalized view-model item rendered by screen_chat.go.
 type ChatTurnItem struct {
-	ID           string
-	Role         ChatRole
-	Text         string
-	FromAgent    string
+	ID        string
+	Role      ChatRole
+	Text      string
+	FromAgent string
+	// Notice labels a user-role item the harness wrote rather than the person, such as a
+	// background task's completion notice; the bubble shows it as a header in place of theirs.
+	Notice       string `json:",omitempty"`
 	Model        string
 	Effort       string
 	App          string
@@ -268,11 +271,14 @@ func parseListItem(trimmed string) (string, bool) {
 	return "", false
 }
 
-func cleanUserPrompt(raw string) (text, fromAgent string) {
+func cleanUserPrompt(raw string) (text, fromAgent, notice string) {
 	s := reSystemReminder.ReplaceAllString(raw, "")
 	s = reAddMetadata.ReplaceAllString(s, "")
 	s = reLocalCmdCaveat.ReplaceAllString(s, "")
 	s = strings.TrimSpace(s)
+	if body, label, ok := readTaskNotifications(s); ok {
+		return body, "", label
+	}
 	if m := reUserRequestTag.FindStringSubmatch(s); len(m) == 2 {
 		s = strings.TrimSpace(m[1])
 	}
@@ -284,7 +290,7 @@ func cleanUserPrompt(raw string) (text, fromAgent string) {
 		}
 		s = strings.TrimSpace(m[2])
 	}
-	return s, fromAgent
+	return s, fromAgent, ""
 }
 
 func utf8SafePrefix(s string, maxBytes int) string {
@@ -933,13 +939,14 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 				if eff := extractClaudeEffortCommandArg(strContent); eff != "" {
 					curEffort = eff
 				}
-				txt, from := cleanUserPrompt(strContent)
+				txt, from, notice := cleanUserPrompt(strContent)
 				if txt != "" {
 					items = append(items, ChatTurnItem{
 						ID:         nonEmpty(env.UUID, fmt.Sprintf("cu-%d", absIdx)),
 						Role:       RoleUser,
 						Text:       txt,
 						FromAgent:  from,
+						Notice:     notice,
 						SourceLine: srcLine,
 					})
 				}
@@ -975,7 +982,10 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 					if reImageSourceNote.MatchString(b.Text) {
 						continue // Claude Code's note of where an image came from, not the user's words
 					}
-					if t, _ := cleanUserPrompt(b.Text); t != "" {
+					if t, _, notice := cleanUserPrompt(b.Text); notice != "" {
+						// Keep the notice whole so the joined prompt is still read as one.
+						userParts = append(userParts, b.Text)
+					} else if t != "" {
 						userParts = append(userParts, t)
 					}
 				case "image":
@@ -983,13 +993,14 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 				}
 			}
 			if len(userParts) > 0 {
-				joined, from := cleanUserPrompt(tidyImageEcho(strings.Join(userParts, "\n")))
+				joined, from, notice := cleanUserPrompt(tidyImageEcho(strings.Join(userParts, "\n")))
 				if joined != "" {
 					items = append(items, ChatTurnItem{
 						ID:         nonEmpty(env.UUID, fmt.Sprintf("cu-%d", absIdx)),
 						Role:       RoleUser,
 						Text:       joined,
 						FromAgent:  from,
+						Notice:     notice,
 						SourceLine: srcLine,
 					})
 				}
@@ -1132,7 +1143,8 @@ func stepKind(name string) string {
 func workingSubagents(items []ChatTurnItem) int {
 	start := 0
 	for i := len(items) - 1; i >= 0; i-- {
-		if items[i].Role == RoleUser {
+		// A background task's notice is not a prompt, so other agents are still working.
+		if items[i].Role == RoleUser && items[i].Notice == "" {
 			start = i + 1
 			break
 		}
@@ -1309,13 +1321,14 @@ func parsePiOmpJSONLWithSeed(lines []string, firstLine int, app, seedEffort, see
 		switch env.Message.Role {
 		case "user":
 			txt := extractPiContentText(env.Message.Content)
-			cleaned, from := cleanUserPrompt(txt)
+			cleaned, from, notice := cleanUserPrompt(txt)
 			if cleaned != "" {
 				items = append(items, ChatTurnItem{
 					ID:         rowID,
 					Role:       RoleUser,
 					Text:       cleaned,
 					FromAgent:  from,
+					Notice:     notice,
 					SourceLine: srcLine,
 				})
 			}
@@ -1492,13 +1505,14 @@ func parseCodexJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 				role = "assistant"
 			}
 			if role == "user" {
-				cleaned, from := cleanUserPrompt(tidyImageEcho(txt))
+				cleaned, from, notice := cleanUserPrompt(tidyImageEcho(txt))
 				if cleaned != "" {
 					items = append(items, ChatTurnItem{
 						ID:         rowID,
 						Role:       RoleUser,
 						Text:       cleaned,
 						FromAgent:  from,
+						Notice:     notice,
 						SourceLine: srcLine,
 					})
 				}
@@ -1619,13 +1633,14 @@ func parseAntigravityJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 		switch row.Type {
 		case "USER_INPUT":
 			pendingToolRefs = nil
-			txt, from := cleanUserPrompt(row.Content)
+			txt, from, notice := cleanUserPrompt(row.Content)
 			if txt != "" {
 				items = append(items, ChatTurnItem{
 					ID:         rowID,
 					Role:       RoleUser,
 					Text:       txt,
 					FromAgent:  from,
+					Notice:     notice,
 					SourceLine: srcLine,
 				})
 			}

@@ -1046,8 +1046,20 @@ func isPlainTerminal(at AggregatedTerminal) bool {
 	return at.Terminal.Address != "" && !IsAgentTerminal(at.Terminal)
 }
 
+// userBubbleHeader names who wrote a user-role turn when it was not the person: a child
+// session's report or a background task's notice. It is empty for their own words.
+func userBubbleHeader(it ChatTurnItem) string {
+	switch {
+	case it.Notice != "":
+		return it.Notice
+	case it.FromAgent != "":
+		return "子会话汇报 · " + it.FromAgent
+	}
+	return ""
+}
+
 func chatItemMatchesQuery(it ChatTurnItem, q string) bool {
-	if strings.Contains(strings.ToLower(it.Text), q) || strings.Contains(strings.ToLower(it.FromAgent), q) {
+	if strings.Contains(strings.ToLower(it.Text), q) || strings.Contains(strings.ToLower(userBubbleHeader(it)), q) {
 		return true
 	}
 	for _, tc := range it.Tools {
@@ -1084,8 +1096,10 @@ func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionControlle
 				Style: core.Style{Width: core.Pct(100), Padding: core.Edges{Left: 32}, AlignItems: core.AlignEnd, Gap: core.Points(4), Animated: arrive},
 				Children: []core.Node{
 					core.View{
-						Selectable: true,
-						Style:      core.Style{Animated: arriveScale},
+						TestID:      "chat-user-bubble-" + it0.ID,
+						Selectable:  !pickTextByLongPress,
+						OnLongPress: func(core.PressEvent) { a.openTextPick(cx, "选择文字", itemFn().Text, false) },
+						Style:       core.Style{Animated: arriveScale},
 						StyleFunc: func() core.Style {
 							pal := a.paletteOf(cx)
 							return core.Style{
@@ -1102,12 +1116,13 @@ func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionControlle
 						},
 						Children: []core.Node{
 							core.Show{
-								When: func() bool { return itemFn().FromAgent != "" },
+								When: func() bool { return userBubbleHeader(itemFn()) != "" },
 								Then: func(cx *core.Scope) core.Node {
 									return core.Text{
+										TestID:      "chat-user-header-" + it0.ID,
 										MaxLines:    1,
 										Selectable:  core.SelectableOff,
-										ContentFunc: func() string { return "子会话汇报 · " + itemFn().FromAgent },
+										ContentFunc: func() string { return userBubbleHeader(itemFn()) },
 										StyleFunc: func() core.Style {
 											pal := a.paletteOf(cx)
 											return core.Style{
@@ -1121,7 +1136,7 @@ func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionControlle
 								},
 							},
 							core.Text{
-								Selectable:  core.SelectableOn,
+								Selectable:  chatSelectable(),
 								ContentFunc: func() string { return itemFn().Text },
 								StyleFunc: func() core.Style {
 									pal := a.paletteOf(cx)
@@ -1626,11 +1641,12 @@ func renderChatToolGroup(
 																if lang := toolOutputLanguage(tc); lang != "" {
 																	return core.Scroll{
 																		Style: core.Style{MaxHeight: core.Pt(240), FlexShrink: core.Shrink(1)},
-																		Children: []core.Node{
-																			ui.TextView{
+																		Children: []core.Node{core.View{
+																			OnLongPress: func(core.PressEvent) { a.openTextPick(cx, "工具输出", getTC().Output, true) },
+																			Children: []core.Node{ui.TextView{
 																				MarkdownFunc: func() string { return fencedCodeMarkdown(lang, getTC().Output) },
 																				Highlighter:  highlighter,
-																				Selectable:   true,
+																				Selectable:   !pickTextByLongPress,
 																				Options:      textview.Options{NoMath: true, NoHTML: true},
 																				StyleOf: func(part textview.Part) core.Style {
 																					pal := a.paletteOf(cx)
@@ -1649,16 +1665,18 @@ func renderChatToolGroup(
 																				CodeBlockActions: []textview.CodeAction{
 																					{ID: textview.CopyAction, Label: "复制"},
 																				},
-																			},
+																			}}},
 																		},
 																	}
 																}
 															}
 															return core.View{
-																Selectable: true,
+																TestID:      "chat-tool-output",
+																Selectable:  !pickTextByLongPress,
+																OnLongPress: func(core.PressEvent) { a.openTextPick(cx, "工具输出", getTC().Output, true) },
 																Children: []core.Node{
 																	core.Text{
-																		Selectable: core.SelectableOn,
+																		Selectable: chatSelectable(),
 																		ContentFunc: func() string {
 																			curOut := getTC().Output
 																			if curOut == "" {
@@ -1714,14 +1732,15 @@ func renderChatAssistantCard(
 	cardID := itemFn().ID
 
 	return core.View{TestID: "chat-assistant-" + cardID,
-		Style: core.Style{MinWidth: core.Pt(0), Gap: 4, Padding: core.Edges{Top: 4, Bottom: 6}},
+		OnLongPress: func(core.PressEvent) { a.openTextPick(cx, "选择文字", itemFn().Text, false) },
+		Style:       core.Style{MinWidth: core.Pt(0), Gap: 4, Padding: core.Edges{Top: 4, Bottom: 6}},
 		Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				isStreaming := streamingFn != nil && streamingFn()
 				return ui.TextView{
 					MarkdownFunc: func() string { return itemFn().Text },
 					Highlighter:  highlighter,
-					Selectable:   true,
+					Selectable:   !pickTextByLongPress,
 					Options:      textview.Options{Streaming: isStreaming},
 					StyleOf: func(part textview.Part) core.Style {
 						pal := a.paletteOf(cx)

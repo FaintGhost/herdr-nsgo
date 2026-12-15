@@ -428,6 +428,10 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 				When: u.showAddInstance.Get,
 				Then: func(cx *core.Scope) core.Node { return u.addInstanceModal(cx) },
 			},
+			core.Presence{
+				When: func() bool { return app.textPick.Get().text != "" },
+				Then: func(cx *core.Scope) core.Node { return textPickSheet(cx, app) },
+			},
 			// Root-level floating toast overlay (zero layout shift across all screens & sheets)
 			FloatingToastOverlay(cx, app),
 			// The launch screen's hand-over to the app (launch.go), over everything, once.
