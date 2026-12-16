@@ -68,4 +68,3 @@ PR 会运行模块校验、`go vet` 和全量竞态测试。改动发送、队�
 | **设计系统与界面** | [`theme.go`](../theme.go) / [`fonts.go`](../fonts.go) / [`icons.go`](../icons.go) / [`components.go`](../components.go) / `screen_*.go` / [`main.go`](../main.go) | Quiet Studio 多主题与多字体系统、品牌图标、悬浮提示胶囊、全量业务屏幕与自适应壳层 |
 | **自动化测试** | `*_test.go` | 竞态安全测试、WCAG 对比度与无裸色检查、解析器/连接池/OTA 更新与 `nsgotest` UI 测试 |
 
-更多界面规范见 [`DESIGN.md`](../DESIGN.md)。

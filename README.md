@@ -42,8 +42,8 @@ herdr-nsgo 连到你每台电脑上的 herdr-core，把 **Claude Code、Codex、
 </tr>
 </table>
 
-- **信号差也快**：远端压缩后再发，打开对话只问一次。在模拟的 300 毫秒延迟、1 Mbps 网络下，打开长对话从 3.5 秒降到 1.0 秒。
-- **好看也好读**：四套主题，每套都有亮暗两版，文字对比度都过了 WCAG AA。另有四套终端配色和几款等宽字体。
+- **信号差也快**：远端先压缩再发，打开对话只要一次来回，断线后自动重连。
+- **四套主题**：每套都有亮暗两版，可以跟随系统。另有四套终端配色和几款等宽字体。
 - **连接安全**：通过 SSH 连接。App 生成 ed25519 密钥并存进系统密钥库，首次连接记住主机指纹。
 - **自动更新**：Android 版在 App 里就能检查更新，安装包带签名校验，配置都会保留。
 
@@ -71,4 +71,4 @@ go tool nsgo build -target macos_arm64 -output dist       # macOS
 go test -race ./...                                       # 全量测试
 ```
 
-测试、消息投递回归、发版流程、官网和代码结构见 [docs/development.md](docs/development.md)，界面规范见 [DESIGN.md](DESIGN.md)。
+测试、消息投递回归、发版流程、官网和代码结构见 [docs/development.md](docs/development.md)。
