@@ -49,7 +49,7 @@ func (c *conn) Close() error {
 }
 
 func sshConnectCommand() string {
-	return `sh -c 'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; p=$(command -v hc || command -v herdr-core) || { echo "hc / herdr-core is not installed here" >&2; exit 127; }; exec "$p" connect'`
+	return `sh -c 'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; p=$(command -v hc || command -v herdr-core) || { echo "hc / herdr-core is not installed here" >&2; exit 127; }; ` + linkCompressorShell() + `exec "$p" connect'`
 }
 
 // sshConnectTimeout bounds the TCP connect; sshSetupTimeout then bounds the handshake, the login
@@ -113,7 +113,7 @@ func dialSSH(ctx context.Context, h Host, tofu *TOFUStore) (io.ReadWriteCloser, 
 	_ = nc.SetDeadline(time.Time{})
 	d.done()
 	return &conn{
-		ReadWriteCloser: readWrite{stdout, stdin},
+		ReadWriteCloser: readWrite{newLinkReader(stdout), stdin},
 		dialPreview:     client.DialContext,
 		closers:         []func() error{client.Close, sess.Close},
 	}, nil

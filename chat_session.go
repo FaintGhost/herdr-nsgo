@@ -67,6 +67,9 @@ type ResolvedTranscript struct {
 	Format     TranscriptFormat
 	On         string
 	KnownLines int // populated when existence probe already returned total line count
+	// Tail is the transcript's last lines as of KnownLines, when the resolver read them on the way
+	// (see claudeFastOpen). It is never cached with the path.
+	Tail *FileReadResult
 }
 
 // MissKind says why a pane's transcript could not be identified.
@@ -244,9 +247,12 @@ type cachedTranscriptEntry struct {
 // TranscriptResolver locates remote Claude Code, OMP/Pi, Codex, and Antigravity JSONL logs
 // and caches resolved paths per TermKey so periodic tailing never spawns shell processes.
 type TranscriptResolver struct {
-	mu        sync.Mutex
-	byKey     map[TermKey]cachedTranscriptEntry
-	missAt    map[TermKey]time.Time
+	mu     sync.Mutex
+	byKey  map[TermKey]cachedTranscriptEntry
+	missAt map[TermKey]time.Time
+	// holding marks keys whose chat already shows lines from a snapshot: their next resolve
+	// needs the path and the line count, not a first screen of lines.
+	holding   map[TermKey]bool
 	misses    map[TermKey]ResolveMiss
 	homeDirs  map[string]string // instanceID+"::"+on -> remote $HOME
 	snapshots *SnapshotStore
@@ -306,6 +312,19 @@ func (r *TranscriptResolver) Invalidate(key TermKey) {
 	r.mu.Lock()
 	delete(r.byKey, key)
 	delete(r.missAt, key)
+	r.mu.Unlock()
+}
+
+// InvalidateHolding is Invalidate for a chat that already shows its lines from a snapshot, so the
+// next resolve does not send a first screen it would throw away.
+func (r *TranscriptResolver) InvalidateHolding(key TermKey) {
+	r.mu.Lock()
+	delete(r.byKey, key)
+	delete(r.missAt, key)
+	if r.holding == nil {
+		r.holding = make(map[TermKey]bool)
+	}
+	r.holding[key] = true
 	r.mu.Unlock()
 }
 
@@ -492,6 +511,8 @@ func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term Term
 		r.mu.Unlock()
 		return ResolvedTranscript{}, nil
 	}
+	holding := r.holding[key]
+	delete(r.holding, key)
 	r.mu.Unlock()
 
 	on, _ := SplitMachineAddr(key.Addr)
@@ -501,7 +522,7 @@ func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term Term
 
 	switch kind {
 	case "claude":
-		resolved, miss, err = r.resolveClaude(ctx, key.InstanceID, on, terminalPIDs(term), term, backend)
+		resolved, miss, err = r.resolveClaude(ctx, key.InstanceID, on, terminalPIDs(term), term, backend, holding)
 	case "omp", "pi":
 		resolved, miss, err = r.resolvePiOmp(ctx, key, on, kind, term, backend)
 	case "codex":
@@ -515,7 +536,9 @@ func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term Term
 
 	r.mu.Lock()
 	if resolved.Path != "" {
-		r.byKey[key] = cachedTranscriptEntry{resolved: resolved, fgPID: curPID, title: curTitle, resolvedAt: time.Now()}
+		cached := resolved
+		cached.Tail = nil
+		r.byKey[key] = cachedTranscriptEntry{resolved: cached, fgPID: curPID, title: curTitle, resolvedAt: time.Now()}
 		delete(r.missAt, key)
 		delete(r.misses, key)
 	} else {
@@ -563,7 +586,7 @@ func (r *TranscriptResolver) probeFileLines(ctx context.Context, backend Transcr
 	return 0, false, transportErr(err)
 }
 
-func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on string, pids []uint32, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, error) {
+func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on string, pids []uint32, term Terminal, backend TranscriptBackend, holding bool) (ResolvedTranscript, ResolveMiss, error) {
 	r.mu.Lock()
 	home := r.homeDirs[instanceID+"::"+on]
 	r.mu.Unlock()
@@ -606,8 +629,26 @@ func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on s
 		return ResolvedTranscript{Path: jsonlPath, Format: FormatClaude, On: on, KnownLines: lines}, nil
 	}
 
+	// 0. One round trip for the usual case: the far side reads the pid file, counts the
+	// transcript's lines and sends its last ones. When it ran and found no pid file, the pid
+	// files need no second look.
+	pidsLooked := false
+	if fast, ran := r.claudeFastOpen(ctx, backend, instanceID, on, pids, term, !holding); ran {
+		if fast.home != "" && home == "" {
+			r.SetHome(instanceID, on, fast.home)
+			home = fast.home
+		}
+		if fast.path != "" {
+			return ResolvedTranscript{Path: fast.path, Format: FormatClaude, On: on, KnownLines: fast.total, Tail: fast.tail}, ResolveMiss{}, nil
+		}
+		pidsLooked = true
+	}
+
 	// 1. Direct PID session metadata lookup (~/.claude/sessions/<pid>.json), falling back to $HOME if relative misses!
 	for _, pid := range pids {
+		if pidsLooked {
+			break
+		}
 		if home != "" {
 			if res, err := tryPIDFile(fmt.Sprintf("%s/.claude/sessions/%d.json", home, pid), home); err != nil || res.Path != "" {
 				return res, ResolveMiss{}, err
@@ -619,7 +660,7 @@ func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on s
 			}
 		}
 	}
-	if len(pids) > 0 && home == "" {
+	if len(pids) > 0 && home == "" && !pidsLooked {
 		h, err := r.resolveHome(ctx, backend, instanceID, on)
 		if err != nil {
 			return ResolvedTranscript{}, ResolveMiss{}, err
@@ -1118,7 +1159,8 @@ type ChatSessionController struct {
 	format             TranscriptFormat
 	onMachine          string
 	knownLines         int
-	verifyOnOpen       bool // resumed from a snapshot: confirm the pane's session while tailing
+	knownTail          *FileReadResult // the last lines as of knownLines, read with the path
+	verifyOnOpen       bool            // resumed from a snapshot: confirm the pane's session while tailing
 	firstLine          int
 	lastLine           int
 	totalLines         int
@@ -1212,7 +1254,7 @@ func (c *ChatSessionController) SeedFromSnapshot(store *SnapshotStore, live *Ter
 	}
 	// Let the next sync verify which session the pane runs (so `/resume` in the same pane never
 	// stays pinned to an old file); it does so alongside reading the new lines.
-	c.resolver.Invalidate(c.key)
+	c.resolver.InvalidateHolding(c.key)
 	src := snap.Source
 	// A live turn or a newer status means this snapshot can open the reader
 	// hundreds of lines behind. Leave the history placeholder up until the tail arrives.
@@ -1303,14 +1345,20 @@ func PrefetchTranscript(
 	if start < 1 {
 		start = 1
 	}
-	win, err := backend.FileRead(ctx, key.InstanceID, FileReadParams{
-		Path:   res.Path,
-		Offset: start,
-		Limit:  total - start + 1,
-		On:     res.On,
-	})
-	if err != nil {
-		return prefetchedTranscript{}, false
+	var win FileReadResult
+	if t := tailFor(res.Tail, total, want); t != nil {
+		win = *t
+	} else {
+		w, err := backend.FileRead(ctx, key.InstanceID, FileReadParams{
+			Path:   res.Path,
+			Offset: start,
+			Limit:  total - start + 1,
+			On:     res.On,
+		})
+		if err != nil {
+			return prefetchedTranscript{}, false
+		}
+		win = w
 	}
 	chunkLines := splitJSONLLines(win.Text)
 	var seedEffort, seedModel string
@@ -1561,6 +1609,7 @@ func (c *ChatSessionController) recheckLatestPathIfChanged(ctx context.Context) 
 		c.format = res.Format
 		c.onMachine = res.On
 		c.knownLines = res.KnownLines
+		c.knownTail = res.Tail
 		c.firstLine = 0
 		c.lastLine = 0
 		c.totalLines = 0
@@ -2142,6 +2191,7 @@ func (c *ChatSessionController) RefreshSync(ctx context.Context) error {
 				c.onMachine = curOn
 				if res.KnownLines > 0 {
 					c.knownLines = res.KnownLines
+					c.knownTail = res.Tail
 				}
 				c.mu.Unlock()
 			}
@@ -2200,6 +2250,7 @@ func (c *ChatSessionController) RefreshSync(ctx context.Context) error {
 	c.mu.Lock()
 	c.resolvedPath, c.format, c.onMachine = v.Path, v.Format, v.On
 	c.knownLines = v.KnownLines
+	c.knownTail = v.Tail
 	c.firstLine, c.lastLine, c.totalLines = 0, 0, 0
 	c.rawLines = nil
 	c.parsedItems = nil
@@ -2283,7 +2334,9 @@ func (c *ChatSessionController) invalidateResolvedOnHardErr(err error) {
 func (c *ChatSessionController) loadInitialJSONLWindow(ctx context.Context, path string, format TranscriptFormat, on string) error {
 	c.mu.Lock()
 	total := c.knownLines
+	tail := c.knownTail
 	c.knownLines = 0
+	c.knownTail = nil
 	c.mu.Unlock()
 
 	if total <= 0 {
@@ -2338,7 +2391,13 @@ func (c *ChatSessionController) loadInitialJSONLWindow(ctx context.Context, path
 		return nil
 	}
 
-	win, err := c.readWindowAdaptive(ctx, path, on, total, initialTailWindowLines(format, on))
+	var win FileReadResult
+	var err error
+	if t := tailFor(tail, total, initialTailWindowLines(format, on)); t != nil {
+		win = *t
+	} else {
+		win, err = c.readWindowAdaptive(ctx, path, on, total, initialTailWindowLines(format, on))
+	}
 	if err != nil {
 		c.invalidateResolvedOnHardErr(err)
 		if !isTransientReadErr(err) {

@@ -19,6 +19,9 @@ type fakeTranscriptBackend struct {
 	execCalls   int
 	fileReads   []FileReadParams
 	execHandler func(instanceID string, p ExecParams) (ExecResult, error)
+	// claudeHome, when set, makes the fake answer claudeOpenScript the way the far side would,
+	// from files, with this as the remote $HOME.
+	claudeHome string
 }
 
 func (f *fakeTranscriptBackend) FindTerminal(key TermKey) (AggregatedTerminal, bool) {
@@ -65,7 +68,18 @@ func (f *fakeTranscriptBackend) MachineExec(_ context.Context, instanceID string
 	f.mu.Lock()
 	f.execCalls++
 	h := f.execHandler
+	home := f.claudeHome
 	f.mu.Unlock()
+	if p.Line == claudeOpenScript && home != "" {
+		f.mu.Lock()
+		out := emulateClaudeOpen(home, p.Env, func(path string) ([]string, bool) {
+			l, ok := f.files[p.On+"::"+path]
+			return l, ok
+		})
+		f.mu.Unlock()
+		code := int32(0)
+		return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString(out)}, nil
+	}
 	if h != nil {
 		return h(instanceID, p)
 	}
@@ -150,16 +164,16 @@ func TestChatSessionResolverPaginationTailAndOptimisticDedup(t *testing.T) {
 		return ExecResult{Code: &code}, nil
 	}
 
-	// Pre-seed cached home for local mac to prove zero MachineExec needed for Claude PID file hit!
-	resolver.SetHome("mac", "", "/Users/dev")
+	// The far side finds the pid file and sends the transcript's last lines in one exec.
+	backend.claudeHome = "/Users/dev"
 
 	ctrl := NewChatSessionController(nil, claudeKey, backend, resolver, func() string { return "❯ fallback" })
 	defer ctrl.Close()
 	if err := ctrl.RefreshSync(ctx); err != nil {
 		t.Fatalf("initial RefreshSync: %v", err)
 	}
-	if backend.execCalls != 0 {
-		t.Fatalf("expected 0 MachineExec calls when Claude PID file hits directly, got %d", backend.execCalls)
+	if backend.execCalls != 1 || len(backend.fileReads) != 0 {
+		t.Fatalf("a first open cost %d execs and %d reads, want the one exec that finds the pid file and the last lines", backend.execCalls, len(backend.fileReads))
 	}
 	if ctrl.Source() != SourceJSONL {
 		t.Fatalf("expected SourceJSONL, got %v", ctrl.Source())
@@ -219,12 +233,13 @@ func TestChatSessionResolverPaginationTailAndOptimisticDedup(t *testing.T) {
 	// 5. Federated kr/t12 OMP session resolves with On="kr" via HC_SID env and caches path on second refresh!
 	ompCtrl := NewChatSessionController(nil, ompKey, backend, resolver, func() string { return "" })
 	defer ompCtrl.Close()
+	execBeforeOMP := backend.execCalls
 	if err := ompCtrl.RefreshSync(ctx); err != nil {
 		t.Fatalf("omp RefreshSync: %v", err)
 	}
 	execAfterFirst := backend.execCalls
-	if execAfterFirst != 1 || ompCtrl.Source() != SourceJSONL || len(ompCtrl.Items()) != 2 {
-		t.Fatalf("expected 1 MachineExec and 2 OMP items, got exec=%d source=%v len=%d", execAfterFirst, ompCtrl.Source(), len(ompCtrl.Items()))
+	if execAfterFirst-execBeforeOMP != 1 || ompCtrl.Source() != SourceJSONL || len(ompCtrl.Items()) != 2 {
+		t.Fatalf("expected 1 MachineExec and 2 OMP items, got exec=%d source=%v len=%d", execAfterFirst-execBeforeOMP, ompCtrl.Source(), len(ompCtrl.Items()))
 	}
 	_ = ompCtrl.RefreshSync(ctx)
 	if backend.execCalls != execAfterFirst {

@@ -62,6 +62,7 @@ func newChatOpenFixture(turns int) *chatOpenFixture {
 			"::/home/dev/.claude/sessions/4242.json": {`{"pid":4242,"sessionId":"sess-weak","cwd":"/home/dev/app","startedAt":1796092158778}`},
 			"::" + path:                              lines,
 		},
+		claudeHome: "/home/dev",
 	}
 	be.execHandler = func(_ string, p ExecParams) (ExecResult, error) {
 		code := int32(0)

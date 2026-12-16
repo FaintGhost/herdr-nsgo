@@ -89,6 +89,9 @@ type Client struct {
 	nextID  atomic.Int64
 	framed  atomic.Bool
 	helloID atomic.Int64 // request ID expecting framed upgrade
+	// sendFramed sends requests as frames before hello's answer has switched the link: see
+	// HelloFramedPipelined. Reading still waits for that answer.
+	sendFramed atomic.Bool
 
 	mu          sync.Mutex
 	pending     map[int64]chan reply
@@ -429,7 +432,7 @@ func (c *Client) Call(ctx context.Context, method string, params, out any) error
 
 	c.owe()
 	var err error
-	if c.framed.Load() {
+	if c.framed.Load() || c.sendFramed.Load() {
 		var raw []byte
 		raw, err = json.Marshal(msg)
 		if err == nil {
@@ -487,6 +490,27 @@ func (c *Client) Hello(ctx context.Context) (HelloResult, error) {
 
 // HelloFramed negotiates binary framed multiplexing for concurrent attach + events + RPC.
 func (c *Client) HelloFramed(ctx context.Context) (HelloResult, error) {
+	wait, err := c.sendHelloFramed()
+	if err != nil {
+		return HelloResult{}, err
+	}
+	return wait(ctx)
+}
+
+// HelloFramedPipelined sends hello and lets the requests that follow go out at once as frames,
+// without waiting for hello's answer: on a slow link the first list then costs one round trip
+// after the connect, not two. Only for a core that answered framed before, as one that does not
+// speak frames would read them as garbage. Call the returned func for hello's answer.
+func (c *Client) HelloFramedPipelined() (func(context.Context) (HelloResult, error), error) {
+	wait, err := c.sendHelloFramed()
+	if err != nil {
+		return nil, err
+	}
+	c.sendFramed.Store(true)
+	return wait, nil
+}
+
+func (c *Client) sendHelloFramed() (func(context.Context) (HelloResult, error), error) {
 	id := c.nextID.Add(1)
 	c.helloID.Store(id)
 	ch := make(chan reply, 1)
@@ -512,30 +536,32 @@ func (c *Client) HelloFramed(ctx context.Context) (HelloResult, error) {
 	c.writeMu.Unlock()
 	if err != nil {
 		c.failWrite(err)
-		return HelloResult{}, err
+		return nil, err
 	}
 
-	select {
-	case r := <-ch:
-		if r.err != nil {
-			if re, ok := r.err.(*RPCError); ok {
-				re.Method = "hello"
+	return func(ctx context.Context) (HelloResult, error) {
+		select {
+		case r := <-ch:
+			if r.err != nil {
+				if re, ok := r.err.(*RPCError); ok {
+					re.Method = "hello"
+				}
+				return HelloResult{}, r.err
 			}
-			return HelloResult{}, r.err
+			var out HelloResult
+			if err := json.Unmarshal(r.result, &out); err != nil {
+				return HelloResult{}, err
+			}
+			return out, nil
+		case <-ctx.Done():
+			c.mu.Lock()
+			delete(c.pending, id)
+			c.mu.Unlock()
+			return HelloResult{}, ctx.Err()
+		case <-c.closed:
+			return HelloResult{}, errors.New("connection closed")
 		}
-		var out HelloResult
-		if err := json.Unmarshal(r.result, &out); err != nil {
-			return HelloResult{}, err
-		}
-		return out, nil
-	case <-ctx.Done():
-		c.mu.Lock()
-		delete(c.pending, id)
-		c.mu.Unlock()
-		return HelloResult{}, ctx.Err()
-	case <-c.closed:
-		return HelloResult{}, errors.New("connection closed")
-	}
+	}, nil
 }
 
 // List returns the terminals and machines this core sees.
