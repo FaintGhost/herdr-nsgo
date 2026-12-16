@@ -84,4 +84,5 @@ go test -race ./...                                       # 全量测试
 - [官网](https://faintghost.github.io/herdr-nsgo/)：功能介绍和可以点的手机演示。
 - [docs/development.md](docs/development.md)：测试、消息投递回归、发版流程、官网和代码结构。
 - [docs/multiplexer-sessions.md](docs/multiplexer-sessions.md)：接入 tmux 和 Zellij 会话的行为约定。
+- [docs/agent-tui-contract.md](docs/agent-tui-contract.md)：App 依赖的各 Agent 终端界面文字和按键，Agent 升级后按它核对。
 - [DESIGN.md](DESIGN.md)：设计系统，包括配色、布局和组件规则（英文）。

@@ -566,6 +566,7 @@ settingsUpdateDownloadInterrupted: "下载中断：{error}"
 settingsUpdateSizeMismatch:
   message: "更新包大小不符：{got}，应为 {want}"
   description: got and want are sizes in bytes.
+settingsUpdateTooLarge: "更新包超过了应有的大小，已停止下载"
 settingsUpdateHashFailed: "更新包 SHA-256 校验失败"
 settingsUpdateSignatureFailed: "更新包签名校验失败"
 settingsPresetPaperDesc: "纸墨暖调护眼"

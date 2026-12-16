@@ -21,7 +21,7 @@ func isFileTooBigErr(err error) bool {
 }
 
 // bigFileLine reads path, offset and limit from stdin, prints the file's line count, then those lines.
-const bigFileLine = `IFS= read -r f && IFS= read -r o && IFS= read -r l && n=$(wc -l < "$f") && echo $n && tail -n +"$o" "$f" | head -n "$l"`
+const bigFileLine = `IFS= read -r f && IFS= read -r o && IFS= read -r l && n=$(wc -l < "$f") && echo $n && tail -n +"$o" -- "$f" | head -n "$l"`
 
 // readLinesByShell answers p as file.read would, by running bigFileLine on p.On. Output cut short
 // by exec's size cap ends at its last whole line, as file.read's 8 MB cap does.

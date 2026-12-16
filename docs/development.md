@@ -55,6 +55,8 @@ PR 会运行模块校验、`go vet` 和全量竞态测试。改动发送、队�
 - 需在仓库 Secrets 配置：
   - `NSGO_UPDATES_KEY`：由 `go tool nsgo keygen` 生成的更新签名私钥（对应 `nsgo.yaml` 中的 `updates.key` 公钥）。
   - `ANDROID_DEBUG_PEM_B64`：Android APK 签名密钥（Base64），确保云端产物与手机已装包签名一致，实现无感原地升级。
+- 缺少上面任何一个密钥，或者构建没有产出 `appcast-android_arm64.xml`，流程会直接失败、不发布：换了签名的 APK 装不上已有的 App，没有 appcast 的版本会让所有已装 App 查不到更新。
+- 手动触发时填的版本号必须是 `1.2.3` 这种形式。
 
 ## 官网
 

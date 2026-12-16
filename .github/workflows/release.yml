@@ -51,10 +51,12 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          # Read from the environment, never pasted into the script: what is typed into the
+          # form must not be able to run as shell.
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ inputs.version }}" ]]; then
-            VERSION="${{ inputs.version }}"
-            VERSION="${VERSION#v}"
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "$INPUT_VERSION" ]]; then
+            VERSION="${INPUT_VERSION#v}"
           elif [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
           else
@@ -64,6 +66,10 @@ jobs:
             LAST_PATCH=${LAST##*.}
             RUN=${{ github.run_number }}
             VERSION="1.0.$(( LAST_PATCH >= RUN ? LAST_PATCH + 1 : RUN ))"
+          fi
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release version '$VERSION' is not of the form 1.2.3"
+            exit 1
           fi
           TAG="v${VERSION}"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
@@ -75,11 +81,15 @@ jobs:
           ANDROID_DEBUG_PEM_B64: ${{ secrets.ANDROID_DEBUG_PEM_B64 }}
         shell: bash
         run: |
-          if [[ -n "$ANDROID_DEBUG_PEM_B64" ]]; then
-            mkdir -p .nsgo/android
-            printf '%s' "$ANDROID_DEBUG_PEM_B64" | base64 -d > .nsgo/android/debug.pem
-            chmod 600 .nsgo/android/debug.pem
+          # Without the key the build would sign with a fresh one, and Android refuses to install
+          # an update signed by another key over the app people already have.
+          if [[ -z "$ANDROID_DEBUG_PEM_B64" ]]; then
+            echo "::error::Secret ANDROID_DEBUG_PEM_B64 is missing; refusing to publish an APK signed with a new key"
+            exit 1
           fi
+          mkdir -p .nsgo/android
+          printf '%s' "$ANDROID_DEBUG_PEM_B64" | base64 -d > .nsgo/android/debug.pem
+          chmod 600 .nsgo/android/debug.pem
 
       - name: Generate release notes
         shell: bash
@@ -101,6 +111,11 @@ jobs:
         env:
           NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
         run: |
+          # The app only installs an update whose signature it can check.
+          if [[ -z "$NSGO_UPDATES_KEY" ]]; then
+            echo "::error::Secret NSGO_UPDATES_KEY is missing; the update would be unsigned and no installed app would accept it"
+            exit 1
+          fi
           go tool nsgo build -target android_arm64 -version "${{ steps.ver.outputs.version }}" -ldflags "-X main.appBuildVersion=${{ steps.ver.outputs.version }}" -release-notes /tmp/release-notes.md -output dist
           cd dist/releases
           sha256sum herdr-nsgo-${{ steps.ver.outputs.version }}-android-arm64.apk > herdr-nsgo-${{ steps.ver.outputs.version }}-android-arm64.apk.sha256
@@ -116,9 +131,13 @@ jobs:
             "dist/releases/herdr-nsgo-${VER}-android-arm64.apk"
             "dist/releases/herdr-nsgo-${VER}-android-arm64.apk.sha256"
           )
-          if [[ -f "dist/releases/appcast-android_arm64.xml" ]]; then
-            ASSETS+=("dist/releases/appcast-android_arm64.xml")
+          # Installed apps look for the appcast on the latest release: one published without it
+          # stops every update check until the next release.
+          if [[ ! -f "dist/releases/appcast-android_arm64.xml" ]]; then
+            echo "::error::The build wrote no appcast; not publishing a release the app cannot update to"
+            exit 1
           fi
+          ASSETS+=("dist/releases/appcast-android_arm64.xml")
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${ASSETS[@]}" --clobber
           else

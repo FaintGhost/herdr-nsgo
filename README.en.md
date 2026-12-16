@@ -84,4 +84,5 @@ For other platforms, change `-target`, for example `ios`, `linux_x64` or `window
 - [Website](https://faintghost.github.io/herdr-nsgo/en/): what it does, with a phone demo you can tap.
 - [docs/development.md](docs/development.md): tests, message delivery regression checks, the release process, the website and the code layout (in Chinese).
 - [docs/multiplexer-sessions.md](docs/multiplexer-sessions.md): how attaching to tmux and Zellij sessions behaves (in Chinese).
+- [docs/agent-tui-contract.md](docs/agent-tui-contract.md): the on-screen text and keys of each agent's terminal UI that the app relies on, to check after an agent updates (in Chinese).
 - [DESIGN.md](DESIGN.md): the design system: colors, layout and component rules.

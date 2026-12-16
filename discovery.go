@@ -171,7 +171,8 @@ func usableLANAddress(a string) bool {
 	return true
 }
 
-var sshAliasRe = regexp.MustCompile(`^[A-Za-z0-9._@:-]+$`)
+// An alias handed to ssh as an argument: a name, never something that reads as an option.
+var sshAliasRe = regexp.MustCompile(`^[A-Za-z0-9._@:][A-Za-z0-9._@:-]*$`)
 
 // discoverMachine asks machine m, through the core c that relays it, for its facts, and reads how
 // that core's ssh reaches it.
