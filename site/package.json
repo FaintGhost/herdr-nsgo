@@ -1,0 +1,11 @@
+{
+  "name": "herdr-nsgo-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p . && node build.mjs"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}
