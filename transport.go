@@ -49,7 +49,7 @@ func (c *conn) Close() error {
 }
 
 func sshConnectCommand() string {
-	return `sh -c 'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; p=$(command -v hc || command -v herdr-core) || { echo "hc / herdr-core is not installed here" >&2; exit 127; }; ` + linkCompressorShell() + `exec "$p" connect'`
+	return `sh -c 'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; p=$(command -v hc || command -v herdr-core) || { echo "` + hcMissingNote + `" >&2; exit 127; }; ` + linkCompressorShell() + `exec "$p" connect'`
 }
 
 // sshConnectTimeout bounds the TCP connect; sshSetupTimeout then bounds the handshake, the login
@@ -70,6 +70,9 @@ func dialSSH(ctx context.Context, h Host, tofu *TOFUStore) (io.ReadWriteCloser, 
 		User:            h.User,
 		Auth:            auth,
 		HostKeyCallback: NewTOFUCallback(tofu, h.EffectiveID(), h.PinnedFP),
+		// Ask for the pinned key's type: a host that has since gained a key of another type would
+		// otherwise answer with that one and read as a changed host key.
+		HostKeyAlgorithms: hostKeyAlgorithmsFor(tofu, h.EffectiveID()),
 	}
 	addr := withPort(h.Target)
 	d := newDialLog(addr)
@@ -102,10 +105,19 @@ func dialSSH(ctx context.Context, h Host, tofu *TOFUStore) (io.ReadWriteCloser, 
 		client.Close()
 		return nil, d.failed(ctx, err)
 	}
+	// What the far side says when it cannot run hc goes to stderr: keep its end to say why the
+	// link closed.
+	said := &tailBuffer{max: 2048}
+	sess.Stderr = said
 	if err := sess.Start(sshConnectCommand()); err != nil {
 		client.Close()
 		return nil, d.failed(ctx, fmt.Errorf("running `hc connect` on the host: %w", err))
 	}
+	exit := &remoteExit{said: said, done: make(chan struct{})}
+	go func() {
+		exit.waitErr = sess.Wait()
+		close(exit.done)
+	}()
 	if !stop() {
 		client.Close()
 		return nil, d.failed(ctx, nil)
@@ -113,10 +125,117 @@ func dialSSH(ctx context.Context, h Host, tofu *TOFUStore) (io.ReadWriteCloser, 
 	_ = nc.SetDeadline(time.Time{})
 	d.done()
 	return &conn{
-		ReadWriteCloser: readWrite{newLinkReader(stdout), stdin},
+		ReadWriteCloser: readWrite{newLinkReader(exitReader{stdout, exit}), exitWriter{stdin, exit}},
 		dialPreview:     client.DialContext,
 		closers:         []func() error{client.Close, sess.Close},
 	}, nil
+}
+
+// hcMissingNote is what sshConnectCommand prints, with status 127, on a host without hc.
+const hcMissingNote = "hc / herdr-core is not installed here"
+
+// RemoteExitError is a link the far side's command ended by exiting with a failure: hc is not
+// installed there, or `hc connect` gave up. It is still the end of the stream, so it unwraps to
+// io.EOF.
+type RemoteExitError struct {
+	Status  int
+	Said    string // the end of what the command wrote to stderr
+	Missing bool   // the host has no hc
+}
+
+func (e *RemoteExitError) Error() string {
+	if e.Missing {
+		return "hc is not on the host's PATH"
+	}
+	if e.Said == "" {
+		return fmt.Sprintf("hc connect exited with status %d", e.Status)
+	}
+	return fmt.Sprintf("hc connect exited with status %d: %s", e.Status, e.Said)
+}
+
+func (e *RemoteExitError) Unwrap() error { return io.EOF }
+
+// tailBuffer keeps the last max bytes written to it.
+type tailBuffer struct {
+	mu  sync.Mutex
+	max int
+	buf []byte
+}
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	t.buf = append(t.buf, p...)
+	if over := len(t.buf) - t.max; over > 0 {
+		t.buf = append([]byte(nil), t.buf[over:]...)
+	}
+	t.mu.Unlock()
+	return len(p), nil
+}
+
+func (t *tailBuffer) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return strings.TrimSpace(strings.ToValidUTF8(string(t.buf), ""))
+}
+
+// remoteExit is the remote command's end: done closes once its exit status and stderr are in.
+type remoteExit struct {
+	said    *tailBuffer
+	done    chan struct{}
+	waitErr error
+}
+
+// remoteExitWait is how long the end of stdout waits for the exit status that follows it.
+const remoteExitWait = 500 * time.Millisecond
+
+// err reports a command that exited with a failure, or nil for one that ended cleanly or whose
+// status never came.
+func (x *remoteExit) err() error {
+	select {
+	case <-x.done:
+	case <-time.After(remoteExitWait):
+		return nil
+	}
+	var ee *ssh.ExitError
+	if !errors.As(x.waitErr, &ee) || ee.ExitStatus() == 0 {
+		return nil
+	}
+	said := x.said.String()
+	return &RemoteExitError{Status: ee.ExitStatus(), Said: said, Missing: ee.ExitStatus() == 127 && strings.Contains(said, hcMissingNote)}
+}
+
+// exitReader reads the remote command's stdout and ends it with why the command exited, when it
+// failed.
+type exitReader struct {
+	io.Reader
+	exit *remoteExit
+}
+
+func (r exitReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if n == 0 && err == io.EOF {
+		if why := r.exit.err(); why != nil {
+			return 0, why
+		}
+	}
+	return n, err
+}
+
+// exitWriter writes the remote command's stdin. A write to a command that has gone fails first
+// when a request is on its way out, so it too says why the command exited.
+type exitWriter struct {
+	io.WriteCloser
+	exit *remoteExit
+}
+
+func (w exitWriter) Write(p []byte) (int, error) {
+	n, err := w.WriteCloser.Write(p)
+	if err != nil {
+		if why := w.exit.err(); why != nil {
+			return n, why
+		}
+	}
+	return n, err
 }
 
 // dialLog times a dial's phases for the line it leaves in the log.

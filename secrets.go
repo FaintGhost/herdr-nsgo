@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"github.com/nsgo-dev/nsgo/core"
 )
@@ -22,11 +23,23 @@ type SecretBackend interface {
 	Delete(account string) error
 }
 
-// nsgoSecretStore wraps NSGo's native core.Secrets (Android Keystore / iOS Keychain / macOS Keychain)
-// and falls back transparently to an encrypted local store only when core.Secrets returns an error.
+// nsgoSecretStore keeps secrets in NSGo's native core.Secrets (Android Keystore / iOS Keychain /
+// macOS Keychain). Where the platform has no secure store (core.ErrSecretsUnavailable) the
+// encrypted local file is the store, and Weak says so. A native store that fails for another
+// reason is not an empty store: Get then reports the failure unless the file holds the value.
 type nsgoSecretStore struct {
-	native   core.Secrets
+	native   SecretBackend // core.Secrets
 	fallback SecretBackend
+	weak     atomic.Bool
+}
+
+// weakSecretStore is a SecretBackend that can say it keeps secrets outside an OS-protected store.
+type weakSecretStore interface{ Weak() bool }
+
+// secretsAreWeak reports whether s keeps secrets in the local file rather than the OS store.
+func secretsAreWeak(s SecretBackend) bool {
+	w, ok := s.(weakSecretStore)
+	return ok && w.Weak()
 }
 
 // NewSecretStore creates the app's SecretBackend backed by NSGo's OS Keystore/Keychain,
@@ -44,26 +57,53 @@ func NewSecretStore(cx *core.Scope) SecretBackend {
 	if cx == nil {
 		return fb
 	}
-	return &nsgoSecretStore{
-		native:   cx.Secrets(),
-		fallback: fb,
-	}
+	return newNsgoSecretStore(cx.Secrets(), fb)
 }
+
+func newNsgoSecretStore(native, fallback SecretBackend) *nsgoSecretStore {
+	s := &nsgoSecretStore{native: native, fallback: fallback}
+	if _, _, err := native.Get(secretProbeAccount); errors.Is(err, core.ErrSecretsUnavailable) {
+		s.weak.Store(true)
+	}
+	return s
+}
+
+// secretProbeAccount is an account nothing is kept under: reading it shows whether there is a store.
+const secretProbeAccount = "herdr-nsgo.probe"
+
+// Weak reports whether the platform has no secure store, so secrets are in the local file.
+func (s *nsgoSecretStore) Weak() bool { return s.weak.Load() }
 
 func (s *nsgoSecretStore) Get(account string) (string, bool, error) {
 	v, ok, err := s.native.Get(account)
-	if err == nil {
-		if ok {
-			return v, true, nil
-		}
-		return s.fallback.Get(account)
+	if err == nil && ok {
+		return v, true, nil
 	}
-	return s.fallback.Get(account)
+	// A value written while the native store was out is in the file.
+	fv, fok, ferr := s.fallback.Get(account)
+	if fok && ferr == nil {
+		return fv, true, nil
+	}
+	if err != nil && !errors.Is(err, core.ErrSecretsUnavailable) {
+		return "", false, err
+	}
+	return "", false, ferr
 }
 
 func (s *nsgoSecretStore) Set(account, value string) error {
-	if err := s.native.Set(account, value); err == nil {
+	err := s.native.Set(account, value)
+	if err == nil {
+		// The native copy is the one read first: drop an older copy from the file.
+		if _, stale, _ := s.fallback.Get(account); stale {
+			_ = s.fallback.Delete(account)
+		}
 		return nil
+	}
+	if errors.Is(err, core.ErrSecretsUnavailable) {
+		s.weak.Store(true)
+	} else {
+		// Get reads the native store first: an older value left there would win over this one.
+		_ = s.native.Delete(account)
 	}
 	return s.fallback.Set(account, value)
 }

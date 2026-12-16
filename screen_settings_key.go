@@ -120,8 +120,21 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 		Children: []core.Node{
 			settingsSubpage(cx, a, "key", tr().SettingsKey(), func() { u.subPage.Set("settings") }, more,
-				intro, command, public,
+				intro,
+				core.Show{When: func() bool { return a.localKeyTrouble.Get() != "" }, Then: func(cx *core.Scope) core.Node {
+					return core.Text{
+						TestID:      "key-trouble",
+						ContentFunc: func() string { return localKeyNotice(a.localKeyTrouble.Get()) },
+						StyleFunc: func() core.Style {
+							return core.Style{Color: a.paletteOf(cx).Danger, FontSize: Tokens.FontCaption, Padding: core.Edges{Left: 14, Right: 14}}
+						},
+					}
+				}},
+				command, public,
 				settingsNote(cx, a, tr().SettingsKeyRegenerateNote()),
+				core.Show{When: func() bool { return secretsAreWeak(a.secrets) }, Then: func(cx *core.Scope) core.Node {
+					return core.View{TestID: "key-weak-store", Children: []core.Node{settingsNote(cx, a, tr().SettingsSecretsWeak())}}
+				}},
 			),
 			dialog,
 		},

@@ -34,6 +34,16 @@ func GenerateED25519Key() (privPEM, pubLine string, err error) {
 	return privPEM, pubLine, nil
 }
 
+// publicKeyLine is the authorized_keys line of the private key privPEM, as GenerateED25519Key
+// writes it.
+func publicKeyLine(privPEM string) (string, error) {
+	signer, err := ssh.ParsePrivateKey([]byte(privPEM))
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey()))) + " herdr-nsgo", nil
+}
+
 // addKeyLine adds the key in $k to the account's authorized_keys once. A key already there is left as
 // it is, and a last line without its newline gets one first, so the new key never glues onto it.
 const addKeyLine = `mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && ` +
@@ -50,7 +60,27 @@ type TOFURecord struct {
 	HostID      string `json:"host_id"`
 	Address     string `json:"address"`
 	Fingerprint string `json:"fingerprint"`
+	// KeyType is the pinned key's type ("ssh-ed25519"): later dials ask the host for that type, so
+	// a host that gains a key of another type still answers with the pinned one. Records older than
+	// this field have none until their next connection fills it in.
+	KeyType     string `json:"key_type,omitempty"`
 	FirstSeenMS int64  `json:"first_seen_ms"`
+}
+
+// hostKeyAlgorithmsFor is the host key algorithms a dial to hostID offers: those of the pinned
+// key's type, or nil (the library's own list) for a host with no pinned type yet.
+func hostKeyAlgorithmsFor(store *TOFUStore, hostID string) []string {
+	if store == nil {
+		return nil
+	}
+	rec, ok := store.Get(hostID)
+	if !ok || rec.KeyType == "" {
+		return nil
+	}
+	if rec.KeyType == ssh.KeyAlgoRSA {
+		return []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA}
+	}
+	return []string{rec.KeyType}
 }
 
 // HostKeyMismatchError is returned when a host's SSH public key differs from its pinned fingerprint.
@@ -222,6 +252,10 @@ func NewTOFUCallback(store *TOFUStore, hostID, pinnedFP string) ssh.HostKeyCallb
 					Got:      gotFP,
 				}
 			}
+			if rec.KeyType == "" {
+				rec.KeyType = key.Type()
+				store.Pin(rec)
+			}
 			return nil
 		}
 		if pinnedFP != "" && !pinnedListed(pinnedFP, gotFP) {
@@ -236,6 +270,7 @@ func NewTOFUCallback(store *TOFUStore, hostID, pinnedFP string) ssh.HostKeyCallb
 			HostID:      keyID,
 			Address:     hostname,
 			Fingerprint: gotFP,
+			KeyType:     key.Type(),
 			FirstSeenMS: time.Now().UnixMilli(),
 		})
 		return nil

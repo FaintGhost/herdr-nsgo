@@ -695,6 +695,26 @@ func (fc *FrameCache) Get(key TermKey) ([]byte, bool) {
 	return out, true
 }
 
+// Clear forgets every cached screen.
+func (fc *FrameCache) Clear() {
+	fc.mu.Lock()
+	defer fc.mu.Unlock()
+	fc.order.Init()
+	fc.items = make(map[TermKey]*list.Element)
+}
+
+// ForgetInstance forgets the cached screens of instanceID's terminals.
+func (fc *FrameCache) ForgetInstance(instanceID string) {
+	fc.mu.Lock()
+	defer fc.mu.Unlock()
+	for key, el := range fc.items {
+		if key.InstanceID == instanceID {
+			fc.order.Remove(el)
+			delete(fc.items, key)
+		}
+	}
+}
+
 // Put stores a copy of VT bytes for key, evicting the least recently used session when full.
 func (fc *FrameCache) Put(key TermKey, data []byte) {
 	fc.mu.Lock()
@@ -1331,7 +1351,8 @@ const startupQuietRetries = 3
 func dialFailureIsQuiet(err error) bool {
 	var re *RPCError
 	var mismatch *HostKeyMismatchError
-	if errors.As(err, &re) || errors.As(err, &mismatch) {
+	var exit *RemoteExitError
+	if errors.As(err, &re) || errors.As(err, &mismatch) || errors.As(err, &exit) {
 		return false
 	}
 	msg := err.Error()

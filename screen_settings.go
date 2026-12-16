@@ -94,6 +94,11 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 			func() string { return tr().SettingsKeyHint() }, nil, open("settings-key")),
 		settingsRow(cx, a, "settings-open-hosts", func() string { return tr().SettingsTrustedHosts() },
 			func() string { return trustedHostsSummary(a) }, nil, open("settings-hosts")),
+		settingsRow(cx, a, "settings-clear-cache", func() string { return tr().SettingsClearCache() },
+			func() string { return tr().SettingsClearCacheHint() }, nil, func() {
+				a.ClearLocalCaches()
+				a.notifyToastWithKind(tr().SettingsCacheCleared(), toastSuccess)
+			}),
 	)
 
 	updates := settingsGroup(cx, a, tr().SettingsUpdates(),

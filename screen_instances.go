@@ -503,7 +503,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 			defer cancel()
-			hello, ms, err := a.TestConnection(ctx, h)
+			hello, ms, seen, err := a.TestConnectionKey(ctx, h)
 			a.post(func() {
 				testingConn.Set(false)
 				if err != nil {
@@ -515,7 +515,20 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 				if name == "" {
 					name = h.Target
 				}
-				setStatus(tr().HomeFormSuccess(int(ms), name, hello.Version), 1)
+				status := tr().HomeFormSuccess(int(ms), name, hello.Version)
+				if seen.Fingerprint != "" {
+					// Show the key that answered, and pin the host to it, so what gets saved is the
+					// machine this test reached and the user can compare it with the host's own.
+					if seen.Known {
+						status += "\n" + tr().HomeFormHostKeyKnown(seen.Fingerprint)
+					} else {
+						status += "\n" + tr().HomeFormHostKeyNew(seen.Fingerprint, hostKeyFile(seen.KeyType))
+					}
+					if strings.TrimSpace(pinnedFP.Get()) == "" {
+						pinnedFP.Set(seen.Fingerprint)
+					}
+				}
+				setStatus(status, 1)
 			})
 		}()
 	}

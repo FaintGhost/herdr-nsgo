@@ -99,6 +99,7 @@ type Client struct {
 	streams     map[uint32]*AttachStream
 	eventChans  map[uint32]chan queuedFrame
 	earlyFrames map[uint32][]queuedFrame
+	earlySince  map[uint32]time.Time // when each channel's first early frame came
 	events      func(Event)
 	closed      chan struct{}
 	once        sync.Once
@@ -126,6 +127,7 @@ func newClient(rw io.ReadWriteCloser, deadAfter time.Duration) *Client {
 		streams:     make(map[uint32]*AttachStream),
 		eventChans:  make(map[uint32]chan queuedFrame),
 		earlyFrames: make(map[uint32][]queuedFrame),
+		earlySince:  make(map[uint32]time.Time),
 		closed:      make(chan struct{}),
 	}
 	go c.readLoop()
@@ -181,6 +183,11 @@ func (c *Client) dispatchStreamFrame(ch uint32, kind FrameKind, body []byte) {
 	if events == nil && stream == nil {
 		// Frames on a freshly opened channel can arrive before Attach/Subscribe
 		// finishes decoding its JSON-RPC reply; buffer them briefly so initial paint is never lost.
+		now := time.Now()
+		if _, waiting := c.earlySince[ch]; !waiting {
+			c.dropStaleEarlyFramesLocked(now)
+			c.earlySince[ch] = now
+		}
 		if len(c.earlyFrames[ch]) < 64 {
 			c.earlyFrames[ch] = append(c.earlyFrames[ch], queuedFrame{kind: kind, body: body})
 		}
@@ -366,6 +373,21 @@ func (c *Client) writeFrame(ch uint32, kind FrameKind, body []byte) error {
 		c.failWrite(err)
 	}
 	return err
+}
+
+// earlyFrameWait is how long frames wait for the call that opens their channel. No reply takes
+// this long to decode, so frames older than this belong to a stream already closed here.
+const earlyFrameWait = 30 * time.Second
+
+// dropStaleEarlyFramesLocked forgets frames nobody claimed: the core keeps sending on a channel
+// until it has read this side's CLOSE. Caller holds c.mu.
+func (c *Client) dropStaleEarlyFramesLocked(now time.Time) {
+	for ch, since := range c.earlySince {
+		if now.Sub(since) > earlyFrameWait {
+			delete(c.earlyFrames, ch)
+			delete(c.earlySince, ch)
+		}
+	}
 }
 
 func (c *Client) removeStream(ch uint32) {
@@ -650,14 +672,34 @@ func (c *Client) Attach(ctx context.Context, p AttachParams) (*AttachStream, Att
 		return nil, AttachResult{}, err
 	}
 	stream := newAttachStream(c, res.Channel)
+	// The early frames go in under c.mu so no later frame overtakes them. A CLOSE among them ends
+	// the stream, and ending a stream takes c.mu: that happens after the unlock, and the stream is
+	// never registered. A link that ended since the reply closes the stream the same way.
+	ended := false
 	c.mu.Lock()
 	early := c.earlyFrames[res.Channel]
 	delete(c.earlyFrames, res.Channel)
+	delete(c.earlySince, res.Channel)
 	for _, f := range early {
+		if f.kind == FrameClose {
+			ended = true
+			break
+		}
 		stream.deliver(f.kind, f.body)
 	}
-	c.streams[res.Channel] = stream
+	var linkErr error
+	select {
+	case <-c.closed:
+		ended, linkErr = true, c.err
+	default:
+	}
+	if !ended {
+		c.streams[res.Channel] = stream
+	}
 	c.mu.Unlock()
+	if ended {
+		stream.closeLocal(linkErr)
+	}
 	return stream, res, nil
 }
 
@@ -741,6 +783,7 @@ func (c *Client) Subscribe(ctx context.Context) (SubscribeResult, error) {
 		c.mu.Lock()
 		early := c.earlyFrames[ch]
 		delete(c.earlyFrames, ch)
+		delete(c.earlySince, ch)
 		c.eventChans[ch] = frames
 		c.mu.Unlock()
 		go c.readEvents(ch, early, frames)

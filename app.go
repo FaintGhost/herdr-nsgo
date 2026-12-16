@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/updater"
+	"golang.org/x/crypto/ssh"
 )
 
 // Connection states, as the UI shows them.
@@ -270,6 +272,7 @@ type App struct {
 	testConn             func(Host) (HelloResult, int64, error)        // tests stand in for TestConnection's dial
 	relayExec            func(via string, p ExecParams) (ExecResult, error)
 	localPubKey          *core.Signal[string]
+	localKeyTrouble      *core.Signal[string] // localKeyUnreadable and its kin, "" when the key is fine
 	toastMsg             *core.Signal[string]
 	toast                *core.Signal[toastNotice]
 	textPick             *core.Signal[textPick] // what a long press opened for selecting (text_pick.go)
@@ -363,6 +366,7 @@ func NewApp(cx *core.Scope) *App {
 		pausedHosts:          core.NewSignalFunc(cx, []Host(nil), nil),
 		routeViews:           core.NewSignalFunc(cx, map[string][]RouteView(nil), nil),
 		localPubKey:          core.NewSignal(cx, ""),
+		localKeyTrouble:      core.NewSignal(cx, ""),
 		toastMsg:             core.NewSignal(cx, ""),
 		toast:                core.NewSignal(cx, toastNotice{}),
 		textPick:             core.NewSignal(cx, textPick{}),
@@ -762,23 +766,67 @@ func (a *App) dispatchAlertNotification(at AggregatedTerminal) {
 // Local SSH ed25519 key & SecretStore credentials
 
 func (a *App) ensureLocalKey() {
+	stored := ""
 	if a.cx != nil {
-		if pub, ok := a.cx.Storage().GetItem(localPubKeyKey); ok && pub != "" {
-			if _, okPriv, err := a.secrets.Get(localPrivKeyID); err == nil && okPriv {
-				a.localPubKey.Set(pub)
-				return
+		stored, _ = a.cx.Storage().GetItem(localPubKeyKey)
+	}
+	priv, ok, err := a.secrets.Get(localPrivKeyID)
+	if err != nil {
+		// The store could not be read just now. The key is most likely still in it, and every
+		// machine trusts that key: making a new one here would lock this phone out of all of them.
+		log.Printf("device key: the secret store could not be read, keeping the key: %v", err)
+		a.localPubKey.Set(stored)
+		a.localKeyTrouble.Set(localKeyUnreadable)
+		return
+	}
+	if ok {
+		if pub, perr := publicKeyLine(priv); perr == nil {
+			if pub != stored && a.cx != nil {
+				a.cx.Storage().SetItem(localPubKeyKey, pub)
 			}
+			a.localPubKey.Set(pub)
+			return
 		}
 	}
 	priv, pub, err := GenerateED25519Key()
 	if err != nil {
+		a.localKeyTrouble.Set(localKeyUnsaved)
 		return
 	}
-	_ = a.secrets.Set(localPrivKeyID, priv)
+	if err := a.secrets.Set(localPrivKeyID, priv); err != nil {
+		// A public key whose private half was never saved authorizes nothing.
+		log.Printf("device key: could not save a new key: %v", err)
+		a.localKeyTrouble.Set(localKeyUnsaved)
+		return
+	}
 	if a.cx != nil {
 		a.cx.Storage().SetItem(localPubKeyKey, pub)
 	}
 	a.localPubKey.Set(pub)
+	if stored != "" {
+		// There was a key before and its private half is gone: machines still trust the old one.
+		a.localKeyTrouble.Set(localKeyReplaced)
+	}
+}
+
+// What went wrong with this device's key at startup, for the key page and the instances screen.
+const (
+	localKeyUnreadable = "unreadable" // the secret store failed; the key was left alone
+	localKeyUnsaved    = "unsaved"    // a new key could not be made or saved
+	localKeyReplaced   = "replaced"   // the old key's private half was gone; a new key was made
+)
+
+// localKeyNotice is the sentence for a key trouble, "" for none.
+func localKeyNotice(trouble string) string {
+	switch trouble {
+	case localKeyUnreadable:
+		return tr().SettingsKeyUnreadable()
+	case localKeyUnsaved:
+		return tr().SettingsKeyUnsaved()
+	case localKeyReplaced:
+		return tr().SettingsKeyReplaced()
+	}
+	return ""
 }
 
 // RegenerateLocalKey generates a fresh ed25519 keypair in SecretStore.
@@ -793,7 +841,10 @@ func (a *App) RegenerateLocalKey() error {
 	if a.cx != nil {
 		a.cx.Storage().SetItem(localPubKeyKey, pub)
 	}
-	a.post(func() { a.localPubKey.Set(pub) })
+	a.post(func() {
+		a.localPubKey.Set(pub)
+		a.localKeyTrouble.Set("")
+	})
 	return nil
 }
 
@@ -902,11 +953,18 @@ func (a *App) SaveHost(h Host) {
 	if h.Label == "" {
 		h.Label = h.Target
 	}
+	var saveErr error
 	if h.Password != "" {
-		_ = a.secrets.Set(secretPassAccount(h.ID), h.Password)
+		saveErr = a.secrets.Set(secretPassAccount(h.ID), h.Password)
 	}
 	if h.Key != "" {
-		_ = a.secrets.Set(secretKeyAccount(h.ID), h.Key)
+		if err := a.secrets.Set(secretKeyAccount(h.ID), h.Key); err != nil {
+			saveErr = err
+		}
+	}
+	if saveErr != nil {
+		log.Printf("host %s: could not save its credentials: %v", h.ID, saveErr)
+		a.notifyToastWithKind(tr().AppSecretSaveFailed(), toastError)
 	}
 	meta := h
 	meta.Password = ""
@@ -1023,6 +1081,11 @@ func (a *App) SetHostEnabled(id string, on bool) {
 func (a *App) RemoveHost(id string) {
 	_ = a.secrets.Delete(secretPassAccount(id))
 	_ = a.secrets.Delete(secretKeyAccount(id))
+	// Nothing of a removed host stays behind: its pinned key, so adding it again starts from a
+	// fresh first connection, and what was cached of its sessions.
+	a.tofu.Revoke(id)
+	a.snapshots.ForgetInstance(id)
+	a.cache.ForgetInstance(id)
 
 	a.mu.Lock()
 	kept := make([]Host, 0, len(a.hosts))
@@ -1037,6 +1100,13 @@ func (a *App) RemoveHost(id string) {
 	a.persistHosts(kept)
 	a.pool.SetHosts(kept)
 	a.syncPoolToSignals()
+}
+
+// ClearLocalCaches forgets what the app cached of conversations and terminals, on disk and in
+// memory. Open sessions fill their own again as they load.
+func (a *App) ClearLocalCaches() {
+	a.snapshots.Clear()
+	a.cache.Clear()
 }
 
 // ForgetHost drops all saved hosts (legacy helper).
@@ -1058,22 +1128,65 @@ func (a *App) Host() Host {
 
 // TestConnection dials h once, verifies hello + TOFU (without mutating persistent TOFU store), and returns core info + latency.
 func (a *App) TestConnection(ctx context.Context, h Host) (HelloResult, int64, error) {
+	hello, ms, _, err := a.TestConnectionKey(ctx, h)
+	return hello, ms, err
+}
+
+// HostKeySeen is the host key a test dial was answered with.
+type HostKeySeen struct {
+	Fingerprint string
+	// KeyType is the key's type as SSH names it ("ssh-ed25519").
+	KeyType string
+	// Known says this device had already recorded that key for the host, or the form pinned it.
+	Known bool
+}
+
+// hostKeyFile is where a host usually keeps the public half of a key of that type, for the
+// command the form suggests to compare fingerprints.
+func hostKeyFile(keyType string) string {
+	name := "*"
+	switch {
+	case keyType == ssh.KeyAlgoED25519:
+		name = "ed25519"
+	case strings.HasPrefix(keyType, "ecdsa-"):
+		name = "ecdsa"
+	case keyType == ssh.KeyAlgoRSA:
+		name = "rsa"
+	}
+	return "/etc/ssh/ssh_host_" + name + "_key.pub"
+}
+
+// TestConnectionKey is TestConnection plus the host key the dial saw, so the form can show its
+// fingerprint and pin the saved host to it: the first real connection then has to present the key
+// the user was shown, not whichever one answers at that moment.
+func (a *App) TestConnectionKey(ctx context.Context, h Host) (HelloResult, int64, HostKeySeen, error) {
 	if a.testConn != nil {
-		return a.testConn(h)
+		hello, ms, err := a.testConn(h)
+		return hello, ms, HostKeySeen{}, err
 	}
 	start := time.Now()
 	resolved := a.resolveCredentials(h)
-	rw, err := DialWithTOFU(ctx, resolved, a.tofu.CloneTemporary())
+	tofu := a.tofu.CloneTemporary()
+	_, known := tofu.Get(resolved.EffectiveID())
+	known = known || strings.TrimSpace(resolved.PinnedFP) != ""
+	seen := func() HostKeySeen {
+		rec, ok := tofu.Get(resolved.EffectiveID())
+		if !ok {
+			return HostKeySeen{}
+		}
+		return HostKeySeen{Fingerprint: rec.Fingerprint, KeyType: rec.KeyType, Known: known}
+	}
+	rw, err := DialWithTOFU(ctx, resolved, tofu)
 	if err != nil {
-		return HelloResult{}, 0, err
+		return HelloResult{}, 0, seen(), err
 	}
 	c := NewClient(rw)
 	defer c.Close()
 	hello, err := c.HelloFramed(ctx)
 	if err != nil {
-		return HelloResult{}, 0, err
+		return HelloResult{}, 0, seen(), err
 	}
-	return hello, time.Since(start).Milliseconds(), nil
+	return hello, time.Since(start).Milliseconds(), seen(), nil
 }
 
 // Reconnect wakes all pool instances (or a specific one via ReconnectInstance).
@@ -2846,6 +2959,16 @@ func explain(err error) string {
 	var mismatch *HostKeyMismatchError
 	if errors.As(err, &mismatch) {
 		return mismatch.Error()
+	}
+	var exit *RemoteExitError
+	if errors.As(err, &exit) {
+		if exit.Missing {
+			return tr().AppErrRemoteNoHc()
+		}
+		if exit.Said == "" {
+			return tr().AppErrHcConnect()
+		}
+		return tr().AppErrHcExited(exit.Said)
 	}
 	msg := err.Error()
 	switch {
