@@ -123,9 +123,9 @@ func classifyTool(name string, rawArgs any) (kind, sub, target string) {
 	case "monitor":
 		return toolKindMonitor, "", argString(args, "description")
 	case "bashoutput", "taskoutput":
-		return toolKindBgRead, "", ""
+		return toolKindBgRead, "", argString(args, "task_id", "bash_id", "shell_id", "id")
 	case "killshell", "killbash", "taskstop":
-		return toolKindBgStop, "", ""
+		return toolKindBgStop, "", argString(args, "task_id", "shell_id", "bash_id", "id")
 	}
 	kind = stepKind(name)
 	switch kind {
@@ -270,4 +270,37 @@ func taskNoticeKind(id, summary string) string {
 		return "后台命令"
 	}
 	return recordKindLabel(id, nil)
+}
+
+// backgroundTargets maps each background id in a transcript to what it runs: the command of a
+// background Bash, the description of a Monitor, the description of an Agent.
+func backgroundTargets(items []ChatTurnItem) map[string]string {
+	out := map[string]string{}
+	for _, it := range items {
+		for _, tc := range it.Tools {
+			switch stepKindOf(tc) {
+			case toolKindBackground, toolKindMonitor:
+				if m := reBackgroundID.FindStringSubmatch(tc.Output); m != nil && tc.Target != "" {
+					out[m[1]] = tc.Target
+				}
+			case toolKindAgent:
+				if tc.AgentID != "" && tc.Target != "" {
+					out[tc.AgentID] = tc.Target
+				}
+			}
+		}
+	}
+	return out
+}
+
+// toolRowTarget is what a step's row names: for reading or stopping a background command, the
+// command itself rather than its id.
+func toolRowTarget(tc ChatToolCall, items func() []ChatTurnItem) string {
+	switch stepKindOf(tc) {
+	case toolKindBgRead, toolKindBgStop:
+		if t := backgroundTargets(items())[tc.Target]; t != "" {
+			return t
+		}
+	}
+	return tc.Target
 }

@@ -1496,7 +1496,7 @@ func renderChatToolGroup(
 										},
 										core.Text{
 											MaxLines:    1,
-											ContentFunc: func() string { return getTC().Target },
+											ContentFunc: func() string { return toolRowTarget(getTC(), chatCtrl.Items) },
 											StyleFunc: func() core.Style {
 												pal := a.paletteOf(cx)
 												return core.Style{

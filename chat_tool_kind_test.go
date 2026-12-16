@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+
+	"github.com/nsgo-dev/nsgo/core"
 )
 
 // Each kind of helper reads as itself: a plain command, a command left running in the background,
@@ -17,8 +19,8 @@ func TestToolKindsReadApart(t *testing.T) {
 		{"Bash", `{"command":"git status --short"}`, toolKindCommand, "命令", "git status --short"},
 		{"Bash", `{"command":"npm test -- --watch","run_in_background":true}`, toolKindBackground, "后台命令", "npm test -- --watch"},
 		{"Monitor", `{"command":"tail -f dev.log","description":"盯着报错"}`, toolKindMonitor, "监视", "盯着报错"},
-		{"TaskOutput", `{"task_id":"b7x2"}`, toolKindBgRead, "看后台输出", ""},
-		{"KillShell", `{"shell_id":"b7x2"}`, toolKindBgStop, "停后台命令", ""},
+		{"TaskOutput", `{"task_id":"b7x2"}`, toolKindBgRead, "看后台输出", "b7x2"},
+		{"KillShell", `{"shell_id":"b7x2"}`, toolKindBgStop, "停后台命令", "b7x2"},
 		{"Agent", `{"description":"查登录页报错","subagent_type":"Explore","prompt":"x"}`, toolKindAgent, "子 agent", "查登录页报错"},
 		{"Bash", `{"command":"hc run --bg reviewer \"review src/x.ts\""}`, toolKindHerdr, "开子终端", `reviewer "review src/x.ts"`},
 		{"Bash", `{"command":"cd app && hc send t4 \"look at logout\""}`, toolKindHerdr, "发给子终端", `t4 "look at logout"`},
@@ -81,6 +83,14 @@ func TestWorkingRecordKinds(t *testing.T) {
 			t.Errorf("notice %q reads %q, want %q", summary, got, want)
 		}
 	}
+	// Reading or stopping a background command names the command, not its id.
+	items = append(items, ParseClaudeJSONL([]string{
+		`{"type":"assistant","uuid":"a2","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"to","name":"TaskOutput","input":{"task_id":"bq1"}}]}}`,
+	})...)
+	read := items[len(items)-1].Tools[0]
+	if got := toolRowTarget(read, func() []ChatTurnItem { return items }); got != "npm run dev" {
+		t.Errorf("reading bq1 names %q", got)
+	}
 	if got := userBubbleHeader(ChatTurnItem{FromAgent: "t4"}); got != "子终端 t4 发来" {
 		t.Errorf("child terminal's message header %q", got)
 	}
@@ -125,5 +135,21 @@ func TestToolKindsOnScreen(t *testing.T) {
 	}
 	if got := p.h.Find("id:chat-subagent-kind-b9uwq9wvj").Text; got != "后台命令" {
 		t.Fatalf("background pill reads %q", got)
+	}
+}
+
+// On the home list a running session, a finished turn and an idle agent read differently: running
+// is a filled green dot and 运行中, a finished turn a ring and 已完成, an idle agent 空闲.
+func TestHomeStatesReadApart(t *testing.T) {
+	pal := LightPalette()
+	run := withStateDot(core.Style{}, pal, "working")
+	done := withStateDot(core.Style{}, pal, "done")
+	if run.Background == done.Background || done.BorderWidth == 0 {
+		t.Fatalf("running and finished dots look alike: %+v / %+v", run, done)
+	}
+	runFg, _, runLbl := stateColor(pal, "working")
+	doneFg, _, doneLbl := stateColor(pal, "done")
+	if runFg == doneFg || runLbl == doneLbl {
+		t.Fatalf("running and finished labels look alike: %v %q / %v %q", runFg, runLbl, doneFg, doneLbl)
 	}
 }

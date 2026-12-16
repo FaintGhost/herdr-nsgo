@@ -501,12 +501,11 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 								Else: func(cx *core.Scope) core.Node {
 									return core.View{
 										StyleFunc: func() core.Style {
-											return core.Style{
+											return withStateDot(core.Style{
 												Width:        core.Pt(8),
 												Height:       core.Pt(8),
 												CornerRadius: 4,
-												Background:   stateDotColor(a.paletteOf(cx), curTerm().Terminal.StateWord()),
-											}
+											}, a.paletteOf(cx), curTerm().Terminal.StateWord())
 										},
 									}
 								},
@@ -1706,13 +1705,12 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 								Children: []core.Node{
 									core.View{
 										StyleFunc: func() core.Style {
-											return core.Style{
+											return withStateDot(core.Style{
 												FlexShrink:   core.NoShrink,
 												Width:        core.Pt(8),
 												Height:       core.Pt(8),
 												CornerRadius: 4,
-												Background:   stateDotColor(a.paletteOf(cx), it.Terminal.StateWord()),
-											}
+											}, a.paletteOf(cx), it.Terminal.StateWord())
 										},
 									},
 									core.View{
