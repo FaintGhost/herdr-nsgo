@@ -11,13 +11,20 @@ const $ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = docum
 const $$ = <T extends HTMLElement = HTMLElement>(s: string, r: ParentNode = document) => [...r.querySelectorAll(s)] as T[];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store = (k: string, v: string | null) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } };
-
-/* language switch: remember the pick and keep the section you were on */
-const langBtn = $<HTMLAnchorElement>('#lang');
-langBtn.addEventListener('click', () => {
-  store('hn-lang', langBtn.dataset.lang ?? null);
-  langBtn.href = langBtn.getAttribute('href')!.split('#')[0] + location.hash;
+/* tabs: only the selected one is a tab stop, and the arrow keys, Home and End move between them */
+const selectTab = (tabs: HTMLElement[], n: number) => tabs.forEach((tab, i) => { tab.classList.toggle('on', i === n); tab.setAttribute('aria-selected', String(i === n)); tab.tabIndex = i === n ? 0 : -1; });
+const tabKeys = (tabs: HTMLElement[]) => tabs.forEach((tab, i) => {
+  tab.onkeydown = e => {
+    const j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : NaN;
+    if (Number.isNaN(j)) return;
+    e.preventDefault(); const to = tabs[(j + tabs.length) % tabs.length]; to.focus(); to.click();
+  };
 });
+
+/* language switch: keep the section you were on. The link carries ?lang=, and the page it opens
+   saves that pick (see the script in the head), so opening it in a new tab works the same. */
+const langBtn = $<HTMLAnchorElement>('#lang');
+langBtn.addEventListener('click', () => { langBtn.href = langBtn.getAttribute('href')!.split('#')[0] + location.hash; });
 
 /* theme toggle: system → light → dark */
 type Mode = '' | 'light' | 'dark';
@@ -36,15 +43,23 @@ tb.onclick = () => { const c = (root.dataset.theme || '') as Mode; setTheme(c ==
 /* reveal, nav highlight, progress */
 const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .15, rootMargin: '0px 0px -6% 0px' });
 $$('[data-reveal]').forEach(el => io.observe(el)); io.observe($('#steps'));
-const links = $$<HTMLAnchorElement>('nav .links a[href^="#"]');
-const spy = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id)); }), { rootMargin: '-45% 0px -50% 0px' });
+root.dataset.live = '1'; // the script in the head shows everything if this never happens
+const strip = $('nav .links'), links = $$<HTMLAnchorElement>('a[href^="#"]', strip);
+const spy = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  links.forEach(a => {
+    const on = a.getAttribute('href') === '#' + e.target.id; a.classList.toggle('on', on);
+    /* on small screens the links are a row that scrolls sideways: keep the current one in view */
+    if (on) strip.scrollLeft += a.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - a.offsetWidth) / 2;
+  });
+}), { rootMargin: '-45% 0px -50% 0px' });
 ['features', 'speed', 'themes', 'start', 'install'].forEach(id => spy.observe(document.getElementById(id)!));
 const prog = $('#prog');
 const onScroll = () => prog.style.setProperty('--p', (root.scrollTop / ((root.scrollHeight - root.clientHeight) || 1)).toFixed(4));
 addEventListener('scroll', onScroll, { passive: true }); onScroll();
 
 /* rotating agent name */
-const rs = $$('#rot span'); let ri = 0;
+const rs = $$('#rot span[aria-hidden]'); let ri = 0;
 if (!calm) setInterval(() => {
   if (document.hidden) return;
   const a = rs[ri]; a.classList.remove('on'); a.classList.add('out');
@@ -77,7 +92,7 @@ let qi = 0, uid = 0, pending: Item[] = [], running: Item[] = [], done: Item[] = 
 const unread = new Set<Item['id']>();
 let wi = 0;
 const esc = (s: unknown) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-const head = (x: Item, st: string, cls = '', dot = cls) => `<div class="t"><i class="dot ${dot}"></i><svg class="ag"><use href="#i-${x.a}"/></svg><b>${esc(x.n)}</b><span class="h">${esc(x.h)}</span><span class="st ${cls}">${esc(st)}</span></div>`;
+const head = (x: Item, st: string, cls = '', dot = cls) => `<div class="t"><i class="dot ${dot}"></i><svg aria-hidden="true" class="ag"><use href="#i-${x.a}"/></svg><b>${esc(x.n)}</b><span class="h">${esc(x.h)}</span><span class="st ${cls}">${esc(st)}</span></div>`;
 const mk = (html: string, x: Item, cls = '', anim = true) => {
   const c = document.createElement('div'); c.className = 'card ' + cls + (anim ? ' enter' : ''); c.dataset.id = String(x.id); c.dataset.h = x.h; c.innerHTML = html;
   if (anim) c.addEventListener('animationend', () => c.classList.remove('enter'), { once: true });
@@ -96,10 +111,10 @@ const qCard = () => {
   return c;
 };
 const runCard = (x: Item) => {
-  const kids = x.kids ? `<button type="button" class="kids"><svg><use href="#l-sqterm"/></svg>${esc(t('mock.kids'))}<svg><use href="#l-chev"/></svg></button><div class="kid"><div><p><i></i>${esc(DEMO.web.kid)}<span>${esc(t('mock.stRunning'))}</span></p></div></div>` : '';
+  const kids = x.kids ? `<button type="button" class="kids" aria-expanded="false"><svg aria-hidden="true"><use href="#l-sqterm"/></svg>${esc(t('mock.kids'))}<svg aria-hidden="true"><use href="#l-chev"/></svg></button><div class="kid"><div><p><i></i>${esc(DEMO.web.kid)}<span>${esc(t('mock.stRunning'))}</span></p></div></div>` : '';
   const c = mk(head(x, t('mock.stRunning'), 'live') + `<div class="l1">${esc(x.line || x.run)}</div><div class="l2">${esc(x.h)} · ${esc(x.p)}</div>` + kids, x);
   const k = c.querySelector<HTMLElement>('.kids');
-  if (k) k.onclick = () => { k.classList.toggle('open'); k.nextElementSibling!.classList.toggle('open'); };
+  if (k) k.onclick = () => { const open = k.classList.toggle('open'); k.setAttribute('aria-expanded', String(open)); k.nextElementSibling!.classList.toggle('open', open); };
   return c;
 };
 const doneCard = (x: Item) => mk(head(x, t('mock.stDone'), 'done') + `<div class="l1">${esc(x.done)}</div><div class="l2">${esc(x.h)} · ${esc(x.p)}</div>`, x);
@@ -175,9 +190,9 @@ setInterval(() => {
   const s = runEl.querySelector<HTMLElement>(`.card[data-id="${web.id}"] .l1`); if (!s) return;
   s.style.opacity = '0'; setTimeout(() => { s.textContent = DEMO.webSteps[wi]; s.style.opacity = '1'; }, 200);
 }, 2400);
-$$('#chips .chip').forEach(b => b.onclick = () => { filter = b.dataset.h ?? ''; $$('#chips .chip').forEach(o => o.classList.toggle('on', o === b)); refresh(); });
+$$('#chips .chip').forEach(b => b.onclick = () => { filter = b.dataset.h ?? ''; $$('#chips .chip').forEach(o => { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', String(o === b)); }); refresh(); });
 const fold = $('#fold');
-fold.onclick = () => { const shut = idleEl.classList.toggle('shut'); fold.innerHTML = esc(t(shut ? 'mock.unfold' : 'mock.fold')) + `<svg style="transform:rotate(${shut ? 0 : 180}deg)"><use href="#l-chev"/></svg>`; };
+fold.onclick = () => { const shut = idleEl.classList.toggle('shut'); fold.innerHTML = esc(t(shut ? 'mock.unfold' : 'mock.fold')) + `<svg aria-hidden="true" style="transform:rotate(${shut ? 0 : 180}deg)"><use href="#l-chev"/></svg>`; };
 $('#readall').onclick = () => { unread.clear(); refresh(); toast(t('toast.readAll')); };
 $$('#screen .sw2').forEach(b => b.onclick = () => {
   const on = b.classList.toggle('on'); b.setAttribute('aria-pressed', String(on)); b.closest('.inst')!.classList.toggle('paused', !on);
@@ -186,7 +201,7 @@ $$('#screen .sw2').forEach(b => b.onclick = () => {
 $$('#screen [data-re]').forEach(b => b.onclick = () => { b.classList.add('spin'); setTimeout(() => { b.classList.remove('spin'); toast(t('toast.reconnected', { h: b.dataset.re ?? '' })); }, calm ? 0 : 900); });
 $$('#screen [data-say]').forEach(b => b.onclick = () => toast(b.dataset.say ?? ''));
 const mtabs = $$('#mtabs button'), pill = $('#mtabs .pill');
-mtabs.forEach(b => b.onclick = () => { const v = +b.dataset.v!; mtabs.forEach(o => o.classList.toggle('on', o === b)); pill.style.transform = `translateX(${v * 100}%)`; $$('#screen .view').forEach(w => w.hidden = +w.dataset.v! !== v); });
+mtabs.forEach(b => b.onclick = () => { const v = +b.dataset.v!; mtabs.forEach(o => { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', String(o === b)); }); pill.style.transform = `translateX(${v * 100}%)`; $$('#screen .view').forEach(w => w.hidden = +w.dataset.v! !== v); });
 setInterval(() => { if (document.hidden) return; $('#lat1').textContent = (36 + Math.round(Math.random() * 14)) + 'ms'; $('#lat2').textContent = (9 + Math.round(Math.random() * 6)) + 'ms'; }, 1500);
 
 /* feature tabs that move on by themselves until clicked */
@@ -195,20 +210,20 @@ let fi = 0, ftimer: number | undefined, auto = !calm, seen = false;
 const restartBar = () => { ftWrap.classList.remove('auto'); if (auto && seen) { void ftWrap.offsetWidth; ftWrap.classList.add('auto'); } };
 const showF = (n: number) => {
   fi = n; ftWrap.style.setProperty('--n', String(n));
-  ftabs.forEach((tab, i) => { tab.classList.toggle('on', i === n); tab.setAttribute('aria-selected', String(i === n)); });
+  selectTab(ftabs, n);
   fpanes.forEach((p, i) => p.classList.toggle('on', i === n)); slots.forEach((s, i) => s.classList.toggle('on', i === n));
   fshot.dataset.n = String(n); restartBar();
 };
 const loop = () => { clearTimeout(ftimer); if (!auto || !seen) return; ftimer = setTimeout(() => { showF((fi + 1) % 3); loop(); }, 7000); };
-ftabs.forEach((tab, i) => {
-  tab.onclick = () => { auto = false; clearTimeout(ftimer); showF(i); };
-  tab.onkeydown = e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); const j = (i + d + 3) % 3; ftabs[j].focus(); ftabs[j].click(); } };
-});
+ftabs.forEach((tab, i) => tab.onclick = () => { auto = false; clearTimeout(ftimer); showF(i); });
+tabKeys(ftabs); selectTab(ftabs, 0);
+/* the tabs stop moving on by themselves once the keyboard is on them */
+ftWrap.addEventListener('focusin', () => { if (auto) { auto = false; clearTimeout(ftimer); restartBar(); } });
 new IntersectionObserver(es => { const was = seen; seen = es[0].isIntersecting; if (seen && !was) { restartBar(); loop(); } else if (!seen) { clearTimeout(ftimer); ftWrap.classList.remove('auto'); } }, { threshold: .35 }).observe($('.fbody'));
 
 /* weak network sim: 4 round trips vs 1 */
 const lat = $<HTMLInputElement>('#lat'), latv = $('#latv'), presets = $$('.presets button'), verdict = $('#verdict');
-const setLat = (v: string | number) => { lat.value = String(v); latv.textContent = v + ' ms'; presets.forEach(p => p.classList.toggle('on', +p.dataset.ms! === +v)); };
+const setLat = (v: string | number) => { lat.value = String(v); latv.textContent = v + ' ms'; presets.forEach(p => { const on = +p.dataset.ms! === +v; p.classList.toggle('on', on); p.setAttribute('aria-pressed', String(on)); }); };
 lat.oninput = () => setLat(lat.value);
 presets.forEach(p => p.onclick = () => { setLat(p.dataset.ms!); sim(); });
 const lanes: [HTMLElement, number, HTMLElement][] = [[$('#laneA'), 4, $('#tA')], [$('#laneB'), 1, $('#tB')]];
@@ -247,8 +262,10 @@ const tcol: Record<string, [string, string]> = {
   'theme-nordic-light': ['#eef3f8', '#eef3f8'], 'theme-nordic-dark': ['#0b1120', '#0b1120'],
   'theme-emerald-light': ['#f2f7f5', '#f2f7f5'], 'theme-emerald-dark': ['#0b1210', '#0b1210'],
 };
+const shotName = (p: ThemeId) => p === 'studio' ? 'home' : `theme-${p}`;
+const shotURL = (p: ThemeId, m: string) => imgURL(`${shotName(p)}${S['img.sfx']}-${m}.webp`);
 const showT = () => {
-  const shot = tp === 'studio' ? 'home' : `theme-${tp}`, key = `${shot}-${tm}`, [ct, cb] = tcol[key];
+  const [ct, cb] = tcol[`${shotName(tp)}-${tm}`];
   const n = new Image(390, 756); n.alt = t('themes.alt', { name: DEMO.themeNames[tp], mode: t(tm === 'dark' ? 'themes.dark' : 'themes.light') });
   const s = document.createElement('div'); s.className = 'slot';
   const w = document.createElement('div'); w.className = 'scr' + (tm === 'dark' ? ' d' : ''); w.style.setProperty('--t', ct); w.style.setProperty('--b', cb);
@@ -259,19 +276,23 @@ const showT = () => {
     requestAnimationFrame(() => requestAnimationFrame(() => { s.classList.add('on'); ([...tslots.children] as HTMLElement[]).slice(0, -1).forEach(o => { o.classList.remove('on'); setTimeout(() => o.remove(), 600); }); }));
     if (!calm) { tframe.classList.add('flip'); setTimeout(() => tframe.classList.remove('flip'), 300); }
   };
-  n.onload = n.onerror = go; n.src = imgURL(`${shot}${S['img.sfx']}-${tm}.webp`);
-  modes.classList.toggle('dark', tm === 'dark'); $$('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === tm));
+  n.onload = n.onerror = go; n.src = shotURL(tp, tm);
+  modes.classList.toggle('dark', tm === 'dark'); $$('#modes button').forEach(b => { b.classList.toggle('on', b.dataset.m === tm); b.setAttribute('aria-pressed', String(b.dataset.m === tm)); });
 };
-$$('#swatches .sw').forEach(b => b.onclick = () => { tp = b.dataset.t as ThemeId; $$('#swatches .sw').forEach(o => { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', String(o === b)); }); showT(); });
+$$('#swatches .sw').forEach(b => {
+  b.onclick = () => { tp = b.dataset.t as ThemeId; $$('#swatches .sw').forEach(o => { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', String(o === b)); }); showT(); };
+  /* fetch a theme's shot when the pointer or the keyboard reaches its swatch, so it is there by the click */
+  b.onpointerenter = b.onfocus = () => { new Image().src = shotURL(b.dataset.t as ThemeId, tm); };
+});
 $$('#modes button').forEach(b => b.onclick = () => { tpicked = true; tm = b.dataset.m as 'light' | 'dark'; showT(); });
 function syncMode() { if (!tpicked && tslots) { const m = effective(); if (m !== tm) { tm = m; showT(); } } }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncMode);
 showT(); setTheme((root.dataset.theme || '') as Mode);
-addEventListener('load', () => ['paper', 'nordic', 'emerald'].forEach(th => ['light', 'dark'].forEach(m => { new Image().src = imgURL(`theme-${th}${S['img.sfx']}-${m}.webp`); })));
 
 /* build tabs + copy */
 const cts = $$('.code .ct'), pres = $$('.code pre'); let ci = 0;
-cts.forEach((b, i) => b.onclick = () => { ci = i; cts.forEach(o => { o.classList.toggle('on', o === b); o.setAttribute('aria-selected', String(o === b)); }); pres.forEach((p, j) => p.hidden = j !== i); });
+cts.forEach((b, i) => b.onclick = () => { ci = i; selectTab(cts, i); pres.forEach((p, j) => p.hidden = j !== i); });
+tabKeys(cts); selectTab(cts, 0);
 const cp = $('#copy');
 cp.onclick = async () => {
   const text = (pres[ci].textContent ?? '').split('\n').filter(l => l && !l.startsWith('#')).join('\n');

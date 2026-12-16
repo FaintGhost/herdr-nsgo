@@ -4,9 +4,15 @@
 
 <h1 align="center">herdr-nsgo</h1>
 
+<p align="center">简体中文 · <a href="README.en.md">English</a></p>
+
 <p align="center">
   开发机上的 AI 会话，在手机上接着管。<br>
-  <a href="https://github.com/herdr-dev/herdr">herdr-core</a> 的开源客户端，纯 Go + NSGo 编写，支持 Android、iOS、macOS、Linux 和 Windows。
+  <a href="https://github.com/herdr-dev/herdr">herdr-core</a> 的开源客户端，纯 Go + NSGo 编写。已发布 Android 安装包，iOS、macOS、Linux 和 Windows 可<a href="#从源码构建">从源码构建</a>。
+</p>
+
+<p align="center">
+  <a href="https://faintghost.github.io/herdr-nsgo/"><b>官网与在线演示</b></a>
 </p>
 
 <p align="center">
@@ -42,7 +48,7 @@ herdr-nsgo 连到你每台电脑上的 herdr-core，把 **Claude Code、Codex、
 </tr>
 </table>
 
-- **信号差也快**：远端先压缩再发，打开对话只要一次来回，断线后自动重连。
+- **信号差也快**：远端先压缩再发，打开 Claude Code 对话只要一次来回（两者都需要远端有 `python3`，没有时按普通方式连接），断线后自动重连。
 - **四套主题**：每套都有亮暗两版，可以跟随系统。另有四套终端配色和几款等宽字体。
 - **连接安全**：通过 SSH 连接。App 生成 ed25519 密钥并存进系统密钥库，首次连接记住主机指纹。
 - **自动更新**：Android 版在 App 里就能检查更新，安装包带签名校验，配置都会保留。
@@ -58,7 +64,7 @@ herdr-nsgo 连到你每台电脑上的 herdr-core，把 **Claude Code、Codex、
 ## 下载
 
 - **Android**：在[发布页](https://github.com/FaintGhost/herdr-nsgo/releases/latest)下载 `herdr-nsgo-*-android-arm64.apk`。以后在「设置 → 检查更新」里原地升级。
-- **其他平台**：目前需要从源码构建，见下面。
+- **iOS、macOS、Linux 和 Windows**：目前没有发布安装包，需要从源码构建，见下面。
 
 ## 从源码构建
 
@@ -71,4 +77,11 @@ go tool nsgo build -target macos_arm64 -output dist       # macOS
 go test -race ./...                                       # 全量测试
 ```
 
-测试、消息投递回归、发版流程、官网和代码结构见 [docs/development.md](docs/development.md)。
+其他平台换一个 `-target` 即可，例如 `ios`、`linux_x64`、`windows_x64`。
+
+## 文档
+
+- [官网](https://faintghost.github.io/herdr-nsgo/)：功能介绍和可以点的手机演示。
+- [docs/development.md](docs/development.md)：测试、消息投递回归、发版流程、官网和代码结构。
+- [docs/multiplexer-sessions.md](docs/multiplexer-sessions.md)：接入 tmux 和 Zellij 会话的行为约定。
+- [DESIGN.md](DESIGN.md)：设计系统，包括配色、布局和组件规则（英文）。

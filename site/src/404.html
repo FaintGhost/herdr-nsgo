@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{zh:nf.h}} · Page not found · herdr-nsgo</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="{{@root}}img/icon.png">
+<script>
+{try{const t=localStorage.getItem('hn-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch{}}
+</script>
+<style>
+:root{color-scheme:light dark;--bg:#f5f5f7;--card:#fff;--ink:#141416;--ink2:#52525b;--line:rgba(20,20,22,.09);--green:#0d7a5f;--btn:#18181b;--btnink:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0d;--card:#151518;--ink:#f4f4f5;--ink2:#a8a8b3;--line:rgba(244,244,245,.1);--green:#34d399;--btn:#f4f4f5;--btnink:#111113}}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0b0b0d;--card:#151518;--ink:#f4f4f5;--ink2:#a8a8b3;--line:rgba(244,244,245,.1);--green:#34d399;--btn:#f4f4f5;--btnink:#111113}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;padding:32px max(5vw,16px);background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+main{width:100%;max-width:720px}
+.brand{display:inline-flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:inherit;text-decoration:none}
+.brand img{width:30px;height:30px;border-radius:8px}
+.code{margin:36px 0 20px;font-size:13px;font-weight:650;letter-spacing:.08em;color:var(--green)}
+.both{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px;display:flex;flex-direction:column}
+h1{font-size:26px;line-height:1.15;letter-spacing:-.01em;margin:0 0 10px;font-weight:750}
+p{margin:0 0 22px;color:var(--ink2);font-size:15px}
+.btn{display:inline-flex;align-items:center;min-height:42px;padding:0 20px;border-radius:999px;margin-top:auto;align-self:flex-start;background:var(--btn);color:var(--btnink);font-weight:650;font-size:15px;text-decoration:none}
+:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+@media(max-width:560px){.both{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+ <a class="brand" href="{{@root}}"><img src="{{@root}}img/icon.png" alt="" width="30" height="30">herdr-nsgo</a>
+ <p class="code">404</p>
+ <div class="both">
+  <section>
+   <h1>{{zh:nf.h}}</h1>
+   <p>{{zh:nf.p}}</p>
+   <a class="btn" href="{{@root}}?lang=zh">{{zh:nf.home}}</a>
+  </section>
+  <section lang="en">
+   <h1>{{en:nf.h}}</h1>
+   <p>{{en:nf.p}}</p>
+   <a class="btn" href="{{@root}}en/?lang=en" hreflang="en">{{en:nf.home}}</a>
+  </section>
+ </div>
+</main>
+</body>
+</html>

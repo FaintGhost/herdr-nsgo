@@ -15,10 +15,16 @@ go tool nsgo dev
 go tool nsgo build -target android_arm64 -output dist
 adb install -r dist/releases/herdr-nsgo-*-android-arm64.apk
 
-# 桌面端与 iOS
+# macOS 与 iOS
 go tool nsgo build -target macos_arm64 -output dist
-go tool nsgo build -target ios_arm64 -output dist
+go tool nsgo build -target ios -output dist
+
+# Linux 与 Windows
+go tool nsgo build -target linux_x64 -output dist
+go tool nsgo build -target windows_x64 -output dist
 ```
+
+目前只有 Android ARM64 的安装包会自动发布，其他平台需要按上面的命令自己构建。
 
 ## 消息投递回归
 
@@ -52,9 +58,21 @@ PR 会运行模块校验、`go vet` 和全量竞态测试。改动发送、队�
 
 ## 官网
 
-官网是 [`site/`](../site/) 下的静态页面，没有构建步骤。合并到 `main` 后由 [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) 发布到 GitHub Pages。第一次使用前，需要在仓库的 Settings → Pages 里把 Source 设为 GitHub Actions。
+官网在 [`site/`](../site/) 下，地址是 <https://faintghost.github.io/herdr-nsgo/>（中文）和 <https://faintghost.github.io/herdr-nsgo/en/>（英文）。页面由一份模板生成，构建需要 Node.js（CI 用 22）：
 
-页面截图来自真实界面，用 `nsgotest` 在 390×844 的手机尺寸和 1280×800 的宽屏下截取，亮色和暗色各一套，转成 WebP 放在 `site/img/`。
+```sh
+cd site
+npm ci
+npm run build   # tsc 把 src/*.ts 编译到 .out/，再由 build.mjs 生成 dist/
+```
+
+- [`src/template.html`](../site/src/template.html) 是两种语言共用的页面模板，[`src/constant.ts`](../site/src/constant.ts) 是全部文案（中文和英文的键必须一致，否则 `tsc` 报错），[`src/main.ts`](../site/src/main.ts) 是页面脚本。
+- [`build.mjs`](../site/build.mjs) 把模板里的 `{{键}}` 换成对应语言的文案，生成 `dist/index.html`（中文）和 `dist/en/index.html`（英文），再从 [`src/404.html`](../site/src/404.html) 生成 `dist/404.html`，并写出 `robots.txt` 和 `sitemap.xml`。有键没填上会直接报错，没被用到的文案会给出警告。
+- `dist/` 和 `.out/` 是构建产物，不进仓库。本地预览可以用任意静态服务器打开 `dist/`，例如 `python3 -m http.server -d dist`。
+
+合并到 `main` 后由 [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) 构建并发布到 GitHub Pages，PR 里只构建不发布。第一次使用前，需要在仓库的 Settings → Pages 里把 Source 设为 GitHub Actions。
+
+页面截图来自真实界面，用 `nsgotest` 截取后转成 WebP 放在 `site/img/`。手机截图是 390×756，也就是 390×844 的手机去掉 54pt 状态栏和 34pt 底部指示条之后的应用区域，状态栏和指示条由页面自己画；宽屏截图是 1280×800。中文和英文（文件名带 `-en`）各有亮色、暗色两套。
 
 ## 项目结构
 
