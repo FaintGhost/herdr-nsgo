@@ -140,6 +140,10 @@ func TestClaudeNeverRegressesToVTFallbackOnTransientErrOrFileRotation(t *testing
 		if strings.Contains(p.Line, "$HOME") && strings.Contains(p.Line, "printf %s") {
 			return ExecResult{Stdout: base64.StdEncoding.EncodeToString([]byte("/Users/dev"))}, nil
 		}
+		if p.Line == claudeOpenScript {
+			code := int32(127) // no Python on this machine
+			return ExecResult{Code: &code}, nil
+		}
 		// Verify launch cwd slug (-repo) is provided even when Foreground.Cwd is /repo/subdir!
 		if p.Env["HC_LAUNCH_SLUG"] != "-repo" {
 			t.Errorf("expected HC_LAUNCH_SLUG=-repo, got %+v", p.Env)
