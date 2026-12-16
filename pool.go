@@ -765,6 +765,9 @@ type coreWorker struct {
 	wakeCh       chan struct{}
 	resyncCh     chan struct{}
 	resetBackoff atomic.Bool
+	// pipeline is set once this machine's core has answered hello framed in this run: its later
+	// connects send their first requests with hello (see HelloFramedPipelined).
+	pipeline atomic.Bool
 
 	mu          sync.Mutex
 	cancelDial  context.CancelFunc // ends the dial in progress; nil between dials
@@ -1128,11 +1131,49 @@ func (w *coreWorker) run(ctx context.Context) {
 			}
 		})
 
+		// machine.list goes out together with events.subscribe: they are independent, and on a
+		// long link the first home list then costs one round trip after hello, not two. Machines
+		// (short 3s budget) still arrive before the first emit so cross-core dedup has MachineView.ID.
+		// To a core that answered framed before, both go out with hello itself.
+		type subscribed struct {
+			sub SubscribeResult
+			err error
+		}
+		machinesCh := make(chan []MachineView, 1)
+		subCh := make(chan subscribed, 1)
+		startRest := func() {
+			go func() {
+				mctx, mcancel := context.WithTimeout(ctx, 3*time.Second)
+				defer mcancel()
+				ms, _ := c.Machines(mctx)
+				machinesCh <- ms
+			}()
+			go func() {
+				sctx, scancel := context.WithTimeout(ctx, 15*time.Second)
+				defer scancel()
+				sub, err := c.Subscribe(sctx)
+				subCh <- subscribed{sub, err}
+			}()
+		}
+		pipelined := w.pipeline.Load()
 		hctx, hcancel := context.WithTimeout(ctx, 20*time.Second)
-		hello, err := c.HelloFramed(hctx)
+		var hello HelloResult
+		if pipelined {
+			var wait func(context.Context) (HelloResult, error)
+			if wait, err = c.HelloFramedPipelined(); err == nil {
+				startRest()
+				hello, err = wait(hctx)
+			}
+			if err == nil && !hello.Framed {
+				err = errors.New("hc answered hello without frames")
+			}
+		} else if hello, err = c.HelloFramed(hctx); err == nil {
+			startRest()
+		}
 		hcancel()
 		if err != nil {
 			_ = c.Close()
+			w.pipeline.Store(false)
 			w.dialFailed(err)
 			if !w.sleepOrWake(ctx, backoffs[min(attempt, len(backoffs)-1)]) {
 				return
@@ -1142,22 +1183,12 @@ func (w *coreWorker) run(ctx context.Context) {
 		}
 
 		latency := time.Since(start).Milliseconds()
-		// machine.list goes out together with events.subscribe: they are independent, and on a
-		// long link the first home list then costs one round trip after hello, not two. Machines
-		// (short 3s budget) still arrive before the first emit so cross-core dedup has MachineView.ID.
-		machinesCh := make(chan []MachineView, 1)
-		go func() {
-			mctx, mcancel := context.WithTimeout(ctx, 3*time.Second)
-			defer mcancel()
-			ms, _ := c.Machines(mctx)
-			machinesCh <- ms
-		}()
-		sctx, scancel := context.WithTimeout(ctx, 15*time.Second)
-		sub, subErr := c.Subscribe(sctx)
-		scancel()
+		subbed := <-subCh
+		sub, subErr := subbed.sub, subbed.err
 		initMachines := <-machinesCh
 		if subErr != nil {
 			_ = c.Close()
+			w.pipeline.Store(false)
 			w.dialFailed(subErr)
 			if !w.sleepOrWake(ctx, backoffs[min(attempt, len(backoffs)-1)]) {
 				return
@@ -1165,6 +1196,7 @@ func (w *coreWorker) run(ctx context.Context) {
 			attempt++
 			continue
 		}
+		w.pipeline.Store(hello.Framed)
 
 		// Connected & subscribed!
 		attempt = 0

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -496,10 +498,11 @@ func TestDogfoodFixSSHRemoteCommandFindsLocalBinHC(t *testing.T) {
 		"HOME=" + tmpHome,
 		"PATH=/usr/bin:/bin",
 	}
-	out, err := cmd.CombinedOutput()
+	raw, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("sshConnectCommand failed under minimal macOS sshd PATH: %v (%s)", err, string(out))
+		t.Fatalf("sshConnectCommand failed under minimal macOS sshd PATH: %v (%s)", err, string(raw))
 	}
+	out, _ := io.ReadAll(newLinkReader(bytes.NewReader(raw)))
 	if !strings.Contains(string(out), "FAKE_HC_ARGS=connect") {
 		t.Fatalf("expected ~/.local/bin/hc connect invoked, got %q", string(out))
 	}
