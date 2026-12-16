@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -1353,6 +1354,9 @@ func dialFailureIsQuiet(err error) bool {
 	var mismatch *HostKeyMismatchError
 	var exit *RemoteExitError
 	if errors.As(err, &re) || errors.As(err, &mismatch) || errors.As(err, &exit) {
+		return false
+	}
+	if errors.Is(err, syscall.ECONNREFUSED) {
 		return false
 	}
 	msg := err.Error()

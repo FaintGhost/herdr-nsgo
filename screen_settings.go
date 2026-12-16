@@ -75,6 +75,8 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 				}),
 			settingsNotifyPrompt(cx, a),
 		}},
+		// The app raises these itself, so they stop when the system suspends it in the background.
+		settingsNote(cx, a, tr().SettingsNotifyBackgroundNote()),
 	)
 
 	snippets := settingsGroup(cx, a, "snippets", tr().SettingsSnippets(),

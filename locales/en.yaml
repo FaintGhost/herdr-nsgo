@@ -386,6 +386,7 @@ settingsObserveDefaultHint: "View only, so the desktop terminal layout stays int
 settingsNotifications: "Notifications"
 settingsNotify: "Notify when Agent needs you"
 settingsNotifyHint: "On permission requests, errors or finished tasks"
+settingsNotifyBackgroundNote: "The app raises these notifications on this device. Once it is in the background the system may suspend it, and none arrive while it is suspended."
 settingsNotifyDenied: "Notifications are off · Turn on in Settings"
 settingsNotifyNotAsked: "Notifications not allowed yet · Tap to allow"
 settingsSnippets: "Quick phrases"
