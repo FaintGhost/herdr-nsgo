@@ -1,0 +1,17 @@
+settingsLanguage:
+  message: "语言"
+  description: The settings row that picks the app's language.
+languageSystem: "跟随系统"
+
+# Words many screens share.
+commonCancel: "取消"
+commonConfirm: "确定"
+commonCopy: "复制"
+commonCopied: "已复制"
+commonDelete: "删除"
+commonClose: "关闭"
+commonRetry: "重试"
+commonDone: "完成"
+commonSave: "保存"
+commonBack: "返回"
+commonEdit: "编辑"

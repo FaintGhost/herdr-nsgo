@@ -1,0 +1,15 @@
+settingsLanguage: "Language"
+languageSystem: "System"
+
+# Words many screens share.
+commonCancel: "Cancel"
+commonConfirm: "OK"
+commonCopy: "Copy"
+commonCopied: "Copied"
+commonDelete: "Delete"
+commonClose: "Close"
+commonRetry: "Retry"
+commonDone: "Done"
+commonSave: "Save"
+commonBack: "Back"
+commonEdit: "Edit"

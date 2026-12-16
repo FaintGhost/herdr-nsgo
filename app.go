@@ -24,10 +24,10 @@ const (
 )
 
 const (
-	hostsKey       = "herdr-nsgo.hosts.v2"
-	legacyHostsKey = "herdr-nsgo.hosts"
-	prefsKey       = "herdr-nsgo.prefs.v1"
-	snippetsKey    = "herdr-nsgo.snippets.v1"
+	hostsKey          = "herdr-nsgo.hosts.v2"
+	legacyHostsKey    = "herdr-nsgo.hosts"
+	prefsKey          = "herdr-nsgo.prefs.v1"
+	snippetsKey       = "herdr-nsgo.snippets.v1"
 	localPrivKeyID    = "herdr-nsgo.local.ed25519.priv"
 	localPubKeyKey    = "herdr-nsgo.local.ed25519.pub"
 	doneAckStorageKey = "herdr-nsgo.done.ack.v1"
@@ -43,24 +43,26 @@ type Snippet struct {
 
 // AppPrefs persists user appearance, font, and terminal behavior settings.
 type AppPrefs struct {
-	ThemeMode       ThemeMode      `json:"theme_mode"`
-	ThemePreset     ThemePreset    `json:"theme_preset,omitempty"`
-	VTThemeMode     VTThemeMode    `json:"vt_theme_mode"`
-	VTColorScheme   VTColorScheme  `json:"vt_color_scheme,omitempty"`
-	VTFontSize      float32        `json:"vt_font_size"`
-	BodyFont        BodyFontPreset `json:"body_font,omitempty"`
-	MonoFont        MonoFontPreset `json:"mono_font,omitempty"`
-	BodyFontSize    float32        `json:"body_font_size,omitempty"`
-	ObserveDefault     bool            `json:"observe_default"`
-	FrameCacheOn       bool            `json:"frame_cache_on"`
-	NotifyAlerts       bool            `json:"notify_alerts"`
+	ThemeMode      ThemeMode      `json:"theme_mode"`
+	ThemePreset    ThemePreset    `json:"theme_preset,omitempty"`
+	VTThemeMode    VTThemeMode    `json:"vt_theme_mode"`
+	VTColorScheme  VTColorScheme  `json:"vt_color_scheme,omitempty"`
+	VTFontSize     float32        `json:"vt_font_size"`
+	BodyFont       BodyFontPreset `json:"body_font,omitempty"`
+	MonoFont       MonoFontPreset `json:"mono_font,omitempty"`
+	BodyFontSize   float32        `json:"body_font_size,omitempty"`
+	ObserveDefault bool           `json:"observe_default"`
+	FrameCacheOn   bool           `json:"frame_cache_on"`
+	NotifyAlerts   bool           `json:"notify_alerts"`
 	// AutoUpdate is the Android build's own 自动检查更新: there the app reads its appcast itself
 	// (self_update.go), so NSGo's updater preference does not apply. LastUpdateCheck is Unix seconds.
-	AutoUpdate      bool  `json:"auto_update"`
-	LastUpdateCheck int64 `json:"last_update_check,omitempty"`
+	AutoUpdate         bool            `json:"auto_update"`
+	LastUpdateCheck    int64           `json:"last_update_check,omitempty"`
 	DefaultSendMode    chatSubmitMode  `json:"default_send_mode,omitempty"`
 	SessionSort        SessionSortMode `json:"session_sort,omitempty"`
 	ManualSessionOrder []string        `json:"manual_session_order,omitempty"`
+	// Language is the app's language: "" follows the system, else "zh-Hans" or "en".
+	Language string `json:"language,omitempty"`
 }
 
 func defaultPrefs() AppPrefs {
@@ -159,6 +161,7 @@ type App struct {
 	searchQuery          *core.Signal[string]
 	inboxFilter          *core.Signal[string]
 	themeMode            *core.Signal[ThemeMode]
+	language             *core.Signal[string] // "" = system
 	themePreset          *core.Signal[ThemePreset]
 	vtThemeMode          *core.Signal[VTThemeMode]
 	vtColorScheme        *core.Signal[VTColorScheme]
@@ -178,10 +181,10 @@ type App struct {
 	manualSessionOrder   *core.Signal[[]string]
 	snippets             *core.Signal[[]Snippet]
 	tofuRecords          *core.Signal[[]TOFURecord]
-	pausedHosts          *core.Signal[[]Host] // machines turned off for now (Host.Enabled false)
-	routeViews           *core.Signal[map[string][]RouteView] // each machine's routes by CoreID, refreshed every probe
+	pausedHosts          *core.Signal[[]Host]                          // machines turned off for now (Host.Enabled false)
+	routeViews           *core.Signal[map[string][]RouteView]          // each machine's routes by CoreID, refreshed every probe
 	discover             func(via string, m MachineView) (Host, error) // tests stand in for the relay lookup
-	testConn             func(Host) (HelloResult, int64, error)         // tests stand in for TestConnection's dial
+	testConn             func(Host) (HelloResult, int64, error)        // tests stand in for TestConnection's dial
 	relayExec            func(via string, p ExecParams) (ExecResult, error)
 	localPubKey          *core.Signal[string]
 	toastMsg             *core.Signal[string]
@@ -207,11 +210,11 @@ type App struct {
 	chatImages *core.Signal[map[TermKey]chatImageDraft]
 	filter     *core.Signal[string]
 
-	mu                 sync.Mutex
-	hosts              []Host
-	cachedSnaps        []InstanceSnapshot
-	homeCache          []InstanceSnapshot // the session list remembered from the last run, while cold-starting
-	cachedAgg          []AggregatedTerminal
+	mu                    sync.Mutex
+	hosts                 []Host
+	cachedSnaps           []InstanceSnapshot
+	homeCache             []InstanceSnapshot // the session list remembered from the last run, while cold-starting
+	cachedAgg             []AggregatedTerminal
 	lastHomeSave          time.Time
 	resumeGen             uint64
 	toastSeq              uint64
@@ -224,17 +227,17 @@ type App struct {
 	promptInFly           map[TermKey]promptRead
 	promptGen             map[TermKey]uint64
 	prevTermStates        map[TermKey]string
-	prevTermSigs       map[TermKey]string
-	lastActiveMS       map[TermKey]uint64
-	canonicalByKey     map[TermKey]string
-	activeByCanonical  map[string]TermKey
-	activeSessionKey   TermKey
-	alerts             *alertTracker
-	onNotify           func(TermKey)
-	onPoolSync         func()
-	transcriptResolver *TranscriptResolver
-	transcriptBackend  TranscriptBackend
-	chatSending        map[TermKey]bool // sessions with a chat send still on its way
+	prevTermSigs          map[TermKey]string
+	lastActiveMS          map[TermKey]uint64
+	canonicalByKey        map[TermKey]string
+	activeByCanonical     map[string]TermKey
+	activeSessionKey      TermKey
+	alerts                *alertTracker
+	onNotify              func(TermKey)
+	onPoolSync            func()
+	transcriptResolver    *TranscriptResolver
+	transcriptBackend     TranscriptBackend
+	chatSending           map[TermKey]bool // sessions with a chat send still on its way
 }
 
 // NewApp wires state, secrets, TOFU store, preferences, snippets, and starts CorePool.
@@ -254,6 +257,7 @@ func NewApp(cx *core.Scope) *App {
 		searchQuery:          core.NewSignal(cx, ""),
 		inboxFilter:          core.NewSignal(cx, ""),
 		themeMode:            core.NewSignal(cx, prefs.ThemeMode),
+		language:             core.NewSignal(cx, normalizeLanguage(prefs.Language)),
 		themePreset:          core.NewSignal(cx, prefs.ThemePreset),
 		vtThemeMode:          core.NewSignal(cx, prefs.VTThemeMode),
 		vtColorScheme:        core.NewSignal(cx, prefs.VTColorScheme),
@@ -308,6 +312,9 @@ func NewApp(cx *core.Scope) *App {
 	if cx != nil {
 		cx.SetTheme(AppThemeFor(prefs.ThemePreset))
 		ApplyAppearance(cx, prefs.ThemeMode)
+		if l := normalizeLanguage(prefs.Language); l != "" {
+			cx.SetLocale(l)
+		}
 	}
 	a.transcriptResolver.SetSnapshotStore(a.snapshots)
 
@@ -2392,6 +2399,7 @@ func (a *App) savePrefs() {
 		DefaultSendMode:    a.defaultSendMode.Get(),
 		SessionSort:        a.sessionSort.Get(),
 		ManualSessionOrder: append([]string(nil), a.manualSessionOrder.Get()...),
+		Language:           a.language.Get(),
 	}
 	if raw, err := json.Marshal(p); err == nil {
 		a.cx.Storage().SetItem(prefsKey, string(raw))
@@ -2401,6 +2409,17 @@ func (a *App) savePrefs() {
 func (a *App) SetThemeMode(m ThemeMode) {
 	a.themeMode.Set(m)
 	ApplyAppearance(a.cx, m)
+	a.savePrefs()
+}
+
+// SetLanguage picks the app's language: "" follows the system, else "zh-Hans" or "en".
+// The root view rebuilds in it (main.go), so every word changes at once.
+func (a *App) SetLanguage(l string) {
+	l = normalizeLanguage(l)
+	a.language.Set(l)
+	if a.cx != nil {
+		a.cx.SetLocale(l)
+	}
 	a.savePrefs()
 }
 

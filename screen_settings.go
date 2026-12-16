@@ -29,6 +29,13 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 			settingsValue(cx, a, func() string {
 				return fmt.Sprintf("%s · %s", a.bodyFont.Get().ShortLabel(), a.monoFont.Get().ShortLabel())
 			}, true), open("settings-fonts")),
+		settingsRow(cx, a, "", func() string { return tr().SettingsLanguage() }, nil,
+			settingsSegmented(cx, a, false,
+				settingsOption{TestID: "settings-lang-system", Label: tr().LanguageSystem(), Active: func() bool { return a.language.Get() == langSystem }, Choose: func() { a.SetLanguage(langSystem) }},
+				// Each language is named in itself, so it can be found whatever is on screen.
+				settingsOption{TestID: "settings-lang-zh", Label: "中文", Active: func() bool { return a.language.Get() == langZh }, Choose: func() { a.SetLanguage(langZh) }},
+				settingsOption{TestID: "settings-lang-en", Label: "English", Active: func() bool { return a.language.Get() == langEn }, Choose: func() { a.SetLanguage(langEn) }},
+			), nil),
 		settingsToggleRow(cx, a, "settings-vt-dark", "终端始终用深色", "亮色主题下，终端画布也保持深色",
 			func() bool { return a.vtThemeMode.Get() == VTAlwaysDark },
 			func(v bool) {
