@@ -76,7 +76,7 @@ nav .btn{min-height:38px;padding:0 16px;font-size:14px}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);min-height:min(860px,calc(100svh - 60px))}
 .hero .copy{display:flex;flex-direction:column;justify-content:center;padding:clamp(40px,6vw,88px) clamp(20px,4vw,56px) clamp(40px,6vw,88px) max(5vw,16px)}
 .hero h1{font-size:clamp(36px,4.8vw,62px);line-height:1.06;letter-spacing:-.025em;margin:0 0 22px;font-weight:780}
-.rot{display:inline-grid;vertical-align:bottom;overflow:hidden;color:var(--green);padding-bottom:.08em}
+.rot{display:inline-grid;vertical-align:top;overflow:hidden;color:var(--green);line-height:inherit}
 .rot span{grid-area:1/1;white-space:nowrap;transform:translateY(105%);opacity:0;transition:transform .6s var(--ease),opacity .6s var(--ease)}
 .rot span.on{transform:none;opacity:1}
 .rot span.out{transform:translateY(-105%);opacity:0}
@@ -103,7 +103,7 @@ nav .btn{min-height:38px;padding:0 16px;font-size:14px}
 .js .desk{animation:deskin 1.2s var(--ease) .35s both}
 @keyframes deskin{from{opacity:0;translate:60px 30px}}
 @media(max-width:1100px){.desk{display:none}}
-.tip{position:absolute;z-index:3;left:calc(50% + 168px);top:33%;background:#fff;color:#141416;font-size:13px;font-weight:600;padding:8px 12px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);white-space:nowrap;animation:bob 2.4s ease-in-out infinite;transition:opacity .4s}
+.tip{position:absolute;z-index:3;left:calc(50% + 168px);top:37%;background:#fff;color:#141416;font-size:13px;font-weight:600;padding:8px 12px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);white-space:nowrap;animation:bob 2.4s ease-in-out infinite;transition:opacity .4s}
 .tip::before{content:"";position:absolute;left:-6px;top:50%;width:12px;height:12px;background:inherit;transform:translateY(-50%) rotate(45deg);border-radius:2px}
 .tip.gone{opacity:0;pointer-events:none}
 @keyframes bob{50%{transform:translateX(-6px)}}
@@ -126,31 +126,34 @@ nav .btn{min-height:38px;padding:0 16px;font-size:14px}
 .mhead b{font-size:22px;font-weight:750;letter-spacing:-.01em}
 .mhead .ic{display:flex;gap:14px;color:var(--m-ink2)}
 .mhead .ic svg{width:17px;height:17px}
-.chips{display:flex;gap:6px;padding:4px 0 8px;overflow:hidden}
-.chip{flex:none;padding:5px 11px;border-radius:999px;background:var(--m-card);border:1px solid var(--m-line);font-size:12px;display:flex;align-items:center;gap:5px}
+.chips{display:flex;gap:6px;margin:0 -12px;padding:4px 12px 8px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;mask-image:linear-gradient(90deg,#000 85%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent)}
+.chips::-webkit-scrollbar{display:none}
+.chips::after{content:"";flex:0 0 6px}
+.chip{flex:none;white-space:nowrap;padding:5px 11px;border-radius:999px;background:var(--m-card);border:1px solid var(--m-line);font-size:12px;display:flex;align-items:center;gap:5px}
 .chip.on{background:var(--m-btn);color:var(--m-btnink);border-color:transparent}
 .chip i{width:6px;height:6px;border-radius:50%;background:var(--m-green)}
 .views{position:relative;flex:1;overflow:hidden}
-.view{position:absolute;inset:0;overflow:hidden;padding:0 12px 12px;transition:opacity .35s var(--ease),transform .45s var(--ease)}
+.view{position:absolute;inset:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;padding:0 12px 12px;transition:opacity .35s var(--ease),transform .45s var(--ease)}
+.view::-webkit-scrollbar{display:none}
 .view[hidden]{display:block;opacity:0;transform:translateX(24px);pointer-events:none;visibility:hidden}
 .sec{font-size:11.5px;color:var(--m-ink2);padding:10px 4px 6px;display:flex;justify-content:space-between}
 .sec.need{color:var(--m-amber)}
 .list{display:grid;gap:8px}
 .card{background:var(--m-card);border:1px solid var(--m-line);border-radius:16px;padding:11px 12px;overflow:hidden}
-.card .t{display:flex;align-items:center;gap:7px}
+.card .t{display:flex;align-items:center;gap:7px;white-space:nowrap}
 .card .t .dot{width:7px;height:7px;border-radius:50%;background:var(--m-amber);flex:none}
-.card .t .dot.run{background:var(--m-green);animation:pulse 1.6s infinite}
+.card .t .dot.live{background:var(--m-green);animation:pulse 1.6s infinite}
 .card .t .dot.done{background:transparent;border:1.5px solid var(--m-green)}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--m-green) 60%,transparent)}70%,100%{box-shadow:0 0 0 6px transparent}}
-.ag{width:16px;height:16px;border-radius:5px;display:grid;place-items:center;font-size:9px;font-weight:800;color:#fff;flex:none;font-style:normal}
-.ag.cc{background:#c4622d}.ag.cx{background:#2a2a30}.ag.gm{background:#3b6fd8}.ag.pi{background:#7c4dce}
-.card .t b{font-weight:650;font-size:13.5px}
-.card .t .h{font-family:var(--mono);font-size:10.5px;color:var(--m-ink2)}
-.card .t .st{margin-left:auto;font-size:11.5px;color:var(--m-amber);white-space:nowrap}
-.card .t .st.run{color:var(--m-green)}.card .t .st.done{color:var(--m-ink2)}
+.ag{width:16px;height:16px;flex:none;color:var(--m-ink,var(--ink))}
+.av{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:13px;font-weight:750;font-style:normal;color:#fff;flex:none}
+.card .t b{font-weight:650;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.card .t .h{font-family:var(--mono);font-size:10.5px;color:var(--m-ink2);overflow:hidden;text-overflow:ellipsis;flex:0 100 auto}
+.card .t .st{margin-left:auto;padding-left:6px;font-size:11.5px;color:var(--m-amber);flex:none}
+.card .t .st.live{color:var(--m-green)}.card .t .st.done{color:var(--m-ink2)}
 .card .msg{margin:8px 0 0;background:var(--m-soft);border-radius:9px;padding:7px 9px;font-family:var(--mono);font-size:11px;color:var(--m-ink)}
-.card .line{margin:4px 0 0 14px;color:var(--m-ink2);font-size:12px;display:flex;align-items:center;gap:6px}
-.card .line span{transition:opacity .2s}
+.card .line{margin:6px 0 0 14px;white-space:nowrap;overflow:hidden;color:var(--m-ink2);font-size:12px;display:flex;align-items:center;gap:6px}
+.card .line span{transition:opacity .2s;overflow:hidden;text-overflow:ellipsis}
 .card .line .sp{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--m-line);border-top-color:var(--m-green);animation:spin .8s linear infinite;flex:none}
 @keyframes spin{to{transform:rotate(1turn)}}
 .card .acts{display:grid;grid-template-columns:1fr 1fr 34px;gap:6px;margin-top:8px}
@@ -167,7 +170,6 @@ nav .btn{min-height:38px;padding:0 16px;font-size:14px}
 @keyframes cardout{to{opacity:0;transform:translateX(40px) scale(.97);height:0;padding-block:0;margin-top:-8px;border-width:0}}
 .empty{color:var(--m-ink2);font-size:12px;text-align:center;padding:14px 0;animation:cardin .5s var(--ease)}
 .mach{display:flex;align-items:center;gap:10px}
-.mach .big{width:30px;height:30px;border-radius:9px;font-size:13px}
 .mach .lat{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--m-green)}
 .mach small{display:block;color:var(--m-ink2);font-size:11px}
 .tabs{display:grid;grid-template-columns:repeat(3,1fr);margin:6px 12px 14px;background:var(--m-card);border:1px solid var(--m-line);border-radius:22px;padding:4px;position:relative}
@@ -192,16 +194,18 @@ nav .btn{min-height:38px;padding:0 16px;font-size:14px}
 .agents::after{right:0;background:linear-gradient(-90deg,var(--bg),transparent)}
 @keyframes marq{to{transform:translateX(calc(-50% - 7px))}}
 .agent{display:flex;align-items:center;gap:10px;padding:10px 18px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-weight:600;font-size:15px;white-space:nowrap}
-.agent .ag{width:22px;height:22px;border-radius:7px;font-size:11px}
+.agent .ag{width:22px;height:22px;color:var(--ink)}
 .agent.dim{font-weight:500;color:var(--ink2)}
 
 /* features: tabs that cycle */
-.ftabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:34px}
-.ftab{position:relative;overflow:hidden;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:10px 18px;font-weight:600;font-size:15px;transition:background .3s,color .3s,transform .2s var(--spring)}
-.ftab:active{transform:scale(.96)}
-.ftab.on{background:var(--btn);color:var(--btnink);border-color:transparent}
-.ftab .bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--green);transform-origin:left;transform:scaleX(0)}
-.ftabs.run .ftab.on .bar{animation:fill 7s linear forwards}
+.ftabs{--n:0;position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;max-width:100%;margin-top:34px;padding:5px;border-radius:999px;background:var(--raised)}
+.ftabs .ind{position:absolute;top:5px;bottom:5px;left:5px;width:calc((100% - 10px)/3);border-radius:999px;background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.06),0 6px 16px light-dark(rgba(20,20,22,.08),rgba(0,0,0,.35));transform:translateX(calc(var(--n)*100%));transition:transform .55s var(--spring);overflow:hidden}
+.ftabs .ind::after{content:"";position:absolute;left:22%;right:22%;bottom:5px;height:2px;border-radius:2px;background:var(--green);transform-origin:left;transform:scaleX(0);opacity:0;transition:opacity .3s}
+.ftabs.auto .ind::after{opacity:1;animation:fill 7s linear forwards}
+.ftab{position:relative;z-index:1;border:0;background:none;border-radius:999px;padding:10px 22px;font-weight:600;font-size:15px;white-space:nowrap;color:var(--ink2);transition:color .3s}
+.ftab:hover{color:var(--ink)}
+.ftab.on{color:var(--ink)}
+@media(max-width:480px){.ftab{padding:9px 12px;font-size:14px}}
 @keyframes fill{to{transform:scaleX(1)}}
 .fbody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,6vw,90px);align-items:center;margin-top:40px}
 .fpanes{display:grid}
@@ -239,9 +243,9 @@ nav .btn{min-height:38px;padding:0 16px;font-size:14px}
 .presets{display:flex;gap:6px;flex-wrap:wrap}
 .presets button{border:1px solid rgba(255,255,255,.28);background:transparent;color:#fff;border-radius:999px;padding:6px 12px;font-size:13px;transition:background .2s}
 .presets button.on,.presets button:hover{background:rgba(255,255,255,.16)}
-.run{margin-left:auto;background:#fff;color:#0b3b2f;border:0;border-radius:999px;min-height:42px;padding:0 20px;font-weight:700;display:inline-flex;gap:8px;align-items:center;transition:transform .2s var(--spring)}
-.run:active{transform:scale(.95)}
-.run svg{width:16px;height:16px}
+.simgo{margin-left:auto;background:#fff;color:#0b3b2f;border:0;border-radius:999px;min-height:42px;padding:0 20px;font-weight:700;display:inline-flex;gap:8px;align-items:center;transition:transform .2s var(--spring)}
+.simgo:active{transform:scale(.95)}
+.simgo svg{width:16px;height:16px}
 .lanes{display:grid;gap:18px;margin-top:28px}
 .lane{display:grid;grid-template-columns:8em minmax(0,1fr) 7em;gap:16px;align-items:center}
 .lane .name{font-size:14px;line-height:1.35}
@@ -264,7 +268,7 @@ nav .btn{min-height:38px;padding:0 16px;font-size:14px}
 .fact{border-top:1px solid rgba(255,255,255,.25);padding-top:16px}
 .fact b{display:block;font-size:19px;margin-bottom:6px}
 .fact span{color:rgba(255,255,255,.85);font-size:15px}
-@media(max-width:700px){.lane{grid-template-columns:minmax(0,1fr) 6em}.lane .name{grid-column:1/-1}.facts{grid-template-columns:minmax(0,1fr)}.run{margin-left:0}}
+@media(max-width:700px){.lane{grid-template-columns:minmax(0,1fr) 6em}.lane .name{grid-column:1/-1}.facts{grid-template-columns:minmax(0,1fr)}.simgo{margin-left:0}}
 
 /* theme picker */
 .tpick{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,6vw,90px);align-items:center}
@@ -331,6 +335,7 @@ footer .r{margin-left:auto}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="ag-g" x1="15%" y1="15%" x2="85%" y2="95%"><stop offset="0%" stop-color="#00B95C"/><stop offset="30%" stop-color="#FBBC04"/><stop offset="58%" stop-color="#FC413D"/><stop offset="94%" stop-color="#3186FF"/></linearGradient></defs><symbol id="i-pi" viewBox="155 155 490 490"><path fill="#F09082" d="M165.29 165.29H517.36V400H400V282.65H165.29Z"/><path fill="#4D9ABF" d="M165.29 282.65H282.65V400H400V517.36H282.65V634.72H165.29Z"/><path fill="#F1BE58" d="M517.36 400H634.72V634.72H517.36Z"/></symbol><symbol id="i-cc" viewBox="0 0 18 14"><rect x="3" y="1" width="12" height="8" rx="0.6" fill="#D97757"/><rect x="1" y="4" width="2.2" height="2.2" rx="0.3" fill="#D97757"/><rect x="14.8" y="4" width="2.2" height="2.2" rx="0.3" fill="#D97757"/><rect x="4" y="8.8" width="1.7" height="3.4" rx="0.3" fill="#D97757"/><rect x="6.6" y="8.8" width="1.7" height="3.4" rx="0.3" fill="#D97757"/><rect x="9.7" y="8.8" width="1.7" height="3.4" rx="0.3" fill="#D97757"/><rect x="12.3" y="8.8" width="1.7" height="3.4" rx="0.3" fill="#D97757"/><rect x="5.4" y="3.4" width="1.8" height="2.2" rx="0.2" fill="#141416"/><rect x="10.8" y="3.4" width="1.8" height="2.2" rx="0.2" fill="#141416"/></symbol><symbol id="i-cx" viewBox="0 0 24 24"><path fill="currentColor" d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></symbol><symbol id="i-gm" viewBox="10 14 92 86"><path fill="url(#ag-g)" d="M89.6992 93.695C94.3659 97.195 101.366 94.8617 94.9492 88.445C75.6992 69.7783 79.7825 18.445 55.8659 18.445C31.9492 18.445 36.0325 69.7783 16.7825 88.445C9.78251 95.445 17.3658 97.195 22.0325 93.695C40.1159 81.445 38.9492 59.8617 55.8659 59.8617C72.7825 59.8617 71.6159 81.445 89.6992 93.695Z"/></symbol></svg>
 <nav>
  <div class="wrap">
   <a class="brand" href="#top"><img src="img/icon.png" alt="">herdr-nsgo</a>
@@ -369,11 +374,13 @@ footer .r{margin-left:auto}
      <div class="views">
       <div class="view" data-v="0">
        <div class="mhead"><b>herdr</b><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></div>
-       <div class="chips"><span class="chip on">全部 (<span id="cnt">3</span>)</span><span class="chip"><i></i>build-box</span><span class="chip"><i></i>studio-mac</span></div>
+       <div class="chips"><span class="chip on">全部 <span id="cnt" style="opacity:.7">3</span></span><span class="chip"><i></i>build-box</span><span class="chip"><i></i>studio-mac</span><span class="chip"><i style="background:var(--m-ink2)"></i>cloud-dev</span></div>
        <div class="sec need"><span>需要你 · <span id="ncnt">1</span></span></div>
        <div class="list" id="reqs"></div>
        <div class="sec"><span>运行中 · <span id="rcnt">1</span></span></div>
        <div class="list" id="running"></div>
+       <div class="sec"><span>就绪与空闲 · <span id="icnt">1</span></span></div>
+       <div class="list" id="idle"></div>
       </div>
       <div class="view" data-v="1" hidden>
        <div class="mhead"><b>待办</b></div>
@@ -385,9 +392,9 @@ footer .r{margin-left:auto}
       <div class="view" data-v="2" hidden>
        <div class="mhead"><b>实例</b></div>
        <div class="list">
-        <div class="card mach"><i class="ag cx big">B</i><div><b>build-box</b><small>直连</small></div><span class="lat" id="lat1">38 ms</span></div>
-        <div class="card mach"><i class="ag gm big">S</i><div><b>studio-mac</b><small>直连</small></div><span class="lat" id="lat2">12 ms</span></div>
-        <div class="card mach" style="opacity:.7"><i class="ag big" style="background:var(--m-soft);color:var(--m-ink2)">+</i><div><b>添加一台电脑</b><small>SSH，免密登录</small></div></div>
+        <div class="card mach"><i class="av" style="background:#3f3f46">B</i><div><b>build-box</b><small>直连</small></div><span class="lat" id="lat1">38 ms</span></div>
+        <div class="card mach"><i class="av" style="background:#0d7a5f">S</i><div><b>studio-mac</b><small>直连</small></div><span class="lat" id="lat2">12 ms</span></div>
+        <div class="card mach" style="opacity:.7"><i class="av" style="background:var(--m-soft);color:var(--m-ink2)">+</i><div><b>添加一台电脑</b><small>SSH，免密登录</small></div></div>
        </div>
       </div>
      </div>
@@ -408,8 +415,8 @@ footer .r{margin-left:auto}
 <section class="agents" aria-label="支持的 Agent">
  <p>读得懂这些 Agent 的会话记录，其他程序照样能在终端里看</p>
  <div class="marq">
-  <span class="agent"><i class="ag cc">C</i>Claude Code</span><span class="agent"><i class="ag cx">X</i>Codex</span><span class="agent"><i class="ag gm">G</i>Gemini（Antigravity）</span><span class="agent"><i class="ag pi">π</i>Pi / OMP</span><span class="agent dim">任意终端程序</span><span class="agent dim">子终端与后台命令</span>
-  <span class="agent" aria-hidden="true"><i class="ag cc">C</i>Claude Code</span><span class="agent" aria-hidden="true"><i class="ag cx">X</i>Codex</span><span class="agent" aria-hidden="true"><i class="ag gm">G</i>Gemini（Antigravity）</span><span class="agent" aria-hidden="true"><i class="ag pi">π</i>Pi / OMP</span><span class="agent dim" aria-hidden="true">任意终端程序</span><span class="agent dim" aria-hidden="true">子终端与后台命令</span>
+  <span class="agent"><svg class="ag"><use href="#i-cc"/></svg>Claude Code</span><span class="agent"><svg class="ag"><use href="#i-cx"/></svg>Codex</span><span class="agent"><svg class="ag"><use href="#i-gm"/></svg>Gemini（Antigravity）</span><span class="agent"><svg class="ag"><use href="#i-pi"/></svg>Pi / OMP</span><span class="agent dim">任意终端程序</span><span class="agent dim">子终端与后台命令</span>
+  <span class="agent" aria-hidden="true"><svg class="ag"><use href="#i-cc"/></svg>Claude Code</span><span class="agent" aria-hidden="true"><svg class="ag"><use href="#i-cx"/></svg>Codex</span><span class="agent" aria-hidden="true"><svg class="ag"><use href="#i-gm"/></svg>Gemini（Antigravity）</span><span class="agent" aria-hidden="true"><svg class="ag"><use href="#i-pi"/></svg>Pi / OMP</span><span class="agent dim" aria-hidden="true">任意终端程序</span><span class="agent dim" aria-hidden="true">子终端与后台命令</span>
  </div>
 </section>
 
@@ -417,11 +424,11 @@ footer .r{margin-left:auto}
  <div class="wrap">
   <p class="eyebrow" data-reveal>功能</p>
   <h2 data-reveal style="--i:1">不用盯着终端，也不会漏掉谁在等你</h2>
-  <div class="ftabs" id="ftabs" role="tablist" data-reveal style="--i:2">
-   <button class="ftab on" role="tab" aria-selected="true" type="button">读对话<i class="bar"></i></button>
-   <button class="ftab" role="tab" aria-selected="false" type="button">批请求<i class="bar"></i></button>
-   <button class="ftab" role="tab" aria-selected="false" type="button">管多台电脑<i class="bar"></i></button>
-  </div>
+  <div data-reveal style="--i:2"><div class="ftabs" id="ftabs" role="tablist" aria-label="功能"><i class="ind" aria-hidden="true"></i>
+   <button class="ftab on" role="tab" aria-selected="true" type="button">读对话</button>
+   <button class="ftab" role="tab" aria-selected="false" type="button">批请求</button>
+   <button class="ftab" role="tab" aria-selected="false" type="button">管多台电脑</button>
+  </div></div>
   <div class="fbody">
    <div class="fpanes">
     <div class="fpane on">
@@ -465,7 +472,7 @@ footer .r{margin-left:auto}
     <div class="presets" role="group" aria-label="常见网络">
      <button type="button" data-ms="40">局域网</button><button type="button" data-ms="150">4G</button><button type="button" data-ms="300" class="on">远程</button><button type="button" data-ms="700">很差</button>
     </div>
-    <button class="run" id="run" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>打开对话</button>
+    <button class="simgo" id="run" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>打开对话</button>
    </div>
    <div class="lanes">
     <div class="lane" id="laneA"><div class="name"><b>一步一步问</b><span>先找文件再读，4 次来回</span></div>
@@ -595,7 +602,6 @@ if(!calm&&matchMedia('(pointer:fine)').matches){
 }
 
 /* live phone demo: every name here is made up */
-const AG={cc:['cc','C'],cx:['cx','X'],gm:['gm','G'],pi:['pi','π']};
 const queue=[
  {n:'checkout-api',h:'build-box',a:'cc',ask:'Allow running pnpm db:migrate?',run:'Running pnpm db:migrate',done:'Migrated 3 tables'},
  {n:'landing-page',h:'studio-mac',a:'cx',ask:'Allow writing public/hero.svg?',run:'Writing public/hero.svg',done:'Updated the hero image'},
@@ -604,14 +610,14 @@ const queue=[
 let qi=0,uid=0,pending=[],running=[],done=[{n:'docs-site',h:'studio-mac',a:'cx',done:'Updated the install guide'}],touched=false;
 const webSteps=['Reading src/login.ts','Editing src/login.ts','Running npm test -- login','12 passed, checking logout'];let wi=0;
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const head=(x,st,cls='')=>`<div class="t"><i class="dot ${cls}"></i><i class="ag ${AG[x.a][0]}">${AG[x.a][1]}</i><b>${esc(x.n)}</b><span class="h">${esc(x.h)}</span><span class="st ${cls}">${st}</span></div>`;
+const head=(x,st,cls='')=>`<div class="t"><i class="dot ${cls}"></i><svg class="ag"><use href="#i-${x.a}"/></svg><b>${esc(x.n)}</b><span class="h">${esc(x.h)}</span><span class="st ${cls}">${st}</span></div>`;
 const mk=(html,id)=>{const c=document.createElement('div');c.className='card enter';if(id!=null)c.dataset.id=id;c.innerHTML=html;return c};
 const reqCard=(x,inbox)=>{const c=mk(head(x,'请求权限')+`<div class="msg">${esc(x.ask)}</div><div class="acts"><button type="button" class="ok${!touched&&!inbox?' hint':''}">允许</button><button type="button" class="no">拒绝</button><button type="button" class="tm" aria-label="打开 ${esc(x.n)} 的终端">&gt;_</button></div>`,x.id);
  c.querySelector('.ok').onclick=()=>answer(x,true);c.querySelector('.no').onclick=()=>answer(x,false);c.querySelector('.tm').onclick=()=>toast('在 App 里会切到 '+x.n+' 的真终端');return c};
-const runCard=x=>mk(head(x,'运行中','run')+`<div class="line"><i class="sp"></i><span>${esc(x.line||x.run)}</span></div>`,x.id);
+const runCard=x=>mk(head(x,'运行中','live')+`<div class="line"><i class="sp"></i><span>${esc(x.line||x.run)}</span></div>`,x.id);
 const doneCard=x=>mk(head(x,'已完成','done')+`<div class="line">${esc(x.done)}</div>`);
-const reqs=$('#reqs'),runEl=$('#running'),inboxReqs=$('#inboxReqs'),doneEl=$('#doneList'),badge=$('#badge');
-const counts=()=>{$('#ncnt').textContent=pending.length;$('#rcnt').textContent=running.length;$('#cnt').textContent=pending.length+running.length+1;
+const reqs=$('#reqs'),runEl=$('#running'),idleEl=$('#idle'),inboxReqs=$('#inboxReqs'),doneEl=$('#doneList'),badge=$('#badge');
+const counts=()=>{$('#ncnt').textContent=pending.length;$('#rcnt').textContent=running.length;const idle=Math.min(done.length,2);$('#icnt').textContent=idle;$('#cnt').textContent=pending.length+running.length+idle;
  const n=pending.length+Math.min(done.length,3);if(badge.textContent!=String(n)){badge.textContent=n;badge.classList.remove('bump');void badge.offsetWidth;badge.classList.add('bump')}};
 const empty=(el,txt)=>{if(!el.querySelector('.card:not(.leave)')&&!el.querySelector('.empty'))el.insertAdjacentHTML('beforeend',`<div class="empty">${txt}</div>`)};
 const inbox=()=>{inboxReqs.innerHTML='';pending.forEach(x=>inboxReqs.append(reqCard(x,true)));empty(inboxReqs,'没有等你批准的请求');doneEl.innerHTML='';done.slice(0,3).forEach(x=>doneEl.append(doneCard(x)))};
@@ -625,12 +631,13 @@ function answer(x,ok){
  leave(reqs.querySelector(`.card[data-id="${x.id}"]`));
  setTimeout(()=>empty(reqs,'没有等你批准的请求'),calm?0:470);
  if(ok){toast('已允许，'+x.n+' 继续运行');running.unshift(x);setTimeout(()=>runEl.prepend(runCard(x)),calm?0:260);
-  setTimeout(()=>{running=running.filter(p=>p!==x);leave(runEl.querySelector(`.card[data-id="${x.id}"]`));done.unshift(x);inbox();counts();toast(x.n+' 做完了：'+x.done)},5600)}
+  setTimeout(()=>{running=running.filter(p=>p!==x);leave(runEl.querySelector(`.card[data-id="${x.id}"]`));done.unshift(x);setTimeout(()=>{idleEl.prepend(doneCard(x));const extra=[...idleEl.querySelectorAll('.card:not(.leave)')].slice(2);extra.forEach(leave)},calm?0:300);inbox();counts();toast(x.n+' 做完了：'+x.done)},5600)}
  else toast('已拒绝，'+x.n+' 会收到你的回复');
  inbox();counts();
  setTimeout(()=>{if(pending.length<2)addReq()},calm?600:3800);
 }
 const web={n:'web-app',h:'studio-mac',a:'cc',line:webSteps[0],id:uid++};running.push(web);runEl.append(runCard(web));
+idleEl.append(doneCard(done[0]));
 addReq();
 setInterval(()=>{if(document.hidden)return;wi=(wi+1)%webSteps.length;const s=runEl.querySelector(`.card[data-id="${web.id}"] .line span`);if(!s)return;s.style.opacity=0;setTimeout(()=>{s.textContent=webSteps[wi];s.style.opacity=1},200)},2400);
 const mtabs=$$('#mtabs button'),pill=$('#mtabs .pill');
@@ -639,11 +646,11 @@ setInterval(()=>{if(document.hidden)return;$('#lat1').textContent=(30+Math.round
 
 /* feature tabs that move on by themselves until clicked */
 const ftabs=$$('.ftab'),fpanes=$$('.fpane'),slots=$$('#fshot .slot'),fshot=$('#fshot'),ftWrap=$('#ftabs');let fi=0,ftimer,auto=!calm,seen=false;
-const showF=n=>{fi=n;ftabs.forEach((t,i)=>{t.classList.toggle('on',i===n);t.setAttribute('aria-selected',i===n)});fpanes.forEach((p,i)=>p.classList.toggle('on',i===n));slots.forEach((s,i)=>s.classList.toggle('on',i===n));fshot.dataset.n=n;
- if(auto&&seen){ftWrap.classList.remove('run');void ftWrap.offsetWidth;ftWrap.classList.add('run')}};
-const loop=()=>{clearTimeout(ftimer);if(!auto||!seen)return;ftWrap.classList.add('run');ftimer=setTimeout(()=>{showF((fi+1)%3);loop()},7000)};
-ftabs.forEach((t,i)=>t.onclick=()=>{auto=false;ftWrap.classList.remove('run');clearTimeout(ftimer);showF(i)});
-new IntersectionObserver(es=>{seen=es[0].isIntersecting;if(seen){showF(fi);loop()}else{clearTimeout(ftimer);ftWrap.classList.remove('run')}},{threshold:.35}).observe($('.fbody'));
+const restartBar=()=>{ftWrap.classList.remove('auto');if(auto&&seen){void ftWrap.offsetWidth;ftWrap.classList.add('auto')}};
+const showF=n=>{fi=n;ftWrap.style.setProperty('--n',n);ftabs.forEach((t,i)=>{t.classList.toggle('on',i===n);t.setAttribute('aria-selected',i===n)});fpanes.forEach((p,i)=>p.classList.toggle('on',i===n));slots.forEach((s,i)=>s.classList.toggle('on',i===n));fshot.dataset.n=n;restartBar()};
+const loop=()=>{clearTimeout(ftimer);if(!auto||!seen)return;ftimer=setTimeout(()=>{showF((fi+1)%3);loop()},7000)};
+ftabs.forEach((t,i)=>{t.onclick=()=>{auto=false;clearTimeout(ftimer);showF(i)};t.onkeydown=e=>{const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(d){e.preventDefault();const j=(i+d+3)%3;ftabs[j].focus();ftabs[j].click()}}});
+new IntersectionObserver(es=>{const was=seen;seen=es[0].isIntersecting;if(seen&&!was){restartBar();loop()}else if(!seen){clearTimeout(ftimer);ftWrap.classList.remove('auto')}},{threshold:.35}).observe($('.fbody'));
 
 /* weak network sim: 4 round trips vs 1 */
 const lat=$('#lat'),latv=$('#latv'),presets=$$('.presets button'),verdict=$('#verdict');
