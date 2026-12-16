@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -81,7 +82,7 @@ func TestIdleAgentSendDoesNotShowWaitingOrSteer(t *testing.T) {
 		snaps := a.instances.Get()
 		// Mark mac::t1 Claude session as idle/done (already finished its previous turn).
 		snaps[1].Terminals[0].State = "done"
-		snaps[1].Terminals[0].Status = &Status{State: "done", App: "claude", Msg: "Finished"}
+		snaps[1].Terminals[0].Status = &hc.Status{State: "done", App: "claude", Msg: "Finished"}
 		a.SeedSnapshots(snaps)
 		a.SetTranscriptBackend(&fakeTranscriptBackend{})
 		return root
@@ -140,7 +141,7 @@ func TestOnForegroundResumeIgnoresBriefFocusDrop(t *testing.T) {
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a, root := testSeededApp(cx)
 		app = a
-		app.hosts = []Host{{ID: "mac", Label: "mac-mini", Target: "100.64.0.10:22", User: "dev"}}
+		app.hosts = []hc.Host{{ID: "mac", Label: "mac-mini", Target: "100.64.0.10:22", User: "dev"}}
 		return root
 	}, nsgotest.Size(390, 844))
 
@@ -211,7 +212,7 @@ func TestAllHarnessesExtractAndDisplayModelAndEffort(t *testing.T) {
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a, root := testSeededApp(cx)
 		snaps := a.instances.Get()
-		snaps[1].Terminals[0].Status = &Status{State: "idle", App: "antigravity", Msg: "Ready"}
+		snaps[1].Terminals[0].Status = &hc.Status{State: "idle", App: "antigravity", Msg: "Ready"}
 		a.SeedSnapshots(snaps)
 		a.snapshots.SaveCatalog("mac", "antigravity", AgentCatalog{
 			DefaultModel:  "Gemini 4 Neon",

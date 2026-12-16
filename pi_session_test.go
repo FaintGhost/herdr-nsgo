@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 func TestPiTranscriptMatchesExactWorkspace(t *testing.T) {
@@ -20,17 +22,17 @@ func TestPiTranscriptMatchesExactWorkspace(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	backend := &fakeTranscriptBackend{execHandler: func(_ string, p ExecParams) (ExecResult, error) {
+	backend := &fakeTranscriptBackend{execHandler: func(_ string, p hc.ExecParams) (hc.ExecResult, error) {
 		cmd := exec.CommandContext(t.Context(), "sh", "-c", p.Line)
 		cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}
 		for k, v := range p.Env {
 			cmd.Env = append(cmd.Env, k+"="+v)
 		}
 		out, err := cmd.Output()
-		return ExecResult{Stdout: base64.StdEncoding.EncodeToString(out)}, err
+		return hc.ExecResult{Stdout: base64.StdEncoding.EncodeToString(out)}, err
 	}}
 	for _, tc := range []struct{ cwd, id, want string }{{"/repo/my app.v2", "", path}, {"/repo/my app.v2", "absent-123", ""}, {"/repo/other", "", ""}} {
-		term := Terminal{Cwd: tc.cwd, Argv: []string{"pi"}, CreatedMS: uint64(time.Now().Add(-time.Minute).UnixMilli())}
+		term := hc.Terminal{Cwd: tc.cwd, Argv: []string{"pi"}, CreatedMS: uint64(time.Now().Add(-time.Minute).UnixMilli())}
 		if tc.id != "" {
 			term.Argv = append(term.Argv, "--session", tc.id)
 		}
@@ -51,7 +53,7 @@ func TestPiTurnsIdentifyTheirAgent(t *testing.T) {
 }
 
 func TestUnknownRPCFailureShowsActualOperation(t *testing.T) {
-	err := &RPCError{Method: "terminal.put_finish", Code: -32603, Message: "disk full"}
+	err := &hc.RPCError{Method: "terminal.put_finish", Code: -32603, Message: "disk full"}
 	got := explain(err)
 	if !strings.Contains(got, "terminal.put_finish") || !strings.Contains(got, "disk full") {
 		t.Fatalf("missing server diagnostic: %s", got)

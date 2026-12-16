@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -30,13 +31,13 @@ func TestChatMultiOptionAgyPermissionUI(t *testing.T) {
 		a, _ := testSeededApp(cx)
 		appRef = a
 		snaps := a.instances.Get()
-		snaps[1].Terminals = []Terminal{{
+		snaps[1].Terminals = []hc.Terminal{{
 			Address:    "t1",
 			Name:       "agy-release",
 			Cwd:        "/repo",
 			State:      "blocked",
-			Status:     &Status{State: "blocked", Kind: "permission", App: "antigravity", Msg: "git push origin main"},
-			Foreground: &Foreground{PID: 500, Name: "agy", Cwd: "/repo"},
+			Status:     &hc.Status{State: "blocked", Kind: "permission", App: "antigravity", Msg: "git push origin main"},
+			Foreground: &hc.Foreground{PID: 500, Name: "agy", Cwd: "/repo"},
 		}}
 		a.SeedSnapshots(snaps)
 		a.SetTestPrompt(agyKey, agyPrompt)

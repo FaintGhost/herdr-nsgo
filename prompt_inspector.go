@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // PromptKind distinguishes permission dialogs, AskUserQuestion questions, and their Review screen.
@@ -445,10 +447,10 @@ func parsePendingQuestionJSON(toolID, toolName, raw string) PendingQuestion {
 
 // PromptTransport is the minimal RPC subset needed by DriveInteractivePrompt (satisfied by *Client).
 type PromptTransport interface {
-	Get(ctx context.Context, addr string) (Terminal, error)
-	Read(ctx context.Context, addr string, lines int) (ReadResult, error)
-	Keys(ctx context.Context, addr string, keys ...string) (KeysResult, error)
-	SendForced(ctx context.Context, addr, text string) (SendResult, error)
+	Get(ctx context.Context, addr string) (hc.Terminal, error)
+	Read(ctx context.Context, addr string, lines int) (hc.ReadResult, error)
+	Keys(ctx context.Context, addr string, keys ...string) (hc.KeysResult, error)
+	SendForced(ctx context.Context, addr, text string) (hc.SendResult, error)
 }
 
 // PromptSubmitRequest describes a user action against a live InteractivePrompt.

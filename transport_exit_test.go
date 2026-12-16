@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -75,11 +76,11 @@ func helloOver(t *testing.T, addr string) error {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	rw, err := dialSSH(ctx, Host{Target: addr, User: "u", Password: "p"}, nil)
+	rw, err := hc.DialSSH(ctx, hc.Host{Target: addr, User: "u", Password: "p"}, nil)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
-	c := NewClient(rw)
+	c := hc.NewClient(rw)
 	defer c.Close()
 	_, err = c.HelloFramed(ctx)
 	return err
@@ -87,8 +88,8 @@ func helloOver(t *testing.T, addr string) error {
 
 // A host without hc used to read as a bare "EOF": what its shell said was thrown away.
 func TestHostWithoutHcSaysSo(t *testing.T) {
-	err := helloOver(t, sshHostThatExits(t, hcMissingNote, 127))
-	var exit *RemoteExitError
+	err := helloOver(t, sshHostThatExits(t, hc.MissingNote, 127))
+	var exit *hc.RemoteExitError
 	if !errors.As(err, &exit) || !exit.Missing {
 		t.Fatalf("hello error = %v; want a RemoteExitError for a missing hc", err)
 	}
@@ -105,7 +106,7 @@ func TestHostWithoutHcSaysSo(t *testing.T) {
 
 func TestHcConnectFailureShowsWhatItSaid(t *testing.T) {
 	err := helloOver(t, sshHostThatExits(t, "error: herdr server is not running", 1))
-	var exit *RemoteExitError
+	var exit *hc.RemoteExitError
 	if !errors.As(err, &exit) || exit.Missing || exit.Status != 1 {
 		t.Fatalf("hello error = %v; want a RemoteExitError with status 1", err)
 	}

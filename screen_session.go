@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -237,7 +238,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		return qb.String()
 	}
 
-	modeFor := func(kind string, term Terminal) chatSubmitMode {
+	modeFor := func(kind string, term hc.Terminal) chatSubmitMode {
 		// Wait/Steer queue semantics only apply while the Agent is actively busy ("working").
 		// When the Agent is idle or done, send normally without showing "等待中" / "插队".
 		if term.StateWord() != "working" {
@@ -472,7 +473,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			core.View{
 				Style: core.Style{FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, Gap: Tokens.Space1},
 				Children: []core.Node{
-					HarnessBrandIcon(cx, a, func() Terminal { return curTerm().Terminal }, "", 15),
+					HarnessBrandIcon(cx, a, func() hc.Terminal { return curTerm().Terminal }, "", 15),
 					core.View{
 						Style: core.Style{
 							FlexShrink:     core.NoShrink,
@@ -1451,7 +1452,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									StyleFunc: func() core.Style {
 										return core.Style{Width: core.Pct(100), MaxWidth: core.Pt(Tokens.ChatMaxWidth), CornerRadius: Tokens.RadiusCard, Borders: core.All(1), BorderColor: a.paletteOf(cx).Border}
 									},
-									Children: []core.Node{sessionEndedBar(cx, a, func() Terminal { return curTerm().Terminal }, func() {
+									Children: []core.Node{sessionEndedBar(cx, a, func() hc.Terminal { return curTerm().Terminal }, func() {
 										a.RemoveTerminal(curKey())
 										u.closeSession()
 									})},
@@ -1599,15 +1600,15 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				Children: []core.Node{
 					// A finished terminal takes no input: say so where the keys were, with the way out.
 					core.Show{When: func() bool { return curTerm().Terminal.Finished() }, Then: func(cx *core.Scope) core.Node {
-						return sessionEndedBar(cx, a, func() Terminal { return curTerm().Terminal }, func() {
+						return sessionEndedBar(cx, a, func() hc.Terminal { return curTerm().Terminal }, func() {
 							a.RemoveTerminal(curKey())
 							u.closeSession()
 						})
 					}},
 					core.Show{When: func() bool {
-						return !curTerm().Terminal.Finished() && supportedMux(curTerm().Terminal.Labels[muxKindLabel])
+						return !curTerm().Terminal.Finished() && hc.SupportedMux(curTerm().Terminal.Labels[hc.MuxKindLabel])
 					}, Then: func(cx *core.Scope) core.Node {
-						return KeycapBar(cx, a, append([]KeycapItem{{TestID: "keycap-mux", LabelFunc: func() string { return curTerm().Terminal.Labels[muxKindLabel] }, OnPress: func() { muxKey.Set(curKey()) }}}, keycaps...))
+						return KeycapBar(cx, a, append([]KeycapItem{{TestID: "keycap-mux", LabelFunc: func() string { return curTerm().Terminal.Labels[hc.MuxKindLabel] }, OnPress: func() { muxKey.Set(curKey()) }}}, keycaps...))
 					}, Else: func(cx *core.Scope) core.Node {
 						return core.Show{When: func() bool { return !curTerm().Terminal.Finished() }, Then: func(cx *core.Scope) core.Node { return KeycapBar(cx, a, keycaps) }}
 					}},
@@ -1844,7 +1845,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				return dictationSheet(cx, a, curKey(), func() { showVoice.Set(TermKey{}) })
 			}},
 			core.Presence{When: func() bool { return muxKey.Get() != (TermKey{}) && muxKey.Get() == curKey() && !isChatMode() }, Then: func(cx *core.Scope) core.Node {
-				return muxControls(cx, a, curTerm().Terminal.Labels[muxKindLabel], curKey(), func() { muxKey.Set(TermKey{}) })
+				return muxControls(cx, a, curTerm().Terminal.Labels[hc.MuxKindLabel], curKey(), func() { muxKey.Set(TermKey{}) })
 			}},
 			// Snippets bottom sheet
 			core.Presence{
@@ -1968,7 +1969,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							})}
 						},
 					})
-					if on, _ := SplitMachineAddr(curKey().Addr); on == "" {
+					if on, _ := hc.SplitMachineAddr(curKey().Addr); on == "" {
 						primaryRows = append(primaryRows,
 							InsetDivider(cx, a, 46),
 							SheetListRow(cx, a, "tool-preview", tr().SessionPreviewHostPage(), "", iconGlobe, false, true, func() { showTools.Set(false); previewKey.Set(curKey()) }),
@@ -2179,7 +2180,7 @@ func newSendFlight(cx *core.Scope, flights *core.Signal[int]) *core.AnimatedStyl
 
 // sessionEndedBar stands where the keys and composer were once the terminal has finished: what
 // happened, and the one thing left to do with it.
-func sessionEndedBar(cx *core.Scope, a *App, term func() Terminal, onRemove func()) core.Node {
+func sessionEndedBar(cx *core.Scope, a *App, term func() hc.Terminal, onRemove func()) core.Node {
 	detail := func() string {
 		t := term()
 		switch {

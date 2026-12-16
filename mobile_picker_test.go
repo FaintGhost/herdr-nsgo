@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 func TestLiveMobilePicker(t *testing.T) {
@@ -16,16 +18,16 @@ func TestLiveMobilePicker(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	rw, err := dialLocal()
+	rw, err := hc.DialLocal()
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := NewClient(rw)
+	c := hc.NewClient(rw)
 	defer c.Close()
 	if _, err = c.HelloFramed(ctx); err != nil {
 		t.Fatal(err)
 	}
-	term, err := c.Run(ctx, RunParams{Argv: []string{binary, "--no-session", "--no-extensions", "--no-skills", "--no-prompt-templates"}, Cwd: t.TempDir(), NoNotify: true})
+	term, err := c.Run(ctx, hc.RunParams{Argv: []string{binary, "--no-session", "--no-extensions", "--no-skills", "--no-prompt-templates"}, Cwd: t.TempDir(), NoNotify: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,17 +111,17 @@ type existingMenuTransport struct {
 	sends  int
 }
 
-func (m *existingMenuTransport) Read(context.Context, string, int) (ReadResult, error) {
-	return ReadResult{Text: m.screen}, nil
+func (m *existingMenuTransport) Read(context.Context, string, int) (hc.ReadResult, error) {
+	return hc.ReadResult{Text: m.screen}, nil
 }
-func (m *existingMenuTransport) Send(context.Context, string, string) (SendResult, error) {
+func (m *existingMenuTransport) Send(context.Context, string, string) (hc.SendResult, error) {
 	m.sends++
-	return SendResult{}, nil
+	return hc.SendResult{}, nil
 }
-func (m *existingMenuTransport) Keys(_ context.Context, _ string, keys ...string) (KeysResult, error) {
+func (m *existingMenuTransport) Keys(_ context.Context, _ string, keys ...string) (hc.KeysResult, error) {
 	m.keys = append(m.keys, keys...)
 	m.screen = ""
-	return KeysResult{}, nil
+	return hc.KeysResult{}, nil
 }
 func TestReopenAndCancelExistingPicker(t *testing.T) {
 	m := &existingMenuTransport{screen: "Thinking Level\nShift+Tab cycles thinking levels in-session\n→ low   light\n✓ high   deep\nEnter to select · Escape/Ctrl+C to cancel"}

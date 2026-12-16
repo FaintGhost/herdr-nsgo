@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/herdr/herdr-nsgo/locales"
 )
 
@@ -116,7 +117,7 @@ var (
 
 // IsAgentTerminal reports whether t runs an AI coding harness (defaulting to Chat View)
 // rather than a plain interactive shell (defaulting to Terminal View).
-func IsAgentTerminal(t Terminal) bool {
+func IsAgentTerminal(t hc.Terminal) bool {
 	if kind := DetectHarnessKind(t); kind != "" {
 		return true
 	}
@@ -128,7 +129,7 @@ func IsAgentTerminal(t Terminal) bool {
 
 // DetectHarnessKind returns a normalized harness identifier ("claude", "omp", "pi",
 // "antigravity", "codex", "other-agent", or "") from terminal metadata.
-func DetectHarnessKind(t Terminal) string {
+func DetectHarnessKind(t hc.Terminal) string {
 	candidates := []string{t.AppName()}
 	if t.Template != nil && strings.TrimSpace(*t.Template) != "" {
 		candidates = append(candidates, *t.Template)

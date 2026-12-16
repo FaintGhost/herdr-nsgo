@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // RouteView is one route to a machine as the instances page and the session header show it.
@@ -82,7 +84,7 @@ func (p *CorePool) probeOnce(at time.Time) {
 		id := w.host.EffectiveID()
 		w.mu.Lock()
 		c, coreID, online, active := w.client, w.coreID, w.state == stateOnline, w.activeAddr
-		machines := append([]MachineView(nil), w.machines...)
+		machines := append([]hc.MachineView(nil), w.machines...)
 		w.mu.Unlock()
 		if coreID != "" {
 			for _, addr := range w.host.Addresses() {
@@ -129,7 +131,7 @@ func (p *CorePool) probeOnce(at time.Time) {
 				name := m.Name
 				pr.run = func(ctx context.Context) (time.Duration, bool) {
 					start := time.Now()
-					res, err := c.MachineExec(ctx, ExecParams{On: name, Argv: []string{"true"}})
+					res, err := c.MachineExec(ctx, hc.ExecParams{On: name, Argv: []string{"true"}})
 					if err != nil || res.TimedOut {
 						return 0, false
 					}
@@ -335,7 +337,7 @@ func withoutPaused(s InstanceSnapshot, paused map[string]bool) InstanceSnapshot 
 		return s
 	}
 	gone := map[string]bool{}
-	var machines []MachineView
+	var machines []hc.MachineView
 	for _, m := range s.Machines {
 		if paused[m.ID] {
 			gone[m.Name] = true
@@ -346,7 +348,7 @@ func withoutPaused(s InstanceSnapshot, paused map[string]bool) InstanceSnapshot 
 	if len(gone) == 0 {
 		return s
 	}
-	var terms []Terminal
+	var terms []hc.Terminal
 	for _, t := range s.Terminals {
 		if prefix, _, relayed := strings.Cut(t.Address, "/"); relayed && gone[prefix] {
 			continue

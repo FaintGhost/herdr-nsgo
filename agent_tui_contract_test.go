@@ -2,6 +2,8 @@ package main
 
 import "testing"
 
+import "github.com/herdr/herdr-nsgo/hc"
+
 // The literals below are what docs/agent-tui-contract.md lists: the commands, labels and screen
 // words the app relies on in each agent's own terminal UI. A change here is a change to that page.
 
@@ -96,8 +98,8 @@ func TestPiTitlePrefixAndClaudeGlyphs(t *testing.T) {
 		"π":                 "π",
 		"plain title":       "plain title",
 	} {
-		if got := cleanSessionTitle(raw); got != want {
-			t.Errorf("cleanSessionTitle(%q) = %q, want %q", raw, got, want)
+		if got := hc.CleanSessionTitle(raw); got != want {
+			t.Errorf("CleanSessionTitle(%q) = %q, want %q", raw, got, want)
 		}
 	}
 	for from, to := range map[rune]rune{'⏵': '▸', '⏴': '◂', '⏺': '●', '⏸': '‖', 'a': 'a'} {

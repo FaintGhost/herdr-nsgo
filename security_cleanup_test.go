@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -88,9 +89,9 @@ func chatSnap(lastLine int) ChatSnapshot {
 // The test dial reports the key that answered, whether or not hc then started, so the form can
 // show it; a second test after this device has recorded the key says it is known.
 func TestConnectionTestReportsTheHostKey(t *testing.T) {
-	addr := sshHostThatExits(t, hcMissingNote, 127)
-	a := &App{secrets: newMemSecretStore(), tofu: NewMemoryTOFUStore()}
-	h := Host{ID: "kr", Target: addr, User: "u", Password: "p"}
+	addr := sshHostThatExits(t, hc.MissingNote, 127)
+	a := &App{secrets: newMemSecretStore(), tofu: hc.NewMemoryTOFUStore()}
+	h := hc.Host{ID: "kr", Target: addr, User: "u", Password: "p"}
 
 	_, _, seen, err := a.TestConnectionKey(context.Background(), h)
 	if err == nil {
@@ -106,7 +107,7 @@ func TestConnectionTestReportsTheHostKey(t *testing.T) {
 		t.Error("a test must not record the host key for good")
 	}
 
-	a.tofu.Pin(TOFURecord{HostID: "kr", Fingerprint: seen.Fingerprint, KeyType: seen.KeyType})
+	a.tofu.Pin(hc.TOFURecord{HostID: "kr", Fingerprint: seen.Fingerprint, KeyType: seen.KeyType})
 	_, _, again, _ := a.TestConnectionKey(context.Background(), h)
 	if again.Fingerprint != seen.Fingerprint || !again.Known {
 		t.Errorf("second test saw %+v, want the same key, known", again)

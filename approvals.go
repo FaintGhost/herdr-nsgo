@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"strings"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 func inlineApprovalRequest(p InteractivePrompt, allow bool) (PromptSubmitRequest, error) {
@@ -43,7 +45,7 @@ var verifiedApprovalAdapters = map[string]ApprovalAction{
 	"agy":             {AllowKeys: []string{"enter"}, DenyKeys: []string{"esc"}},
 }
 
-func approvalAdapterKey(t Terminal) string {
+func approvalAdapterKey(t hc.Terminal) string {
 	if t.Status == nil {
 		return ""
 	}
@@ -55,7 +57,7 @@ func approvalAdapterKey(t Terminal) string {
 
 // CanInlineApprove reports whether t is eligible for one-tap inline Approve/Deny buttons:
 // strictly blocked + permission + verified Status.App whitelist.
-func CanInlineApprove(t Terminal) bool {
+func CanInlineApprove(t hc.Terminal) bool {
 	if t.StateWord() != "blocked" || t.Status == nil {
 		return false
 	}
@@ -67,7 +69,7 @@ func CanInlineApprove(t Terminal) bool {
 }
 
 // ApproveKeys returns the verified key sequence for allow/deny, or (_, false) if not whitelisted.
-func ApproveKeys(t Terminal, allow bool) ([]string, bool) {
+func ApproveKeys(t hc.Terminal, allow bool) ([]string, bool) {
 	if !CanInlineApprove(t) {
 		return nil, false
 	}

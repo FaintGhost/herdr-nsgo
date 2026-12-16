@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -173,7 +174,7 @@ func TestArrivingTurnIsRevealedTopToBottom(t *testing.T) {
 		snaps := a.instances.Get()
 		for i := range snaps {
 			if snaps[i].InstanceID == "mac" {
-				snaps[i].Terminals[0].Foreground = &Foreground{PID: 34488, Name: "2.1.330", Cwd: "/Volumes/ExternalSSD/workspace/herdr-nsgo", Argv: []string{"claude"}}
+				snaps[i].Terminals[0].Foreground = &hc.Foreground{PID: 34488, Name: "2.1.330", Cwd: "/Volumes/ExternalSSD/workspace/herdr-nsgo", Argv: []string{"claude"}}
 			}
 		}
 		a.SeedSnapshots(snaps)

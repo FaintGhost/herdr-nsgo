@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"golang.org/x/crypto/ssh"
@@ -16,12 +17,12 @@ import (
 // A first connection through the app's store stops at the host key: nothing is pinned until the
 // person has seen the fingerprint and said yes.
 func TestFirstConnectionWaitsForFingerprint(t *testing.T) {
-	addr := sshHostThatExits(t, hcMissingNote, 127)
-	store := NewMemoryTOFUStore().AskFirst()
-	h := Host{ID: "box", Target: addr, User: "u", Password: "p"}
+	addr := sshHostThatExits(t, hc.MissingNote, 127)
+	store := hc.NewMemoryTOFUStore().AskFirst()
+	h := hc.Host{ID: "box", Target: addr, User: "u", Password: "p"}
 
-	_, err := DialWithTOFU(context.Background(), h, store)
-	var ask *HostKeyUnknownError
+	_, err := hc.DialWithTOFU(context.Background(), h, store)
+	var ask *hc.HostKeyUnknownError
 	if !errors.As(err, &ask) {
 		t.Fatalf("first dial = %v; want a HostKeyUnknownError", err)
 	}
@@ -38,8 +39,8 @@ func TestFirstConnectionWaitsForFingerprint(t *testing.T) {
 		t.Fatal("a host key waiting on the person is shown at once")
 	}
 
-	store.Pin(TOFURecord{HostID: "box", Address: ask.Address, Fingerprint: ask.Fingerprint, KeyType: ask.KeyType})
-	rw, err := DialWithTOFU(context.Background(), h, store)
+	store.Pin(hc.TOFURecord{HostID: "box", Address: ask.Address, Fingerprint: ask.Fingerprint, KeyType: ask.KeyType})
+	rw, err := hc.DialWithTOFU(context.Background(), h, store)
 	if err != nil {
 		t.Fatalf("dial after confirming = %v", err)
 	}
@@ -49,19 +50,19 @@ func TestFirstConnectionWaitsForFingerprint(t *testing.T) {
 // A fingerprint typed into the host, or read through a relay, is the confirmation: a key that
 // matches it is pinned without a question, one that does not is refused.
 func TestTypedFingerprintNeedsNoQuestion(t *testing.T) {
-	addr := sshHostThatExits(t, hcMissingNote, 127)
-	probe := NewMemoryTOFUStore()
-	h := Host{ID: "box", Target: addr, User: "u", Password: "p"}
-	rw, err := DialWithTOFU(context.Background(), h, probe)
+	addr := sshHostThatExits(t, hc.MissingNote, 127)
+	probe := hc.NewMemoryTOFUStore()
+	h := hc.Host{ID: "box", Target: addr, User: "u", Password: "p"}
+	rw, err := hc.DialWithTOFU(context.Background(), h, probe)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rw.Close()
 	seen, _ := probe.Get("box")
 
-	store := NewMemoryTOFUStore().AskFirst()
+	store := hc.NewMemoryTOFUStore().AskFirst()
 	h.PinnedFP = seen.Fingerprint
-	rw, err = DialWithTOFU(context.Background(), h, store)
+	rw, err = hc.DialWithTOFU(context.Background(), h, store)
 	if err != nil {
 		t.Fatalf("dial with the right fingerprint typed in = %v", err)
 	}
@@ -70,10 +71,10 @@ func TestTypedFingerprintNeedsNoQuestion(t *testing.T) {
 		t.Fatalf("pinned %+v, want the typed fingerprint", rec)
 	}
 
-	other := NewMemoryTOFUStore().AskFirst()
+	other := hc.NewMemoryTOFUStore().AskFirst()
 	h.PinnedFP = "SHA256:not-this-one"
-	_, err = DialWithTOFU(context.Background(), h, other)
-	var mismatch *HostKeyMismatchError
+	_, err = hc.DialWithTOFU(context.Background(), h, other)
+	var mismatch *hc.HostKeyMismatchError
 	if !errors.As(err, &mismatch) {
 		t.Fatalf("dial with another fingerprint typed in = %v; want a mismatch", err)
 	}
@@ -81,9 +82,9 @@ func TestTypedFingerprintNeedsNoQuestion(t *testing.T) {
 
 // A connection test shows the key it saw, so it goes through even where the app's store asks.
 func TestConnectionTestStillSeesAnUnknownKey(t *testing.T) {
-	addr := sshHostThatExits(t, hcMissingNote, 127)
-	a := &App{secrets: newMemSecretStore(), tofu: NewMemoryTOFUStore().AskFirst()}
-	_, _, seen, _ := a.TestConnectionKey(context.Background(), Host{ID: "kr", Target: addr, User: "u", Password: "p"})
+	addr := sshHostThatExits(t, hc.MissingNote, 127)
+	a := &App{secrets: newMemSecretStore(), tofu: hc.NewMemoryTOFUStore().AskFirst()}
+	_, _, seen, _ := a.TestConnectionKey(context.Background(), hc.Host{ID: "kr", Target: addr, User: "u", Password: "p"})
 	if !strings.HasPrefix(seen.Fingerprint, "SHA256:") {
 		t.Fatalf("host key seen = %+v", seen)
 	}
@@ -114,14 +115,14 @@ func waitSnapshot(t *testing.T, pool *CorePool, id string, ok func(InstanceSnaps
 // The pool shows the key a machine is waiting on, and ConfirmHostKey pins exactly that key and
 // dials again.
 func TestPoolAsksThenConnectsOnConfirm(t *testing.T) {
-	addr := sshHostThatExits(t, hcMissingNote, 127)
-	store := NewMemoryTOFUStore().AskFirst()
+	addr := sshHostThatExits(t, hc.MissingNote, 127)
+	store := hc.NewMemoryTOFUStore().AskFirst()
 	a := &App{secrets: newMemSecretStore(), tofu: store}
-	a.pool = NewCorePool(func(ctx context.Context, h Host) (io.ReadWriteCloser, error) {
-		return DialWithTOFU(ctx, h, store)
+	a.pool = NewCorePool(func(ctx context.Context, h hc.Host) (io.ReadWriteCloser, error) {
+		return hc.DialWithTOFU(ctx, h, store)
 	}, nil)
 	defer a.pool.Close()
-	a.pool.SetHosts([]Host{{ID: "box", Target: addr, User: "u", Password: "p"}})
+	a.pool.SetHosts([]hc.Host{{ID: "box", Target: addr, User: "u", Password: "p"}})
 
 	s := waitSnapshot(t, a.pool, "box", func(s InstanceSnapshot) bool { return s.AskKey.Fingerprint != "" })
 	if s.State != stateFailed || s.Problem != tr().HomeHostKeyAskProblem() {

@@ -1,4 +1,4 @@
-package main
+package hc
 
 import (
 	"fmt"
@@ -15,7 +15,8 @@ import (
 // reply waiting in the socket on resume is read before it can count against the link.
 
 const (
-	defaultLinkDeadAfter = 10 * time.Second
+	// DefaultLinkDeadAfter is the window NewClient gives its link.
+	DefaultLinkDeadAfter = 10 * time.Second
 	linkTicks            = 10       // watchdog ticks per window
 	writePiece           = 16 << 10 // a write goes out in pieces this size, so its progress shows
 )

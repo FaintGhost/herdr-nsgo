@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -18,12 +19,12 @@ func TestTOFUPinnedAcceptsAnyListedKey(t *testing.T) {
 	pinned := ssh.FingerprintSHA256(ed) + "," + ssh.FingerprintSHA256(ec)
 	addr := &net.TCPAddr{IP: net.ParseIP("100.1.2.3"), Port: 22}
 	for _, k := range []ssh.PublicKey{ed, ec} {
-		cb := NewTOFUCallback(NewMemoryTOFUStore(), "kr", pinned)
+		cb := hc.NewTOFUCallback(hc.NewMemoryTOFUStore(), "kr", pinned)
 		if err := cb("kr:22", addr, k); err != nil {
 			t.Fatalf("a listed key was refused: %v", err)
 		}
 	}
-	if err := NewTOFUCallback(NewMemoryTOFUStore(), "kr", pinned)("kr:22", addr, other); err == nil {
+	if err := hc.NewTOFUCallback(hc.NewMemoryTOFUStore(), "kr", pinned)("kr:22", addr, other); err == nil {
 		t.Fatal("a key not on the list was accepted")
 	}
 }
@@ -74,11 +75,11 @@ func TestDiscoverParsesMachineFacts(t *testing.T) {
 // Suggested: machines a connected core relays that the phone has no direct record of.
 func TestSuggestedMachinesExcludeDirect(t *testing.T) {
 	snaps := []InstanceSnapshot{
-		{InstanceID: "mac", InstanceName: "mac", CoreID: "core-mac", Online: true, Machines: []MachineView{
+		{InstanceID: "mac", InstanceName: "mac", CoreID: "core-mac", Online: true, Machines: []hc.MachineView{
 			{Name: "kr", ID: "core-kr"}, {Name: "us-contabo", ID: "core-us"}, {Name: "paused-box", ID: "core-p"}}},
-		{InstanceID: "kr", InstanceName: "kr", CoreID: "core-kr", Online: true, Machines: []MachineView{{Name: "us-contabo", ID: "core-us"}}},
+		{InstanceID: "kr", InstanceName: "kr", CoreID: "core-kr", Online: true, Machines: []hc.MachineView{{Name: "us-contabo", ID: "core-us"}}},
 	}
-	hosts := []Host{{ID: "kr"}, {ID: "p", CoreID: "core-p"}}
+	hosts := []hc.Host{{ID: "kr"}, {ID: "p", CoreID: "core-p"}}
 	got := suggestedMachines(snaps, hosts)
 	if len(got) != 1 || got[0].Machine.ID != "core-us" || got[0].Via != "mac" {
 		t.Fatalf("suggested %+v, want us-contabo once, via the first core that relays it", got)
@@ -88,7 +89,7 @@ func TestSuggestedMachinesExcludeDirect(t *testing.T) {
 // A host learns its machine's CoreID from its live connection and keeps it, so the machine is still
 // known (and not suggested again) while it is turned off.
 func TestHostsLearnCoreIDs(t *testing.T) {
-	hosts := []Host{{ID: "mac", Target: "100.84.216.63:22"}, {ID: "kr", CoreID: "core-kr"}}
+	hosts := []hc.Host{{ID: "mac", Target: "100.84.216.63:22"}, {ID: "kr", CoreID: "core-kr"}}
 	snaps := []InstanceSnapshot{{InstanceID: "mac", CoreID: "core-mac", Online: true}, {InstanceID: "kr", CoreID: "core-kr"}}
 	got, changed := learnCoreIDs(hosts, snaps)
 	if !changed || got[0].CoreID != "core-mac" || got[1].CoreID != "core-kr" {
@@ -99,7 +100,7 @@ func TestHostsLearnCoreIDs(t *testing.T) {
 	}
 	paused := false
 	got[0].Enabled = &paused
-	if s := suggestedMachines([]InstanceSnapshot{{InstanceID: "kr", CoreID: "core-kr", Online: true, Machines: []MachineView{{Name: "mac-mini", ID: "core-mac"}}}}, got); len(s) != 0 {
+	if s := suggestedMachines([]InstanceSnapshot{{InstanceID: "kr", CoreID: "core-kr", Online: true, Machines: []hc.MachineView{{Name: "mac-mini", ID: "core-mac"}}}}, got); len(s) != 0 {
 		t.Fatalf("a turned-off machine was suggested again: %+v", s)
 	}
 }
@@ -113,7 +114,7 @@ func TestAuthorizeCommandsInRealShell(t *testing.T) {
 		cmd.Stdin = strings.NewReader(key + "\n")
 		return cmd
 	}
-	pasted := func(home string) *exec.Cmd { return exec.Command("sh", "-c", AuthorizedKeysCommand(key)) }
+	pasted := func(home string) *exec.Cmd { return exec.Command("sh", "-c", hc.AuthorizedKeysCommand(key)) }
 	for name, run := range map[string]func(string) *exec.Cmd{"relay": viaRelay, "copied": pasted} {
 		for _, existing := range []string{"", "ssh-ed25519 AAAAexisting laptop", "ssh-ed25519 AAAAexisting laptop\n"} {
 			home := t.TempDir()

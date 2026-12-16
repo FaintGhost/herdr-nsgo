@@ -1,4 +1,4 @@
-package main
+package hc
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 func TestAttachWithEarlyCloseReturnsAndKeepsTheLink(t *testing.T) {
 	cliConn, srvConn := net.Pipe()
 	defer cliConn.Close()
-	fakeFramedServer(t, srvConn, func(method string, params json.RawMessage, writeFrame func(uint32, FrameKind, []byte)) (any, error) {
+	FakeFramedServer(t, srvConn, func(method string, params json.RawMessage, writeFrame func(uint32, FrameKind, []byte)) (any, error) {
 		if method == "terminal.attach" {
 			writeFrame(7, FrameData, []byte("bye"))
 			writeFrame(7, FrameClose, nil)

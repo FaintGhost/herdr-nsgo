@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/nsgo-dev/nsgo/updater"
@@ -183,7 +184,7 @@ func TestKeyPageCopiesAuthorizationCommand(t *testing.T) {
 	h, a := openSettingsPage(t, "key")
 	h.Find("text:让其他机器信任这台手机")
 	h.Press("id:key-copy-btn")
-	if want := AuthorizedKeysCommand(a.localPubKey.Get()); h.Clipboard != want {
+	if want := hc.AuthorizedKeysCommand(a.localPubKey.Get()); h.Clipboard != want {
 		t.Fatalf("copied %q, want %q", h.Clipboard, want)
 	}
 	if n := len(h.Query("id:key-public-text")); n != 0 {
@@ -221,7 +222,7 @@ func TestKeyRegenerateAsksFirst(t *testing.T) {
 	}
 }
 
-func openHostsPage(t *testing.T, recs ...TOFURecord) (*nsgotest.App, *App) {
+func openHostsPage(t *testing.T, recs ...hc.TOFURecord) (*nsgotest.App, *App) {
 	t.Helper()
 	var app *App
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
@@ -249,8 +250,8 @@ func TestHostsRevokeFromSheet(t *testing.T) {
 	first := time.Date(time.Now().Year(), 11, 23, 12, 0, 0, 0, time.Local).UnixMilli()
 	fp := "SHA256:Hk2v9QmXo4Lw0bJ1sE7tYc3uNfR8aZpG5dKiV6xWq0M"
 	h, a := openHostsPage(t,
-		TOFURecord{HostID: "kr", Address: "100.97.151.80:22", Fingerprint: fp, FirstSeenMS: first},
-		TOFURecord{HostID: "mac", Address: "100.64.0.10:22", Fingerprint: "SHA256:other", FirstSeenMS: first},
+		hc.TOFURecord{HostID: "kr", Address: "100.97.151.80:22", Fingerprint: fp, FirstSeenMS: first},
+		hc.TOFURecord{HostID: "mac", Address: "100.64.0.10:22", Fingerprint: "SHA256:other", FirstSeenMS: first},
 	)
 	h.Find("text:kr-prod")
 	h.Find("text:/100\\.97\\.151\\.80:22 · 首次连接 11 月 23 日/")
@@ -306,7 +307,7 @@ func TestSettingsCodeReadsInAppMono(t *testing.T) {
 	h, a = openSettingsPage(t, "snippets")
 	mono(t, h, a, "text:git status --short", true)
 
-	h, a = openHostsPage(t, TOFURecord{HostID: "kr", Address: "100.97.151.80:22", Fingerprint: "SHA256:abc", FirstSeenMS: 1})
+	h, a = openHostsPage(t, hc.TOFURecord{HostID: "kr", Address: "100.97.151.80:22", Fingerprint: "SHA256:abc", FirstSeenMS: 1})
 	h.Press("id:host-row-kr")
 	mono(t, h, a, "text:SHA256:abc", false)
 }
@@ -381,7 +382,7 @@ func TestKeyPageAsDrawn(t *testing.T) {
 	h.Find("id:key-icon")
 	pub := a.localPubKey.Get()
 	v := h.Find("text:/^echo \"ssh-ed25519 .*…/")
-	if !strings.HasSuffix(v.Text, ">> ~/.ssh/authorized_keys") || len(v.Text) >= len(AuthorizedKeysCommand(pub)) {
+	if !strings.HasSuffix(v.Text, ">> ~/.ssh/authorized_keys") || len(v.Text) >= len(hc.AuthorizedKeysCommand(pub)) {
 		t.Fatalf("the preview %q is no shorter than the command", v.Text)
 	}
 }

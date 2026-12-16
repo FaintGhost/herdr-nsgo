@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -16,17 +17,17 @@ import (
 // line stayed over the terminal's live output.
 func TestReattachClearsConnectingLine(t *testing.T) {
 	cli, srv := net.Pipe()
-	fakeFramedServer(t, srv, func(method string, _ json.RawMessage, writeFrame func(uint32, FrameKind, []byte)) (any, error) {
+	hc.FakeFramedServer(t, srv, func(method string, _ json.RawMessage, writeFrame func(uint32, hc.FrameKind, []byte)) (any, error) {
 		if method == "terminal.attach" {
 			go func() {
 				time.Sleep(10 * time.Millisecond)
-				writeFrame(1, FrameData, []byte("bash-5.2# "))
+				writeFrame(1, hc.FrameData, []byte("bash-5.2# "))
 			}()
-			return AttachResult{Channel: 1, Terminal: Terminal{Address: "t1", Cols: 80, Rows: 24}}, nil
+			return hc.AttachResult{Channel: 1, Terminal: hc.Terminal{Address: "t1", Cols: 80, Rows: 24}}, nil
 		}
 		return map[string]any{}, nil
 	}, nil)
-	client := NewClient(cli)
+	client := hc.NewClient(cli)
 	defer client.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -44,7 +45,7 @@ func TestReattachClearsConnectingLine(t *testing.T) {
 	st.SetDiag("正在连接 t1…")
 	h.Settle()
 
-	stream, res, err := client.Attach(ctx, AttachParams{Terminal: "t1", Cols: 80, Rows: 24})
+	stream, res, err := client.Attach(ctx, hc.AttachParams{Terminal: "t1", Cols: 80, Rows: 24})
 	if err != nil {
 		t.Fatal(err)
 	}

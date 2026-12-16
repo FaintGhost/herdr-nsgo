@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -18,9 +19,9 @@ func TestSeamlessDirectRelayAlertAndCanonicalID(t *testing.T) {
 			InstanceName: "kr",
 			CoreID:       "core-kr",
 			Online:       true,
-			Machines:     []MachineView{{Name: "mac-mini", ID: "core-mac", Host: "100.64.0.2"}},
-			Terminals: []Terminal{
-				{Address: "mac-mini/t7", Name: "dev-agent", State: "blocked", Status: &Status{State: "blocked", Kind: "permission", App: "claude", Msg: "Run tests?"}},
+			Machines:     []hc.MachineView{{Name: "mac-mini", ID: "core-mac", Host: "100.64.0.2"}},
+			Terminals: []hc.Terminal{
+				{Address: "mac-mini/t7", Name: "dev-agent", State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission", App: "claude", Msg: "Run tests?"}},
 			},
 		},
 	}
@@ -32,8 +33,8 @@ func TestSeamlessDirectRelayAlertAndCanonicalID(t *testing.T) {
 			InstanceName: "家里的Mac",
 			CoreID:       "core-mac",
 			Online:       true,
-			Terminals: []Terminal{
-				{Address: "t7", Name: "dev-agent", State: "blocked", Status: &Status{State: "blocked", Kind: "permission", App: "claude", Msg: "Run tests?"}},
+			Terminals: []hc.Terminal{
+				{Address: "t7", Name: "dev-agent", State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission", App: "claude", Msg: "Run tests?"}},
 			},
 		},
 	}
@@ -84,15 +85,15 @@ func TestSeamlessRouteMigrationPreservesStateAndHotSwitchesActiveSession(t *test
 			InstanceName: "kr",
 			CoreID:       "core-kr",
 			Online:       true,
-			Machines:     []MachineView{{Name: "mac-mini", ID: "core-mac", Host: "100.64.0.2"}},
-			Terminals: []Terminal{
+			Machines:     []hc.MachineView{{Name: "mac-mini", ID: "core-mac", Host: "100.64.0.2"}},
+			Terminals: []hc.Terminal{
 				{
 					Address:    "mac-mini/t1",
 					Name:       "mac-claude",
 					Cwd:        "/repo",
 					State:      "idle",
-					Status:     &Status{State: "idle", App: "claude"},
-					Foreground: &Foreground{PID: 5100, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}},
+					Status:     &hc.Status{State: "idle", App: "claude"},
+					Foreground: &hc.Foreground{PID: 5100, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}},
 				},
 				{
 					Address: "t9",
@@ -110,14 +111,14 @@ func TestSeamlessRouteMigrationPreservesStateAndHotSwitchesActiveSession(t *test
 			InstanceName: "家里的Mac",
 			CoreID:       "core-mac",
 			Online:       true,
-			Terminals: []Terminal{
+			Terminals: []hc.Terminal{
 				{
 					Address:    "t1",
 					Name:       "mac-claude",
 					Cwd:        "/repo",
 					State:      "idle",
-					Status:     &Status{State: "idle", App: "claude"},
-					Foreground: &Foreground{PID: 5100, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}},
+					Status:     &hc.Status{State: "idle", App: "claude"},
+					Foreground: &hc.Foreground{PID: 5100, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}},
 				},
 			},
 		},
@@ -264,12 +265,12 @@ func TestSeamlessRouteMigrationPreservesStateAndHotSwitchesActiveSession(t *test
 func TestDirectRouteSettlesBeforeTakingOver(t *testing.T) {
 	relay := InstanceSnapshot{
 		InstanceID: "kr", InstanceName: "kr", CoreID: "core-kr", Online: true,
-		Machines:  []MachineView{{Name: "mac-mini", ID: "core-mac"}},
-		Terminals: []Terminal{{Address: "mac-mini/t1", State: "idle"}},
+		Machines:  []hc.MachineView{{Name: "mac-mini", ID: "core-mac"}},
+		Terminals: []hc.Terminal{{Address: "mac-mini/t1", State: "idle"}},
 	}
 	direct := InstanceSnapshot{
 		InstanceID: "home-mac", InstanceName: "家里的Mac", CoreID: "core-mac", Online: true,
-		Terminals: []Terminal{{Address: "t1", State: "idle"}},
+		Terminals: []hc.Terminal{{Address: "t1", State: "idle"}},
 	}
 	keys := func(agg []AggregatedTerminal) []string {
 		var out []string
@@ -305,17 +306,17 @@ func TestSeamlessTransportAndTranscriptFallbackByPeerCoreID(t *testing.T) {
 	krConn1, krConn2 := net.Pipe()
 	defer krConn1.Close()
 	defer krConn2.Close()
-	krClient := NewClient(krConn1)
+	krClient := hc.NewClient(krConn1)
 
 	macConn1, macConn2 := net.Pipe()
 	defer macConn1.Close()
 	defer macConn2.Close()
-	macClient := NewClient(macConn1)
+	macClient := hc.NewClient(macConn1)
 
 	closedDone := make(chan struct{})
 	close(closedDone)
-	krWorker := &coreWorker{host: Host{ID: "kr", Label: "kr"}, client: krClient, cancel: func() {}, done: closedDone}
-	macWorker := &coreWorker{host: Host{ID: "home-mac", Label: "家里的Mac"}, client: macClient, cancel: func() {}, done: closedDone}
+	krWorker := &coreWorker{host: hc.Host{ID: "kr", Label: "kr"}, client: krClient, cancel: func() {}, done: closedDone}
+	macWorker := &coreWorker{host: hc.Host{ID: "home-mac", Label: "家里的Mac"}, client: macClient, cancel: func() {}, done: closedDone}
 	a.pool.workers = map[string]*coreWorker{
 		"kr":       krWorker,
 		"home-mac": macWorker,
@@ -327,15 +328,15 @@ func TestSeamlessTransportAndTranscriptFallbackByPeerCoreID(t *testing.T) {
 			InstanceName: "kr",
 			CoreID:       "core-kr",
 			Online:       true,
-			Machines:     []MachineView{{Name: "mac-mini", ID: "core-mac"}},
-			Terminals:    []Terminal{{Address: "mac-mini/t1", State: "idle"}},
+			Machines:     []hc.MachineView{{Name: "mac-mini", ID: "core-mac"}},
+			Terminals:    []hc.Terminal{{Address: "mac-mini/t1", State: "idle"}},
 		},
 		{
 			InstanceID:   "home-mac",
 			InstanceName: "家里的Mac",
 			CoreID:       "core-mac",
 			Online:       true,
-			Terminals:    []Terminal{{Address: "t1", State: "idle"}},
+			Terminals:    []hc.Terminal{{Address: "t1", State: "idle"}},
 		},
 	}
 	a.SeedSnapshots(bothOnline)

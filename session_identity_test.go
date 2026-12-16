@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // identityFixture is one VPS folder /home/dev/app with Claude transcripts in
@@ -30,18 +32,18 @@ func newIdentityFixture() *identityFixture {
 	created := uint64(paneCreatedSec) * 1000
 	f.be = &fakeTranscriptBackend{
 		terms: map[TermKey]AggregatedTerminal{
-			f.key: {Key: f.key, Terminal: Terminal{
+			f.key: {Key: f.key, Terminal: hc.Terminal{
 				Address:    "t1",
 				Cwd:        "/home/dev/app",
 				State:      "live",
 				CreatedMS:  created,
-				Foreground: &Foreground{PID: 4242, Name: "2.1.333", Cwd: "/home/dev/app", Argv: []string{"claude"}},
-				Status:     &Status{App: "claude-code", State: "done"},
+				Foreground: &hc.Foreground{PID: 4242, Name: "2.1.333", Cwd: "/home/dev/app", Argv: []string{"claude"}},
+				Status:     &hc.Status{App: "claude-code", State: "done"},
 			}},
 		},
 		files: map[string][]string{},
 	}
-	f.be.execHandler = func(_ string, p ExecParams) (ExecResult, error) {
+	f.be.execHandler = func(_ string, p hc.ExecParams) (hc.ExecResult, error) {
 		code := int32(0)
 		out := ""
 		switch {
@@ -55,7 +57,7 @@ func newIdentityFixture() *identityFixture {
 		case strings.Contains(p.Line, "$HOME"):
 			out = "/home/dev"
 		}
-		return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte(out))}, nil
+		return hc.ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte(out))}, nil
 	}
 	return f
 }
@@ -191,18 +193,18 @@ func otherHarnessFixture(agent string, listTag string, files map[string]int64) (
 	key := TermKey{InstanceID: "vps", Addr: "t2"}
 	be := &fakeTranscriptBackend{
 		terms: map[TermKey]AggregatedTerminal{
-			key: {Key: key, Terminal: Terminal{
+			key: {Key: key, Terminal: hc.Terminal{
 				Address:    "t2",
 				Cwd:        "/home/dev/app",
 				State:      "live",
 				CreatedMS:  uint64(paneCreatedSec) * 1000,
-				Foreground: &Foreground{PID: 5151, Name: agent, Cwd: "/home/dev/app", Argv: []string{agent}},
-				Status:     &Status{App: agent, State: "done"},
+				Foreground: &hc.Foreground{PID: 5151, Name: agent, Cwd: "/home/dev/app", Argv: []string{agent}},
+				Status:     &hc.Status{App: agent, State: "done"},
 			}},
 		},
 		files: map[string][]string{},
 	}
-	be.execHandler = func(_ string, p ExecParams) (ExecResult, error) {
+	be.execHandler = func(_ string, p hc.ExecParams) (hc.ExecResult, error) {
 		code := int32(0)
 		var b strings.Builder
 		if !strings.Contains(p.Line, "$HOME") || strings.Contains(p.Line, "printf %s") {
@@ -213,7 +215,7 @@ func otherHarnessFixture(agent string, listTag string, files map[string]int64) (
 				fmt.Fprintf(&b, "%s\t%d\t%s\n", listTag, m, path)
 			}
 		}
-		return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte(b.String()))}, nil
+		return hc.ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte(b.String()))}, nil
 	}
 	return be, key
 }
@@ -294,7 +296,7 @@ func TestCodexResolveRestartedInLongLivedPane(t *testing.T) {
 		"/home/dev/.codex/sessions/2026/12/01/rollout-second-run.jsonl": paneCreatedSec + 4000,
 	})
 	inner := be.execHandler
-	be.execHandler = func(id string, p ExecParams) (ExecResult, error) {
+	be.execHandler = func(id string, p hc.ExecParams) (hc.ExecResult, error) {
 		res, err := inner(id, p)
 		if p.Env["HC_PID"] == "5151" {
 			// The host says: now is pane+4100s, and codex (pid 5151) has run for 10 minutes.

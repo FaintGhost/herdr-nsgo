@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
@@ -102,7 +103,7 @@ func chatSendError(err error) string {
 }
 
 // Keep completed uploads on failure so a retry only transfers the missing files.
-func uploadChatFiles(client *Client, addr string, files []chatAttachment) error {
+func uploadChatFiles(client *hc.Client, addr string, files []chatAttachment) error {
 	for i := range files {
 		f := &files[i]
 		if f.remotePath != "" {
@@ -124,7 +125,7 @@ func uploadChatFiles(client *Client, addr string, files []chatAttachment) error 
 
 // Agents with numbered image markers can confirm each paste independently.
 // For other agents send every path with the caption in one message.
-func submitChatFiles(client *Client, addr, prompt, kind string, mode chatSubmitMode, files []chatAttachment) (string, int, error) {
+func submitChatFiles(client *hc.Client, addr, prompt, kind string, mode chatSubmitMode, files []chatAttachment) (string, int, error) {
 	var paths []string
 	var message strings.Builder
 	message.WriteString(strings.TrimSpace(prompt))

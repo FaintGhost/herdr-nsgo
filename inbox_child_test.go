@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -13,12 +14,12 @@ func TestChildCompletionsStayOutOfInbox(t *testing.T) {
 	parent := "t1"
 	snaps := []InstanceSnapshot{{
 		InstanceID: "mac", InstanceName: "mac", CoreID: "core-mac", Online: true,
-		Terminals: []Terminal{
-			{Address: "t1", Name: "lead", State: "working", Status: &Status{State: "working", App: "claude"}},
-			{Address: "t2", Name: "worker-a", Parent: &parent, State: "idle", Status: &Status{State: "done", App: "claude", Msg: "已完成 a"}},
-			{Address: "t3", Name: "worker-b", Parent: &parent, State: "idle", Status: &Status{State: "done", App: "claude", Msg: "已完成 b"}},
-			{Address: "t4", Name: "worker-c", Parent: &parent, State: "blocked", Status: &Status{State: "blocked", Kind: "permission", App: "claude", Msg: "Allow rm?"}},
-			{Address: "t5", Name: "solo", State: "idle", Status: &Status{State: "done", App: "claude", Msg: "独立任务完成"}},
+		Terminals: []hc.Terminal{
+			{Address: "t1", Name: "lead", State: "working", Status: &hc.Status{State: "working", App: "claude"}},
+			{Address: "t2", Name: "worker-a", Parent: &parent, State: "idle", Status: &hc.Status{State: "done", App: "claude", Msg: "已完成 a"}},
+			{Address: "t3", Name: "worker-b", Parent: &parent, State: "idle", Status: &hc.Status{State: "done", App: "claude", Msg: "已完成 b"}},
+			{Address: "t4", Name: "worker-c", Parent: &parent, State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission", App: "claude", Msg: "Allow rm?"}},
+			{Address: "t5", Name: "solo", State: "idle", Status: &hc.Status{State: "done", App: "claude", Msg: "独立任务完成"}},
 		},
 	}}
 
@@ -43,12 +44,12 @@ func TestChildCompletionsStayOutOfInbox(t *testing.T) {
 
 	// Notifications follow the same rule as the inbox.
 	working := []AggregatedTerminal{
-		{Key: TermKey{InstanceID: "mac", Addr: "t2"}, Terminal: Terminal{Address: "t2", Parent: &parent, State: "working", Status: &Status{State: "working", App: "claude"}}},
-		{Key: TermKey{InstanceID: "mac", Addr: "t5"}, Terminal: Terminal{Address: "t5", State: "working", Status: &Status{State: "working", App: "claude"}}},
+		{Key: TermKey{InstanceID: "mac", Addr: "t2"}, Terminal: hc.Terminal{Address: "t2", Parent: &parent, State: "working", Status: &hc.Status{State: "working", App: "claude"}}},
+		{Key: TermKey{InstanceID: "mac", Addr: "t5"}, Terminal: hc.Terminal{Address: "t5", State: "working", Status: &hc.Status{State: "working", App: "claude"}}},
 	}
 	finished := []AggregatedTerminal{
-		{Key: working[0].Key, Terminal: Terminal{Address: "t2", Parent: &parent, State: "idle", Status: &Status{State: "done", App: "claude", Msg: "已完成"}}},
-		{Key: working[1].Key, Terminal: Terminal{Address: "t5", State: "idle", Status: &Status{State: "done", App: "claude", Msg: "已完成"}}},
+		{Key: working[0].Key, Terminal: hc.Terminal{Address: "t2", Parent: &parent, State: "idle", Status: &hc.Status{State: "done", App: "claude", Msg: "已完成"}}},
+		{Key: working[1].Key, Terminal: hc.Terminal{Address: "t5", State: "idle", Status: &hc.Status{State: "done", App: "claude", Msg: "已完成"}}},
 	}
 	tr := newAlertTracker()
 	_ = tr.diff(snaps, working)
@@ -68,7 +69,7 @@ func TestClosedShellsStayOutOfInbox(t *testing.T) {
 	claudeTpl := "claude"
 	snaps := []InstanceSnapshot{{
 		InstanceID: "mac", InstanceName: "mac", CoreID: "core-mac", Online: true,
-		Terminals: []Terminal{
+		Terminals: []hc.Terminal{
 			{Address: "t43", State: "finished", Argv: []string{"/bin/zsh", "-l"}, Reason: &exited, ExitCode: &zero, FinishedMS: &finished,
 				Labels: map[string]string{"alma.session": "claude:id:17b9f474"}},
 			{Address: "t42", State: "finished", Argv: []string{"/bin/zsh", "-l"}, Reason: &exited, ExitCode: &sigterm, FinishedMS: &finished,

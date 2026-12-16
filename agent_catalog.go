@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/herdr/herdr-nsgo/locales"
 )
 
@@ -599,7 +600,7 @@ func (a *App) InstantCatalogFor(instanceID, kind, liveModel string) AgentCatalog
 
 // PrefetchAgentCatalog silently fetches the host's model & effort metadata via fast read-only MachineExec
 // (never touching the interactive TUI) and stores it in SnapshotStore for instant 0ms opens.
-func (a *App) PrefetchAgentCatalog(key TermKey, t Terminal, onUpdate func(AgentCatalog)) {
+func (a *App) PrefetchAgentCatalog(key TermKey, t hc.Terminal, onUpdate func(AgentCatalog)) {
 	kind := DetectHarnessKind(t)
 	if !supportsModelEffortPicker(kind) {
 		return
@@ -625,8 +626,8 @@ func (a *App) PrefetchAgentCatalog(key TermKey, t Terminal, onUpdate func(AgentC
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		on, _ := SplitMachineAddr(key.Addr)
-		res, err := backend.MachineExec(ctx, key.InstanceID, ExecParams{
+		on, _ := hc.SplitMachineAddr(key.Addr)
+		res, err := backend.MachineExec(ctx, key.InstanceID, hc.ExecParams{
 			On:      on,
 			Cwd:     t.CurrentDir(),
 			Line:    "HC_AGENT_KIND=" + kind + " " + readAgentCatalogScript,

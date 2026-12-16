@@ -1,4 +1,4 @@
-package main
+package hc
 
 import (
 	"crypto/ed25519"
@@ -32,9 +32,9 @@ func GenerateED25519Key() (privPEM, pubLine string, err error) {
 	return privPEM, pubLine, nil
 }
 
-// publicKeyLine is the authorized_keys line of the private key privPEM, as GenerateED25519Key
+// PublicKeyLine is the authorized_keys line of the private key privPEM, as GenerateED25519Key
 // writes it.
-func publicKeyLine(privPEM string) (string, error) {
+func PublicKeyLine(privPEM string) (string, error) {
 	signer, err := ssh.ParsePrivateKey([]byte(privPEM))
 	if err != nil {
 		return "", err
@@ -42,15 +42,15 @@ func publicKeyLine(privPEM string) (string, error) {
 	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey()))) + " herdr-nsgo", nil
 }
 
-// addKeyLine adds the key in $k to the account's authorized_keys once. A key already there is left as
+// AddKeyLine adds the key in $k to the account's authorized_keys once. A key already there is left as
 // it is, and a last line without its newline gets one first, so the new key never glues onto it.
-const addKeyLine = `mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && ` +
+const AddKeyLine = `mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && ` +
 	`{ grep -qxF "$k" ~/.ssh/authorized_keys || { [ -z "$(tail -c1 ~/.ssh/authorized_keys)" ] || echo >> ~/.ssh/authorized_keys; printf '%s\n' "$k" >> ~/.ssh/authorized_keys; }; }`
 
 // AuthorizedKeysCommand formats a single-line shell command that authorizes pubLine on a remote host.
 func AuthorizedKeysCommand(pubLine string) string {
 	clean := strings.TrimSpace(pubLine)
-	return `k='` + strings.ReplaceAll(clean, `'`, `'\''`) + `' && ` + addKeyLine
+	return `k='` + strings.ReplaceAll(clean, `'`, `'\''`) + `' && ` + AddKeyLine
 }
 
 // TOFURecord stores one pinned SSH host key fingerprint.

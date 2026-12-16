@@ -1,4 +1,4 @@
-package main
+package hc
 
 import (
 	"bytes"
@@ -18,7 +18,7 @@ func TestFramedEventLinesAndCredit(t *testing.T) {
 	defer client.Close()
 	const channel = 7
 	credits := make(chan uint32, 4)
-	fakeFramedServer(t, srv, func(_ string, _ json.RawMessage, write func(uint32, FrameKind, []byte)) (any, error) {
+	FakeFramedServer(t, srv, func(_ string, _ json.RawMessage, write func(uint32, FrameKind, []byte)) (any, error) {
 		// Arrival before the subscribe reply, one split status and two events in one DATA frame.
 		write(channel, FrameData, []byte(`{"method":"event","params":{"type":"sta`))
 		batch := []byte("tus\",\"terminal\":\"mac/t1\"}}\n{\"method\":\"event\",\"params\":{\"type\":\"removed\",\"terminal\":\"mac/t2\"}}\n")
@@ -69,7 +69,7 @@ func TestFramedMuxRoundTripAndAttach(t *testing.T) {
 	gotResize := make(chan [2]uint16, 4)
 	gotClose := make(chan uint32, 4)
 
-	fakeFramedServer(t, srvConn, func(method string, params json.RawMessage, writeFrame func(uint32, FrameKind, []byte)) (any, error) {
+	FakeFramedServer(t, srvConn, func(method string, params json.RawMessage, writeFrame func(uint32, FrameKind, []byte)) (any, error) {
 		switch method {
 		case "terminal.attach":
 			go func() {
@@ -214,7 +214,7 @@ func TestPutFileChunked(t *testing.T) {
 	var chunks int
 	var transferID string
 
-	fakeFramedServer(t, srvConn, func(method string, params json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
+	FakeFramedServer(t, srvConn, func(method string, params json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
 		switch method {
 		case "terminal.put_begin":
 			var p struct {
@@ -282,7 +282,7 @@ func TestPutFileChunked(t *testing.T) {
 func TestStreamCloseRacingLinkEndDoesNotHang(t *testing.T) {
 	for i := 0; i < 500; i++ {
 		cli, srv := net.Pipe()
-		c := newClient(cli, time.Hour)
+		c := NewClientDeadAfter(cli, time.Hour)
 		st := newAttachStream(c, 7)
 		c.mu.Lock()
 		c.streams[7] = st

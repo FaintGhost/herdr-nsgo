@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // claimingBackend is a fake backend that also knows the Pi sessions other terminals are labeled with.
@@ -38,24 +40,24 @@ func piSessionsHome(t *testing.T, cwd string, written map[string]time.Time, clai
 		}
 		paths[id] = p
 	}
-	fake := &fakeTranscriptBackend{execHandler: func(_ string, p ExecParams) (ExecResult, error) {
+	fake := &fakeTranscriptBackend{execHandler: func(_ string, p hc.ExecParams) (hc.ExecResult, error) {
 		cmd := exec.CommandContext(t.Context(), "sh", "-c", p.Line)
 		cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}
 		for k, v := range p.Env {
 			cmd.Env = append(cmd.Env, k+"="+v)
 		}
 		out, err := cmd.Output()
-		return ExecResult{Stdout: base64.StdEncoding.EncodeToString(out)}, err
+		return hc.ExecResult{Stdout: base64.StdEncoding.EncodeToString(out)}, err
 	}}
 	return paths, claimingBackend{fake, claims}
 }
 
-func piTerm(cwd, labeled string, statusAt time.Time) Terminal {
+func piTerm(cwd, labeled string, statusAt time.Time) hc.Terminal {
 	ms := uint64(statusAt.UnixMilli())
-	return Terminal{
+	return hc.Terminal{
 		Address: "t11f", Cwd: cwd, State: "live", Argv: []string{"pi"}, StatusMS: &ms,
 		Labels: map[string]string{"alma.session": "pi:id:" + labeled},
-		Status: &Status{State: "done", App: "pi"},
+		Status: &hc.Status{State: "done", App: "pi"},
 	}
 }
 

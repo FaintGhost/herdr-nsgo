@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // TermKey globally identifies a terminal across multiple concurrent herdr-core instances.
@@ -36,7 +38,7 @@ type AggregatedTerminal struct {
 	PeerCoreID   string // owning core's CoreID (same as CoreID when direct, MachineView.ID when relayed)
 	Relayed      bool
 	RelayVia     string
-	Terminal     Terminal
+	Terminal     hc.Terminal
 }
 
 // CanonicalID returns the route-independent identity "<owningCoreID>::<localAddr>" so the same
@@ -46,7 +48,7 @@ func (a AggregatedTerminal) CanonicalID() string {
 	if owning == "" && !a.Relayed {
 		owning = a.CoreID
 	}
-	_, localAddr := SplitMachineAddr(a.Key.Addr)
+	_, localAddr := hc.SplitMachineAddr(a.Key.Addr)
 	if owning != "" && localAddr != "" {
 		return owning + "::" + localAddr
 	}
@@ -71,9 +73,9 @@ type InstanceSnapshot struct {
 	AskKey    HostKeyAsk
 	Address   string // the address the live connection uses, one of the host's
 	LatencyMS int64
-	Machines  []MachineView
-	Templates []Template
-	Terminals []Terminal
+	Machines  []hc.MachineView
+	Templates []hc.Template
+	Terminals []hc.Terminal
 	// Carries is the route choice for the machines this instance can serve, by CoreID: its own core
 	// directly, and each machine it relays. True where it is the chosen carrier, false where another
 	// route was chosen; a machine with no entry anywhere follows the old rule (direct first).
@@ -291,12 +293,12 @@ func newAlertTracker() *alertTracker {
 
 // reportsToParent reports whether t is a sub-session: herdr types its result into the session that
 // spawned it, so its completion is that session's news, not an inbox item or a notification.
-func reportsToParent(t Terminal) bool {
+func reportsToParent(t hc.Terminal) bool {
 	return t.Parent != nil && *t.Parent != ""
 }
 
 // isExplicitCompletionTerminal reports whether a terminal carries an explicit agent completion report.
-func isExplicitCompletionTerminal(t Terminal) bool {
+func isExplicitCompletionTerminal(t hc.Terminal) bool {
 	if t.NeedsYou() {
 		return false
 	}
@@ -309,13 +311,13 @@ func isExplicitCompletionTerminal(t Terminal) bool {
 // ranAsAgent reports whether the terminal's own program was an agent, by its template or argv.
 // A shell an agent once ran in keeps that agent's labels after it leaves; its ending is the
 // shell's, not a report.
-func ranAsAgent(t Terminal) bool {
-	return IsAgentTerminal(Terminal{Argv: t.Argv, Template: t.Template})
+func ranAsAgent(t hc.Terminal) bool {
+	return IsAgentTerminal(hc.Terminal{Argv: t.Argv, Template: t.Template})
 }
 
 // completionSignature uniquely identifies one completion event so reading/acknowledging it stays dismissed
 // until the terminal runs a newer turn or reports a new completion message.
-func completionSignature(t Terminal) string {
+func completionSignature(t hc.Terminal) string {
 	var statusMS, finMS uint64
 	if t.StatusMS != nil {
 		statusMS = *t.StatusMS
@@ -647,7 +649,7 @@ func GroupSessions(items []AggregatedTerminal) (active []SessionGroup, finished 
 	return active, finished
 }
 
-func termSortRank(t Terminal) int {
+func termSortRank(t hc.Terminal) int {
 	switch t.StateWord() {
 	case "blocked":
 		return 0
@@ -758,7 +760,7 @@ func (fc *FrameCache) Len() int {
 }
 
 // DialFunc opens a raw JSON-RPC stream to a core host. Cancelling ctx abandons the dial.
-type DialFunc func(ctx context.Context, h Host) (io.ReadWriteCloser, error)
+type DialFunc func(ctx context.Context, h hc.Host) (io.ReadWriteCloser, error)
 
 // CorePool maintains concurrent framed + events.subscribe connections to multiple herdr-core instances.
 type CorePool struct {
@@ -791,7 +793,7 @@ type CorePool struct {
 
 type coreWorker struct {
 	pool         *CorePool
-	host         Host
+	host         hc.Host
 	cancel       context.CancelFunc
 	done         chan struct{} // closed when run returns
 	wakeCh       chan struct{}
@@ -804,9 +806,9 @@ type coreWorker struct {
 	mu          sync.Mutex
 	cancelDial  context.CancelFunc // ends the dial in progress; nil between dials
 	dialStart   time.Time
-	client      *Client
-	activeAddr  string             // the address client is connected to
-	alts        map[string]*Client // the host's other addresses, connected for measuring
+	client      *hc.Client
+	activeAddr  string                // the address client is connected to
+	alts        map[string]*hc.Client // the host's other addresses, connected for measuring
 	altDialing  map[string]bool
 	moveCh      chan string // an address to move the machine to
 	coreID      string
@@ -820,9 +822,9 @@ type coreWorker struct {
 	problem    string
 	askKey     HostKeyAsk // see InstanceSnapshot.AskKey
 	latencyMS  int64
-	machines   []MachineView
-	templates  []Template
-	terminals  map[string]Terminal
+	machines   []hc.MachineView
+	templates  []hc.Template
+	terminals  map[string]hc.Terminal
 	revision   uint64 // Changes to terminal membership or state since the last RPC began.
 	termOrder  []string
 	notified   map[string]string // addr -> last notified state+msg key
@@ -850,13 +852,13 @@ func (p *CorePool) OnNeedsYou(fn func(AggregatedTerminal)) {
 }
 
 // SetHosts reconciles the pool's running workers against hosts.
-func (p *CorePool) SetHosts(hosts []Host) {
+func (p *CorePool) SetHosts(hosts []hc.Host) {
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
 		return
 	}
-	desired := make(map[string]Host, len(hosts))
+	desired := make(map[string]hc.Host, len(hosts))
 	nextOrder := make([]string, 0, len(hosts))
 	p.pausedCores = make(map[string]bool)
 	for _, h := range hosts {
@@ -895,10 +897,10 @@ func (p *CorePool) SetHosts(hosts []Host) {
 				wakeCh:     make(chan struct{}, 1),
 				resyncCh:   make(chan struct{}, 1),
 				state:      stateDialing,
-				alts:       make(map[string]*Client),
+				alts:       make(map[string]*hc.Client),
 				altDialing: make(map[string]bool),
 				moveCh:     make(chan string, 1),
-				terminals:  make(map[string]Terminal),
+				terminals:  make(map[string]hc.Terminal),
 				notified:   make(map[string]string),
 			}
 			p.workers[id] = w
@@ -924,7 +926,7 @@ func (p *CorePool) SetHosts(hosts []Host) {
 	}
 }
 
-func hostChanged(a, b Host) bool {
+func hostChanged(a, b hc.Host) bool {
 	return a.Target != b.Target || a.AltTargets != b.AltTargets || a.User != b.User || a.Password != b.Password || a.Key != b.Key || a.PinnedFP != b.PinnedFP || a.Label != b.Label || a.UseLocalKey != b.UseLocalKey || a.CredRev != b.CredRev
 }
 
@@ -978,7 +980,7 @@ func (p *CorePool) RefreshInstance(id string) {
 }
 
 // ClientFor returns the active *Client for instanceID, if online.
-func (p *CorePool) ClientFor(instanceID string) *Client {
+func (p *CorePool) ClientFor(instanceID string) *hc.Client {
 	p.mu.Lock()
 	w := p.workers[instanceID]
 	p.mu.Unlock()
@@ -1079,14 +1081,14 @@ func (w *coreWorker) snapshot() InstanceSnapshot {
 	if name == "" {
 		name = w.host.EffectiveID()
 	}
-	terms := make([]Terminal, 0, len(w.termOrder))
+	terms := make([]hc.Terminal, 0, len(w.termOrder))
 	for _, addr := range w.termOrder {
 		if t, ok := w.terminals[addr]; ok {
 			terms = append(terms, t)
 		}
 	}
-	machines := append([]MachineView(nil), w.machines...)
-	templates := append([]Template(nil), w.templates...)
+	machines := append([]hc.MachineView(nil), w.machines...)
+	templates := append([]hc.Template(nil), w.templates...)
 	var onlineSince time.Time
 	if w.state == stateOnline {
 		onlineSince = w.onlineAt
@@ -1143,7 +1145,7 @@ func (w *coreWorker) run(ctx context.Context) {
 		if err != nil {
 			w.dialFailed(err)
 			wait := backoffs[min(attempt, len(backoffs)-1)]
-			var ask *HostKeyUnknownError
+			var ask *hc.HostKeyUnknownError
 			if errors.As(err, &ask) {
 				// Nothing changes until the person confirms the key, which wakes the worker.
 				wait = hostKeyAskWait
@@ -1158,11 +1160,11 @@ func (w *coreWorker) run(ctx context.Context) {
 		w.askKey = HostKeyAsk{}
 		w.mu.Unlock()
 
-		c := newClient(rw, w.pool.linkDeadAfter)
+		c := hc.NewClientDeadAfter(rw, w.pool.linkDeadAfter)
 		var initMu sync.Mutex
-		var pending []Event
+		var pending []hc.Event
 		ready := false
-		c.OnEvent(func(ev Event) {
+		c.OnEvent(func(ev hc.Event) {
 			initMu.Lock()
 			defer initMu.Unlock()
 			if !ready {
@@ -1179,10 +1181,10 @@ func (w *coreWorker) run(ctx context.Context) {
 		// (short 3s budget) still arrive before the first emit so cross-core dedup has MachineView.ID.
 		// To a core that answered framed before, both go out with hello itself.
 		type subscribed struct {
-			sub SubscribeResult
+			sub hc.SubscribeResult
 			err error
 		}
-		machinesCh := make(chan []MachineView, 1)
+		machinesCh := make(chan []hc.MachineView, 1)
 		subCh := make(chan subscribed, 1)
 		startRest := func() {
 			go func() {
@@ -1200,9 +1202,9 @@ func (w *coreWorker) run(ctx context.Context) {
 		}
 		pipelined := w.pipeline.Load()
 		hctx, hcancel := context.WithTimeout(ctx, 20*time.Second)
-		var hello HelloResult
+		var hello hc.HelloResult
 		if pipelined {
-			var wait func(context.Context) (HelloResult, error)
+			var wait func(context.Context) (hc.HelloResult, error)
 			if wait, err = c.HelloFramedPipelined(); err == nil {
 				startRest()
 				hello, err = wait(hctx)
@@ -1278,7 +1280,7 @@ func (w *coreWorker) run(ctx context.Context) {
 
 		// Dedicated per-connection async resync loop so Client.readLoop NEVER blocks on RPCs.
 		connCtx, connCancel := context.WithCancel(ctx)
-		go func(cctx context.Context, client *Client) {
+		go func(cctx context.Context, client *hc.Client) {
 			for {
 				select {
 				case <-cctx.Done():
@@ -1301,7 +1303,7 @@ func (w *coreWorker) run(ctx context.Context) {
 			if next, sub, ok := w.promote(ctx, addr); ok {
 				connCancel()
 				connCtx, connCancel = context.WithCancel(ctx)
-				go func(cctx context.Context, client *Client) {
+				go func(cctx context.Context, client *hc.Client) {
 					for {
 						select {
 						case <-cctx.Done():
@@ -1346,7 +1348,7 @@ func (w *coreWorker) run(ctx context.Context) {
 	}
 }
 
-func (w *coreWorker) loadMetadata(ctx context.Context, c *Client) {
+func (w *coreWorker) loadMetadata(ctx context.Context, c *hc.Client) {
 	mctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	machines, _ := c.Machines(mctx)
@@ -1372,10 +1374,10 @@ const startupQuietRetries = 3
 // answer from it (an RPC error), a changed host key, a refused login or a bad address, which are
 // shown at once.
 func dialFailureIsQuiet(err error) bool {
-	var re *RPCError
-	var mismatch *HostKeyMismatchError
-	var ask *HostKeyUnknownError
-	var exit *RemoteExitError
+	var re *hc.RPCError
+	var mismatch *hc.HostKeyMismatchError
+	var ask *hc.HostKeyUnknownError
+	var exit *hc.RemoteExitError
 	if errors.As(err, &re) || errors.As(err, &mismatch) || errors.As(err, &ask) || errors.As(err, &exit) {
 		return false
 	}
@@ -1397,7 +1399,7 @@ const hostKeyAskWait = 10 * time.Minute
 
 // dialFailed records a failed dial.
 func (w *coreWorker) dialFailed(err error) {
-	var ask *HostKeyUnknownError
+	var ask *hc.HostKeyUnknownError
 	w.mu.Lock()
 	if errors.As(err, &ask) {
 		w.askKey = HostKeyAsk{Fingerprint: ask.Fingerprint, KeyType: ask.KeyType, Address: ask.Address}
@@ -1452,8 +1454,8 @@ func (w *coreWorker) sleepOrWake(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func (w *coreWorker) replaceTerminalsLocked(list []Terminal) {
-	w.terminals = make(map[string]Terminal, len(list))
+func (w *coreWorker) replaceTerminalsLocked(list []hc.Terminal) {
+	w.terminals = make(map[string]hc.Terminal, len(list))
 	w.termOrder = make([]string, 0, len(list))
 	for _, t := range list {
 		w.terminals[t.Address] = t
@@ -1468,7 +1470,7 @@ func (w *coreWorker) triggerResync() {
 	}
 }
 
-func (w *coreWorker) applyEvent(ctx context.Context, c *Client, ev Event) {
+func (w *coreWorker) applyEvent(ctx context.Context, c *hc.Client, ev hc.Event) {
 	w.mu.Lock()
 	if w.client != c {
 		w.mu.Unlock()
@@ -1477,7 +1479,7 @@ func (w *coreWorker) applyEvent(ctx context.Context, c *Client, ev Event) {
 	w.revision++
 	switch ev.Type {
 	case "created":
-		var t Terminal
+		var t hc.Terminal
 		if json.Unmarshal(ev.Data, &t) == nil && t.Address != "" {
 			if _, ok := w.terminals[t.Address]; !ok {
 				w.termOrder = append(w.termOrder, t.Address)
@@ -1501,8 +1503,8 @@ func (w *coreWorker) applyEvent(ctx context.Context, c *Client, ev Event) {
 	case "status":
 		if t, ok := w.terminals[ev.Terminal]; ok {
 			var payload struct {
-				Status *Status `json:"status"`
-				State  string  `json:"state"`
+				Status *hc.Status `json:"status"`
+				State  string     `json:"state"`
 			}
 			if json.Unmarshal(ev.Data, &payload) != nil {
 				w.mu.Unlock()
@@ -1511,7 +1513,7 @@ func (w *coreWorker) applyEvent(ctx context.Context, c *Client, ev Event) {
 			}
 			st := payload.Status
 			if st == nil && payload.State != "" {
-				st = new(Status)
+				st = new(hc.Status)
 				_ = json.Unmarshal(ev.Data, st)
 			}
 			if st == nil || st.State == "" {
@@ -1551,7 +1553,7 @@ func (w *coreWorker) applyEvent(ctx context.Context, c *Client, ev Event) {
 	w.pool.emitChange()
 }
 
-func (w *coreWorker) refreshOne(ctx context.Context, c *Client, addr string, revision uint64) {
+func (w *coreWorker) refreshOne(ctx context.Context, c *hc.Client, addr string, revision uint64) {
 	rctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	t, err := c.Get(rctx, addr)
@@ -1577,7 +1579,7 @@ func (w *coreWorker) refreshOne(ctx context.Context, c *Client, addr string, rev
 	w.pool.emitChange()
 }
 
-func (w *coreWorker) resync(ctx context.Context, c *Client) {
+func (w *coreWorker) resync(ctx context.Context, c *hc.Client) {
 	rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	w.mu.Lock()

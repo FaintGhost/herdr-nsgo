@@ -3,6 +3,8 @@ package main
 import (
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // macCached is what a cold start remembers: the Mac's own connection and the relay through kr,
@@ -10,10 +12,10 @@ import (
 func macCached() []InstanceSnapshot {
 	return []InstanceSnapshot{
 		{InstanceID: "home-mac", InstanceName: "家里的Mac", CoreID: "core-mac", State: stateDialing,
-			Terminals: []Terminal{{Address: "t1", Name: "dev", State: "idle"}}},
+			Terminals: []hc.Terminal{{Address: "t1", Name: "dev", State: "idle"}}},
 		{InstanceID: "kr", InstanceName: "kr", CoreID: "core-kr", State: stateDialing,
-			Machines:  []MachineView{{Name: "macmini", ID: "core-mac"}},
-			Terminals: []Terminal{{Address: "macmini/t1", Name: "dev", State: "idle"}, {Address: "t9", Name: "kr-shell", State: "idle"}}},
+			Machines:  []hc.MachineView{{Name: "macmini", ID: "core-mac"}},
+			Terminals: []hc.Terminal{{Address: "macmini/t1", Name: "dev", State: "idle"}, {Address: "t9", Name: "kr-shell", State: "idle"}}},
 	}
 }
 
@@ -43,13 +45,13 @@ func TestSettlingDirectAndCachedRelayShowSessionOnce(t *testing.T) {
 	}
 }
 
-func doneTerm(addr string) Terminal {
+func doneTerm(addr string) hc.Terminal {
 	fin := uint64(1000)
-	return Terminal{Address: addr, Name: "agent", Argv: []string{"claude"}, State: "idle",
-		Status: &Status{State: "done", App: "claude", Msg: "finished"}, StatusMS: &fin}
+	return hc.Terminal{Address: addr, Name: "agent", Argv: []string{"claude"}, State: "idle",
+		Status: &hc.Status{State: "done", App: "claude", Msg: "finished"}, StatusMS: &fin}
 }
 
-func macOnline(terms ...Terminal) []InstanceSnapshot {
+func macOnline(terms ...hc.Terminal) []InstanceSnapshot {
 	return []InstanceSnapshot{{InstanceID: "home-mac", InstanceName: "Mac", CoreID: "core-mac", Online: true, State: stateOnline, Terminals: terms}}
 }
 
@@ -102,7 +104,7 @@ func TestLearnedCoreIDDoesNotPushAgain(t *testing.T) {
 
 func TestLiveCompletionStillPushesOnce(t *testing.T) {
 	tr := newAlertTracker()
-	working := macOnline(Terminal{Address: "t1", Name: "agent", Argv: []string{"claude"}, State: "working", Status: &Status{State: "working", App: "claude"}})
+	working := macOnline(hc.Terminal{Address: "t1", Name: "agent", Argv: []string{"claude"}, State: "working", Status: &hc.Status{State: "working", App: "claude"}})
 	tr.diff(working, AggregateTerminals(working))
 	tr.diff(working, AggregateTerminals(working))
 	done := macOnline(doneTerm("t1"))

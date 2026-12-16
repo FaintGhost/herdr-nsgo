@@ -1,4 +1,4 @@
-package main
+package hc
 
 import (
 	"context"
@@ -48,8 +48,9 @@ func (c *conn) Close() error {
 	return c.closeErr
 }
 
-func sshConnectCommand() string {
-	return `sh -c 'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; p=$(command -v hc || command -v herdr-core) || { echo "` + hcMissingNote + `" >&2; exit 127; }; ` + linkCompressorShell() + `exec "$p" connect'`
+// SSHConnectCommand is the command line run on the host: it finds hc there and starts `hc connect`.
+func SSHConnectCommand() string {
+	return `sh -c 'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; p=$(command -v hc || command -v herdr-core) || { echo "` + MissingNote + `" >&2; exit 127; }; ` + linkCompressorShell() + `exec "$p" connect'`
 }
 
 // sshConnectTimeout bounds the TCP connect; sshSetupTimeout then bounds the handshake, the login
@@ -59,9 +60,9 @@ const (
 	sshSetupTimeout   = 20 * time.Second
 )
 
-// dialSSH runs `hc connect` on the far side using TOFU host key pinning. Cancelling ctx ends the
+// DialSSH runs `hc connect` on the far side using TOFU host key pinning. Cancelling ctx ends the
 // dial at any point. Every dial leaves one log line with its phases' timings.
-func dialSSH(ctx context.Context, h Host, tofu *TOFUStore) (io.ReadWriteCloser, error) {
+func DialSSH(ctx context.Context, h Host, tofu *TOFUStore) (io.ReadWriteCloser, error) {
 	auth, err := authFor(h)
 	if err != nil {
 		return nil, err
@@ -109,7 +110,7 @@ func dialSSH(ctx context.Context, h Host, tofu *TOFUStore) (io.ReadWriteCloser, 
 	// link closed.
 	said := &tailBuffer{max: 2048}
 	sess.Stderr = said
-	if err := sess.Start(sshConnectCommand()); err != nil {
+	if err := sess.Start(SSHConnectCommand()); err != nil {
 		client.Close()
 		return nil, d.failed(ctx, fmt.Errorf("running `hc connect` on the host: %w", err))
 	}
@@ -125,14 +126,14 @@ func dialSSH(ctx context.Context, h Host, tofu *TOFUStore) (io.ReadWriteCloser, 
 	_ = nc.SetDeadline(time.Time{})
 	d.done()
 	return &conn{
-		ReadWriteCloser: readWrite{newLinkReader(exitReader{stdout, exit}), exitWriter{stdin, exit}},
+		ReadWriteCloser: readWrite{NewLinkReader(exitReader{stdout, exit}), exitWriter{stdin, exit}},
 		dialPreview:     client.DialContext,
 		closers:         []func() error{client.Close, sess.Close},
 	}, nil
 }
 
-// hcMissingNote is what sshConnectCommand prints, with status 127, on a host without hc.
-const hcMissingNote = "hc / herdr-core is not installed here"
+// MissingNote is what SSHConnectCommand prints, with status 127, on a host without hc.
+const MissingNote = "hc / herdr-core is not installed here"
 
 // RemoteExitError is a link the far side's command ended by exiting with a failure: hc is not
 // installed there, or `hc connect` gave up. It is still the end of the stream, so it unwraps to
@@ -201,7 +202,7 @@ func (x *remoteExit) err() error {
 		return nil
 	}
 	said := x.said.String()
-	return &RemoteExitError{Status: ee.ExitStatus(), Said: said, Missing: ee.ExitStatus() == 127 && strings.Contains(said, hcMissingNote)}
+	return &RemoteExitError{Status: ee.ExitStatus(), Said: said, Missing: ee.ExitStatus() == 127 && strings.Contains(said, MissingNote)}
 }
 
 // exitReader reads the remote command's stdout and ends it with why the command exited, when it
@@ -343,8 +344,8 @@ func wrap70(s string) string {
 	return b.String()
 }
 
-// dialLocal runs `hc connect` here, for a desktop build or a dev loop.
-func dialLocal() (io.ReadWriteCloser, error) {
+// DialLocal runs `hc connect` here, for a desktop build or a dev loop.
+func DialLocal() (io.ReadWriteCloser, error) {
 	path, err := exec.LookPath("hc")
 	if err != nil {
 		return nil, errors.New("hc is not on this machine's PATH")
@@ -371,9 +372,9 @@ func dialLocal() (io.ReadWriteCloser, error) {
 // DialWithTOFU opens the transport a host names using tofu host-key verification.
 func DialWithTOFU(ctx context.Context, h Host, tofu *TOFUStore) (io.ReadWriteCloser, error) {
 	if h.Target == "" || h.Target == "local" {
-		return dialLocal()
+		return DialLocal()
 	}
-	return dialSSH(ctx, h, tofu)
+	return DialSSH(ctx, h, tofu)
 }
 
 // Dial opens the transport a host names using an ephemeral TOFU store.

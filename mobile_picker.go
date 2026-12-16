@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 )
@@ -132,9 +133,9 @@ func parsePickerPage(screen, kind string) (pickerPage, bool) {
 }
 
 type pickerTransport interface {
-	Read(context.Context, string, int) (ReadResult, error)
-	Send(context.Context, string, string) (SendResult, error)
-	Keys(context.Context, string, ...string) (KeysResult, error)
+	Read(context.Context, string, int) (hc.ReadResult, error)
+	Send(context.Context, string, string) (hc.SendResult, error)
+	Keys(context.Context, string, ...string) (hc.KeysResult, error)
 }
 
 type remotePicker struct {

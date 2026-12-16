@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -17,10 +18,10 @@ import (
 func desktopApp(t *testing.T, rpc func(string, json.RawMessage) (any, error)) (*App, *nsgotest.App) {
 	t.Helper()
 	conn, srv := net.Pipe()
-	fakeFramedServer(t, srv, func(method string, p json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
+	hc.FakeFramedServer(t, srv, func(method string, p json.RawMessage, _ func(uint32, hc.FrameKind, []byte)) (any, error) {
 		return rpc(method, p)
 	}, nil)
-	c := NewClient(conn)
+	c := hc.NewClient(conn)
 	t.Cleanup(func() { c.Close() })
 	if _, err := c.HelloFramed(t.Context()); err != nil {
 		t.Fatal(err)
@@ -38,7 +39,7 @@ func desktopApp(t *testing.T, rpc func(string, json.RawMessage) (any, error)) (*
 	return a, h
 }
 
-func seedDesktopTerms(a *App, h *nsgotest.App, terms []Terminal) {
+func seedDesktopTerms(a *App, h *nsgotest.App, terms []hc.Terminal) {
 	done := make(chan struct{})
 	a.post(func() {
 		snaps := append([]InstanceSnapshot(nil), a.instances.Get()...)
@@ -57,24 +58,24 @@ func seedDesktopTerms(a *App, h *nsgotest.App, terms []Terminal) {
 }
 
 func TestDesktopCreate(t *testing.T) {
-	requests := make(chan RunParams, 1)
+	requests := make(chan hc.RunParams, 1)
 	a, h := desktopApp(t, func(method string, raw json.RawMessage) (any, error) {
 		if method != "terminal.run" {
 			return nil, fmt.Errorf("unexpected %s", method)
 		}
-		var p RunParams
+		var p hc.RunParams
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, err
 		}
 		requests <- p
-		return Terminal{Address: "t42"}, nil
+		return hc.Terminal{Address: "t42"}, nil
 	})
-	seedDesktopTerms(a, h, []Terminal{
-		{Address: "t1", Cwd: "/project", Foreground: &Foreground{Cwd: "/different"}, Labels: map[string]string{"herdr.space": "wrong"}},
+	seedDesktopTerms(a, h, []hc.Terminal{
+		{Address: "t1", Cwd: "/project", Foreground: &hc.Foreground{Cwd: "/different"}, Labels: map[string]string{"herdr.space": "wrong"}},
 		{Address: "kr/t1", Cwd: "/project", Labels: map[string]string{"herdr.space": "remote"}},
 		{Address: "t2", Cwd: "/project/", Labels: map[string]string{"herdr.space": "local", "herdr.tab": "existing"}},
 	})
-	start := func(p RunParams) string {
+	start := func(p hc.RunParams) string {
 		t.Helper()
 		if _, err := a.CreateTerminal(t.Context(), "mac", p); err != nil {
 			t.Fatal(err)
@@ -91,22 +92,22 @@ func TestDesktopCreate(t *testing.T) {
 	if s := start(newSessionRunParams("pi", "/project", "", "", "kr")); s != "remote" {
 		t.Fatal(s)
 	}
-	p := RunParams{Cwd: "/other", Labels: map[string]string{"custom": "keep"}}
+	p := hc.RunParams{Cwd: "/other", Labels: map[string]string{"custom": "keep"}}
 	first := start(p)
 	if first != start(p) || first == "local" || first == "remote" || len(p.Labels) != 1 {
 		t.Fatal("new space should be stable and not mutate caller labels")
 	}
-	start(RunParams{})
-	if id := start(RunParams{Labels: map[string]string{"herdr.space": "explicit"}, Cwd: "/project"}); id != "explicit" {
+	start(hc.RunParams{})
+	if id := start(hc.RunParams{Labels: map[string]string{"herdr.space": "explicit"}, Cwd: "/project"}); id != "explicit" {
 		t.Fatal(id)
 	}
 }
 func TestDesktopSpaceSelection(t *testing.T) {
-	terms := []Terminal{{Address: "lab/t1", Cwd: "/repo", Labels: map[string]string{"herdr.space": "lab/right"}}, {Address: "lab/t2", Cwd: "/repo", Labels: map[string]string{"herdr.space": "archived"}, State: "finished"}}
+	terms := []hc.Terminal{{Address: "lab/t1", Cwd: "/repo", Labels: map[string]string{"herdr.space": "lab/right"}}, {Address: "lab/t2", Cwd: "/repo", Labels: map[string]string{"herdr.space": "archived"}, State: "finished"}}
 	if s := desktopSpace(terms, "lab", "/repo"); s != "right" {
 		t.Fatalf("expected machine-local ID, got %q", s)
 	}
-	terms = append(terms, Terminal{Address: "lab/t3", Cwd: "/repo", Labels: map[string]string{"herdr.space": "alternate"}})
+	terms = append(terms, hc.Terminal{Address: "lab/t3", Cwd: "/repo", Labels: map[string]string{"herdr.space": "alternate"}})
 	if s := desktopSpace(terms, "lab", "/repo"); s != desktopSpace(nil, "lab", "/repo") {
 		t.Fatalf("ambiguous workspaces picked %s", s)
 	}
@@ -131,7 +132,7 @@ func TestDesktopTool(t *testing.T) {
 }
 
 func TestDesktopToolPress(t *testing.T) {
-	term := Terminal{Address: "t1", State: "live", Cwd: "/repo"}
+	term := hc.Terminal{Address: "t1", State: "live", Cwd: "/repo"}
 	a, h := desktopApp(t, func(method string, p json.RawMessage) (any, error) {
 		switch method {
 		case "terminal.get":
@@ -139,7 +140,7 @@ func TestDesktopToolPress(t *testing.T) {
 		case "doc.get":
 			return map[string]any{"value": nil}, nil
 		case "terminal.label":
-			var result Terminal
+			var result hc.Terminal
 			if err := json.Unmarshal(p, &result); err != nil {
 				return nil, err
 			}
@@ -159,7 +160,7 @@ func TestDesktopToolPress(t *testing.T) {
 	shown := snaps[1].Terminals[0]
 	shown.Labels = map[string]string{"herdr.space": "existing"}
 	shown.Keep = true
-	seedDesktopTerms(a, h, []Terminal{shown})
+	seedDesktopTerms(a, h, []hc.Terminal{shown})
 	h.Press("id:session-tools-btn")
 	h.Find("id:sheet-session-tools")
 	if len(h.Query("id:tool-show-desktop")) != 0 {
@@ -173,7 +174,7 @@ func TestDesktopExistingTerminal(t *testing.T) {
 			var writes []string
 			var bad string
 			var reads int
-			term := Terminal{Address: "kr/t7", Cwd: "/srv/repo", CreatedMS: 55, State: "live"}
+			term := hc.Terminal{Address: "kr/t7", Cwd: "/srv/repo", CreatedMS: 55, State: "live"}
 			a, h := desktopApp(t, func(method string, raw json.RawMessage) (any, error) {
 				var p struct {
 					Terminal, Name, On string
@@ -240,7 +241,7 @@ func TestDesktopExistingTerminal(t *testing.T) {
 				}
 				return v, nil
 			})
-			seedDesktopTerms(a, h, []Terminal{term, {Address: "t4", Cwd: term.Cwd, Labels: map[string]string{"herdr.space": "local"}}})
+			seedDesktopTerms(a, h, []hc.Terminal{term, {Address: "t4", Cwd: term.Cwd, Labels: map[string]string{"herdr.space": "local"}}})
 			target := AggregatedTerminal{Key: TermKey{"mac", "kr/t7"}, Terminal: term, Relayed: true}
 			if tc == "offline" {
 				target.Key.InstanceID = "other"
@@ -282,7 +283,7 @@ func TestLiveDesktopSpace(t *testing.T) {
 			_ = c.Rm(ctx, addr)
 		})
 	}
-	key, err := a.CreateTerminal(ctx, "local", RunParams{Cwd: dir, Argv: []string{"/bin/sh"}, NoNotify: true})
+	key, err := a.CreateTerminal(ctx, "local", hc.RunParams{Cwd: dir, Argv: []string{"/bin/sh"}, NoNotify: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +297,7 @@ func TestLiveDesktopSpace(t *testing.T) {
 	}
 	space := term.Labels["herdr.space"]
 	waitDesktopPane(t, ctx, key.Addr, space)
-	old, err := c.Run(ctx, RunParams{Cwd: dir, Argv: []string{"/bin/sh"}, NoNotify: true, Labels: map[string]string{"other": "retained"}})
+	old, err := c.Run(ctx, hc.RunParams{Cwd: dir, Argv: []string{"/bin/sh"}, NoNotify: true, Labels: map[string]string{"other": "retained"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +306,7 @@ func TestLiveDesktopSpace(t *testing.T) {
 	if err != nil || prior.Labels["herdr.space"] != "" {
 		t.Fatalf("expected a hidden terminal: %v", err)
 	}
-	a.cachedSnaps = []InstanceSnapshot{{InstanceID: "local", Online: true, CoreID: "local", Terminals: []Terminal{term, prior}}}
+	a.cachedSnaps = []InstanceSnapshot{{InstanceID: "local", Online: true, CoreID: "local", Terminals: []hc.Terminal{term, prior}}}
 	a.cachedAgg = AggregateTerminals(a.cachedSnaps)
 	target, ok := a.FindTerminalSafe(TermKey{"local", old.Address})
 	if !ok {

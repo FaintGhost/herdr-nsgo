@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -129,7 +130,7 @@ func ChatInteractivePromptCard(
 											MinWidth:   core.Pt(0),
 										},
 										Children: []core.Node{
-											HarnessBrandIcon(cx, a, func() Terminal { return itemFn().Terminal }, "", 15),
+											HarnessBrandIcon(cx, a, func() hc.Terminal { return itemFn().Terminal }, "", 15),
 											core.Text{
 												MaxLines: 1,
 												ContentFunc: func() string {

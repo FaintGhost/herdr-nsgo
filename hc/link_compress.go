@@ -1,4 +1,4 @@
-package main
+package hc
 
 import (
 	"bufio"
@@ -64,7 +64,8 @@ type linkReader struct {
 	r    io.Reader
 }
 
-func newLinkReader(r io.Reader) *linkReader {
+// NewLinkReader reads what hc wrote on r, unpacking it when the far side compressed it.
+func NewLinkReader(r io.Reader) io.Reader {
 	return &linkReader{src: bufio.NewReaderSize(r, 64<<10)}
 }
 

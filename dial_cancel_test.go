@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // silentPeer accepts TCP connections and never says a word, as a hung sshd or a stalled route
@@ -57,7 +59,7 @@ func TestSSHDialEndsAtItsDeadline(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		rw, err := DialWithTOFU(ctx, Host{ID: "kr", Target: addr, User: "u", Password: "p"}, nil)
+		rw, err := hc.DialWithTOFU(ctx, hc.Host{ID: "kr", Target: addr, User: "u", Password: "p"}, nil)
 		if rw != nil {
 			rw.Close()
 		}
@@ -82,13 +84,13 @@ func TestSSHDialEndsAtItsDeadline(t *testing.T) {
 // socket, and the first two dial again.
 func TestHungDialYieldsToWakeReconnectAndRemoval(t *testing.T) {
 	addr, accepted, hungUp := silentPeer(t)
-	pool := NewCorePool(func(ctx context.Context, h Host) (io.ReadWriteCloser, error) {
-		return DialWithTOFU(ctx, h, nil)
+	pool := NewCorePool(func(ctx context.Context, h hc.Host) (io.ReadWriteCloser, error) {
+		return hc.DialWithTOFU(ctx, h, nil)
 	}, nil)
 	pool.dialPatience = 200 * time.Millisecond
 	pool.probeLoopOff = true
 	t.Cleanup(pool.Close)
-	pool.SetHosts([]Host{{ID: "kr", Label: "kr", Target: addr, User: "u", Password: "p"}})
+	pool.SetHosts([]hc.Host{{ID: "kr", Label: "kr", Target: addr, User: "u", Password: "p"}})
 	dialing := func(n int32) func() bool {
 		return func() bool { return accepted.Load() == n && hungUp.Load() == n-1 }
 	}
@@ -116,7 +118,7 @@ func TestHungDialYieldsToWakeReconnectAndRemoval(t *testing.T) {
 // repeated pulls to refresh cannot keep a slow link from ever connecting.
 func TestWakeLetsASlowDialFinish(t *testing.T) {
 	var dials atomic.Int32
-	pool := NewCorePool(func(ctx context.Context, h Host) (io.ReadWriteCloser, error) {
+	pool := NewCorePool(func(ctx context.Context, h hc.Host) (io.ReadWriteCloser, error) {
 		dials.Add(1)
 		select {
 		case <-time.After(600 * time.Millisecond):
@@ -129,7 +131,7 @@ func TestWakeLetsASlowDialFinish(t *testing.T) {
 	}, nil)
 	pool.probeLoopOff = true
 	t.Cleanup(pool.Close)
-	pool.SetHosts([]Host{{ID: "kr", Label: "kr", Target: "kr:22", User: "root"}})
+	pool.SetHosts([]hc.Host{{ID: "kr", Label: "kr", Target: "kr:22", User: "root"}})
 	for range 3 {
 		time.Sleep(150 * time.Millisecond)
 		pool.WakeAll()

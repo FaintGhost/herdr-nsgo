@@ -5,38 +5,40 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 type fakePromptTransport struct {
-	term       Terminal
+	term       hc.Terminal
 	screen     string
 	keysSent   [][]string
 	forcedSent []string
 	onAction   func()
 }
 
-func (f *fakePromptTransport) Get(_ context.Context, _ string) (Terminal, error) {
+func (f *fakePromptTransport) Get(_ context.Context, _ string) (hc.Terminal, error) {
 	return f.term, nil
 }
 
-func (f *fakePromptTransport) Read(_ context.Context, _ string, _ int) (ReadResult, error) {
-	return ReadResult{Text: f.screen}, nil
+func (f *fakePromptTransport) Read(_ context.Context, _ string, _ int) (hc.ReadResult, error) {
+	return hc.ReadResult{Text: f.screen}, nil
 }
 
-func (f *fakePromptTransport) Keys(_ context.Context, _ string, keys ...string) (KeysResult, error) {
+func (f *fakePromptTransport) Keys(_ context.Context, _ string, keys ...string) (hc.KeysResult, error) {
 	f.keysSent = append(f.keysSent, append([]string(nil), keys...))
 	if f.onAction != nil {
 		f.onAction()
 	}
-	return KeysResult{}, nil
+	return hc.KeysResult{}, nil
 }
 
-func (f *fakePromptTransport) SendForced(_ context.Context, _ string, text string) (SendResult, error) {
+func (f *fakePromptTransport) SendForced(_ context.Context, _ string, text string) (hc.SendResult, error) {
 	f.forcedSent = append(f.forcedSent, text)
 	if f.onAction != nil {
 		f.onAction()
 	}
-	return SendResult{}, nil
+	return hc.SendResult{}, nil
 }
 
 func TestInlineApprovalOnlyOnce(t *testing.T) {
@@ -72,7 +74,7 @@ func TestPermissionTargetChanged(t *testing.T) {
 		{"another-agent", original, "permission", "claude"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tr := &fakePromptTransport{term: Terminal{Status: &Status{App: tc.app, Kind: tc.kind, State: "blocked"}}, screen: tc.screen}
+			tr := &fakePromptTransport{term: hc.Terminal{Status: &hc.Status{App: tc.app, Kind: tc.kind, State: "blocked"}}, screen: tc.screen}
 			err := DriveInteractivePrompt(t.Context(), tr, "t1", PromptSubmitRequest{Expected: p, RequireBlocked: true, OptionIndex: 0})
 			if err == nil || len(tr.keysSent) > 0 {
 				t.Fatalf("approved changed request: %v", tr.keysSent)
@@ -97,7 +99,7 @@ func TestDrivePromptSingleOptionCursorDeltaAndFingerprintGuard(t *testing.T) {
 	}
 
 	tr := &fakePromptTransport{
-		term:   Terminal{Address: "t1", State: "blocked", Status: &Status{State: "blocked", Kind: "permission", App: "antigravity"}},
+		term:   hc.Terminal{Address: "t1", State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission", App: "antigravity"}},
 		screen: agyScreen,
 	}
 
@@ -145,7 +147,7 @@ func TestDrivePromptInlineNeedsTextSendsForcedTextWithoutBlankEnter(t *testing.T
 	}
 
 	tr := &fakePromptTransport{
-		term:   Terminal{Address: "t1", State: "blocked", Status: &Status{State: "blocked", Kind: "permission", App: "claude"}},
+		term:   hc.Terminal{Address: "t1", State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission", App: "claude"}},
 		screen: claudeScreen,
 	}
 	err := DriveInteractivePrompt(context.Background(), tr, "t1", PromptSubmitRequest{

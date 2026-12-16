@@ -1,4 +1,4 @@
-package main
+package hc
 
 import (
 	"encoding/binary"
@@ -12,14 +12,14 @@ import (
 // own tests and the app's tests both drive a Client against it; it takes the one method of
 // *testing.T it uses, so nothing here imports the testing package.
 
-// fakeFramedServer speaks the verified herdr-core 9-byte LE framed protocol over net.Pipe.
-func fakeFramedServer(t interface{ Helper() }, srv net.Conn, onRPC func(method string, params json.RawMessage, writeFrame func(ch uint32, kind FrameKind, body []byte)) (any, error), onStreamFrame func(ch uint32, kind FrameKind, body []byte)) {
+// FakeFramedServer speaks the verified herdr-core 9-byte LE framed protocol over net.Pipe.
+func FakeFramedServer(t interface{ Helper() }, srv net.Conn, onRPC func(method string, params json.RawMessage, writeFrame func(ch uint32, kind FrameKind, body []byte)) (any, error), onStreamFrame func(ch uint32, kind FrameKind, body []byte)) {
 	t.Helper()
-	fakeFramedServerAs(t, srv, "core-test-1", onRPC, onStreamFrame)
+	FakeFramedServerAs(t, srv, "core-test-1", onRPC, onStreamFrame)
 }
 
-// fakeFramedServerAs is fakeFramedServer for the core whose hello names coreID.
-func fakeFramedServerAs(t interface{ Helper() }, srv net.Conn, coreID string, onRPC func(method string, params json.RawMessage, writeFrame func(ch uint32, kind FrameKind, body []byte)) (any, error), onStreamFrame func(ch uint32, kind FrameKind, body []byte)) {
+// FakeFramedServerAs is FakeFramedServer for the core whose hello names coreID.
+func FakeFramedServerAs(t interface{ Helper() }, srv net.Conn, coreID string, onRPC func(method string, params json.RawMessage, writeFrame func(ch uint32, kind FrameKind, body []byte)) (any, error), onStreamFrame func(ch uint32, kind FrameKind, body []byte)) {
 	t.Helper()
 	go func() {
 		defer srv.Close()

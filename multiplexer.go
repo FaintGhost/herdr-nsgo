@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 type muxSession struct {
@@ -33,7 +35,7 @@ func listMuxSessions(ctx context.Context, b TranscriptBackend, instance, machine
 	default:
 		return nil, errors.New(tr().AppMuxUnknown())
 	}
-	res, err := b.MachineExec(ctx, instance, ExecParams{On: machine, Argv: muxArgv(kind, args...), Timeout: 6})
+	res, err := b.MachineExec(ctx, instance, hc.ExecParams{On: machine, Argv: muxArgv(kind, args...), Timeout: 6})
 	if err != nil {
 		return nil, err
 	}
@@ -84,11 +86,11 @@ func listMuxSessions(ctx context.Context, b TranscriptBackend, instance, machine
 	return sessions, nil
 }
 
-func muxRunParams(kind, machine, cwd string, s muxSession, create bool) (RunParams, error) {
+func muxRunParams(kind, machine, cwd string, s muxSession, create bool) (hc.RunParams, error) {
 	if strings.TrimSpace(s.name) == "" || strings.IndexFunc(s.name, unicode.IsControl) >= 0 {
-		return RunParams{}, errors.New(tr().AppMuxInvalidName())
+		return hc.RunParams{}, errors.New(tr().AppMuxInvalidName())
 	}
-	p := RunParams{On: machine, NoNotify: true, Labels: map[string]string{muxKindLabel: kind, muxNameLabel: s.name}}
+	p := hc.RunParams{On: machine, NoNotify: true, Labels: map[string]string{hc.MuxKindLabel: kind, hc.MuxNameLabel: s.name}}
 	if create {
 		p.Cwd = cwd
 	}
@@ -96,7 +98,7 @@ func muxRunParams(kind, machine, cwd string, s muxSession, create bool) (RunPara
 	case "tmux":
 		if create {
 			if strings.ContainsAny(s.name, ".:") {
-				return RunParams{}, errors.New(tr().AppMuxTmuxNameChars())
+				return hc.RunParams{}, errors.New(tr().AppMuxTmuxNameChars())
 			}
 			p.Argv = muxArgv(kind, "new-session", "-A", "-s", s.name)
 		} else {
@@ -109,12 +111,12 @@ func muxRunParams(kind, machine, cwd string, s muxSession, create bool) (RunPara
 		}
 		p.Argv = muxArgv(kind, append(args, "--", s.name)...)
 	default:
-		return RunParams{}, errors.New(tr().AppMuxUnknown())
+		return hc.RunParams{}, errors.New(tr().AppMuxUnknown())
 	}
 	return p, nil
 }
 
-func (a *App) connectMux(ctx context.Context, instance string, params RunParams, create bool) (TermKey, error) {
+func (a *App) connectMux(ctx context.Context, instance string, params hc.RunParams, create bool) (TermKey, error) {
 	c := a.pool.ClientFor(instance)
 	if c == nil {
 		return TermKey{}, errors.New(tr().AppTargetOffline())
@@ -140,10 +142,10 @@ func (a *App) connectMux(ctx context.Context, instance string, params RunParams,
 	return key, nil
 }
 
-func waitMuxCreation(ctx context.Context, b TranscriptBackend, instance string, p RunParams) error {
+func waitMuxCreation(ctx context.Context, b TranscriptBackend, instance string, p hc.RunParams) error {
 	ctx, cancel := context.WithTimeout(ctx, 7*time.Second)
 	defer cancel()
-	kind, name := p.Labels[muxKindLabel], p.Labels[muxNameLabel]
+	kind, name := p.Labels[hc.MuxKindLabel], p.Labels[hc.MuxNameLabel]
 	for {
 		sessions, err := listMuxSessions(ctx, b, instance, p.On, kind)
 		if ctx.Err() != nil {
@@ -163,10 +165,10 @@ func waitMuxCreation(ctx context.Context, b TranscriptBackend, instance string, 
 	return errors.New(tr().AppMuxNotListed(kind, strconv.Quote(name)))
 }
 
-func existingMuxClient(terminals []Terminal, instance string, params RunParams) (TermKey, bool) {
+func existingMuxClient(terminals []hc.Terminal, instance string, params hc.RunParams) (TermKey, bool) {
 	for _, t := range terminals {
-		on, _ := SplitMachineAddr(t.Address)
-		if on == params.On && !t.Finished() && t.Labels[muxKindLabel] == params.Labels[muxKindLabel] && t.Labels[muxNameLabel] == params.Labels[muxNameLabel] {
+		on, _ := hc.SplitMachineAddr(t.Address)
+		if on == params.On && !t.Finished() && t.Labels[hc.MuxKindLabel] == params.Labels[hc.MuxKindLabel] && t.Labels[hc.MuxNameLabel] == params.Labels[hc.MuxNameLabel] {
 			return TermKey{instance, t.Address}, true
 		}
 	}
@@ -175,7 +177,7 @@ func existingMuxClient(terminals []Terminal, instance string, params RunParams) 
 
 // A mode-changing prefix and its follow-up need distinct input events in
 // Zellij. A single VT write may be interpreted as pasted text instead.
-func sendMuxShortcut(ctx context.Context, c *Client, addr string, action muxShortcut) error {
+func sendMuxShortcut(ctx context.Context, c *hc.Client, addr string, action muxShortcut) error {
 	prefix, key, ok := strings.Cut(action.binding, ",")
 	if !ok {
 		return errors.New(tr().AppMuxBadKeys())

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // The real Pi editor must consume the submission, not just paint the paste. A loopback
@@ -93,7 +95,7 @@ func exercisePiDelivery(t *testing.T, mode string) {
 		if err != nil || len(files) != 1 {
 			t.Fatalf("expected one Pi session file, got %d (%v)", len(files), err)
 		}
-		data, err := client.FileRead(ctx, FileReadParams{Path: files[0], Offset: 1, Limit: 100})
+		data, err := client.FileRead(ctx, hc.FileReadParams{Path: files[0], Offset: 1, Limit: 100})
 		if err != nil {
 			t.Fatal(err)
 		}

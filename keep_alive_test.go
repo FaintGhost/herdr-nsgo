@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/mobile"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -87,7 +88,7 @@ func keepAliveApp(t *testing.T) (*nsgotest.App, *App, *fakeKeepAlive) {
 	oldAvail, oldStart := keepAliveAvailable, startKeepAliveService
 	keepAliveAvailable = func() bool { return true }
 	startKeepAliveService = fake.start
-	dialHostForTest = func(ctx context.Context, h Host) (io.ReadWriteCloser, error) {
+	dialHostForTest = func(ctx context.Context, h hc.Host) (io.ReadWriteCloser, error) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}
@@ -101,7 +102,7 @@ func keepAliveApp(t *testing.T) (*nsgotest.App, *App, *fakeKeepAlive) {
 		app = a
 		return root
 	}, nsgotest.Size(390, 844))
-	app.pool.SetHosts([]Host{{ID: "kr", Label: "kr-prod", Target: "100.97.151.80:22", User: "root", Password: "p"}})
+	app.pool.SetHosts([]hc.Host{{ID: "kr", Label: "kr-prod", Target: "100.97.151.80:22", User: "root", Password: "p"}})
 	return h, app, fake
 }
 

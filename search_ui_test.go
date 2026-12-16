@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -13,8 +14,8 @@ func searchFixture(cx *core.Scope) core.Node {
 	a, node := testSeededApp(cx)
 	snaps := a.instances.Get()
 	snaps[1].Terminals = append(snaps[1].Terminals,
-		Terminal{Address: "t2", Name: "archive-build", State: "finished"},
-		Terminal{Address: "t3", Name: "docs-preview", State: "idle"},
+		hc.Terminal{Address: "t2", Name: "archive-build", State: "finished"},
+		hc.Terminal{Address: "t3", Name: "docs-preview", State: "idle"},
 	)
 	a.SeedSnapshots(snaps)
 	a.snapshots = NewSnapshotStore(nil)

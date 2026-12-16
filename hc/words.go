@@ -1,6 +1,6 @@
-package main
+package hc
 
-// Words are the sentences this layer's own errors say. They default to plain English; the app
+// Words are the sentences this package's own errors say. They default to plain English; the app
 // replaces them with its catalog, so an error reads in the person's language wherever it is shown.
 // Each is called when the error is read, not when it is made, so a language change takes effect
 // at once.

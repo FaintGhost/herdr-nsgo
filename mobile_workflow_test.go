@@ -14,20 +14,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
 type localProjectBackend struct{ fakeTranscriptBackend }
 
-func (b *localProjectBackend) MachineExec(ctx context.Context, _ string, p ExecParams) (ExecResult, error) {
+func (b *localProjectBackend) MachineExec(ctx context.Context, _ string, p hc.ExecParams) (hc.ExecResult, error) {
 	cmd := exec.CommandContext(ctx, p.Argv[0], p.Argv[1:]...)
 	cmd.Dir = p.Cwd
 	out, err := cmd.Output()
 	if err != nil {
-		return ExecResult{}, err
+		return hc.ExecResult{}, err
 	}
-	return ExecResult{Code: new(int32(0)), Stdout: base64.StdEncoding.EncodeToString(out)}, nil
+	return hc.ExecResult{Code: new(int32(0)), Stdout: base64.StdEncoding.EncodeToString(out)}, nil
 }
 func TestProjectBrowseAndDiff(t *testing.T) {
 	dir := t.TempDir()
@@ -48,7 +49,7 @@ func TestProjectBrowseAndDiff(t *testing.T) {
 	if err := os.WriteFile(file, []byte(content+"\nworking\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	term := AggregatedTerminal{Terminal: Terminal{Cwd: dir}}
+	term := AggregatedTerminal{Terminal: hc.Terminal{Cwd: dir}}
 	load := func(where projectLocation) projectPage {
 		t.Helper()
 		p, err := loadProjectPage(t.Context(), &localProjectBackend{}, term, where)

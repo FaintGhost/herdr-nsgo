@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -77,7 +78,7 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			mono(func() string { return authorizedKeysPreview(a.localPubKey.Get()) }, "key-command-preview", 0),
 			ActionButton(cx, a, "key-copy-btn", tr().SettingsKeyCopyCommand(), ActionPrimary, func() {
-				copyText(AuthorizedKeysCommand(a.localPubKey.Get()), tr().SettingsKeyCommandCopied())
+				copyText(hc.AuthorizedKeysCommand(a.localPubKey.Get()), tr().SettingsKeyCommandCopied())
 			}),
 		},
 	}})

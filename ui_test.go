@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -27,21 +28,21 @@ func testSeededApp(cx *core.Scope) (*App, core.Node) {
 			Online:       true,
 			State:        stateOnline,
 			LatencyMS:    42,
-			Templates:    []Template{{Name: "claude", Description: "Claude Code"}, {Name: "codex", Description: "Codex CLI"}},
-			Terminals: []Terminal{
+			Templates:    []hc.Template{{Name: "claude", Description: "Claude Code"}, {Name: "codex", Description: "Codex CLI"}},
+			Terminals: []hc.Terminal{
 				{
 					Address: "t7",
 					Name:    "wms-token",
 					Cwd:     "/srv/wms",
 					State:   "blocked",
-					Status:  &Status{State: "blocked", Kind: "permission", App: "claude", Msg: "Allow running git push origin main?"},
+					Status:  &hc.Status{State: "blocked", Kind: "permission", App: "claude", Msg: "Allow running git push origin main?"},
 				},
 				{
 					Address: "t8",
 					Name:    "api-refactor",
 					Cwd:     "/srv/api",
 					State:   "blocked",
-					Status:  &Status{State: "blocked", Kind: "question", App: "codex", Msg: "Pick migration strategy A or B?"},
+					Status:  &hc.Status{State: "blocked", Kind: "question", App: "codex", Msg: "Pick migration strategy A or B?"},
 				},
 			},
 		},
@@ -54,24 +55,24 @@ func testSeededApp(cx *core.Scope) (*App, core.Node) {
 			Online:       true,
 			State:        stateOnline,
 			LatencyMS:    12,
-			Templates:    []Template{{Name: "claude", Description: "Claude Code"}},
-			Terminals: []Terminal{
+			Templates:    []hc.Template{{Name: "claude", Description: "Claude Code"}},
+			Terminals: []hc.Terminal{
 				{
 					Address: "t1",
 					Name:    "herdr-nsgo-dev",
 					Cwd:     "/Volumes/ExternalSSD/workspace/herdr-nsgo",
 					State:   "working",
-					Status:  &Status{State: "working", App: "claude", Msg: "Running go test -race ./..."},
+					Status:  &hc.Status{State: "working", App: "claude", Msg: "Running go test -race ./..."},
 				},
 			},
 		},
 	})
 	app.SeedSnapshots(app.instances.Get())
-	app.hosts = []Host{
+	app.hosts = []hc.Host{
 		{ID: "kr", Label: "kr-prod", Target: "100.97.151.80:22", User: "root", UseLocalKey: true},
 		{ID: "mac", Label: "mac-mini", Target: "100.64.0.10:22", User: "dev", UseLocalKey: true},
 	}
-	app.tofuRecords.Set([]TOFURecord{
+	app.tofuRecords.Set([]hc.TOFURecord{
 		{HostID: "kr", Fingerprint: "SHA256:krFakeFingerprint1234567890"},
 	})
 	return app, RootWithApp(cx, app)
@@ -306,12 +307,12 @@ func TestQuietStudioShellAndInboxGrouping(t *testing.T) {
 	phone := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a, node := testSeededApp(cx)
 		snaps := a.instances.Get()
-		snaps[0].Terminals = append(snaps[0].Terminals, Terminal{
+		snaps[0].Terminals = append(snaps[0].Terminals, hc.Terminal{
 			Address: "t9",
 			Name:    "rate-limited-job",
 			Cwd:     "/srv/jobs",
 			State:   "error",
-			Status:  &Status{State: "error", App: "claude", Msg: "You've hit your 5-hour limit"},
+			Status:  &hc.Status{State: "error", App: "claude", Msg: "You've hit your 5-hour limit"},
 		})
 		a.instances.Set(snaps)
 		a.SeedSnapshots(snaps)
@@ -468,7 +469,7 @@ func TestQuietStudioReviewFixes(t *testing.T) {
 	quoteH := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a, _ := testSeededApp(cx)
 		snaps := a.instances.Get()
-		snaps[1].Terminals[0].Foreground = &Foreground{PID: 34488, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}}
+		snaps[1].Terminals[0].Foreground = &hc.Foreground{PID: 34488, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}}
 		a.SeedSnapshots(snaps)
 		fb := &fakeTranscriptBackend{
 			terms: map[TermKey]AggregatedTerminal{
@@ -504,12 +505,12 @@ func TestQuietStudioVerifyScreenshots(t *testing.T) {
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a, node := testSeededApp(cx)
 		snaps := a.instances.Get()
-		snaps[0].Terminals = append(snaps[0].Terminals, Terminal{
+		snaps[0].Terminals = append(snaps[0].Terminals, hc.Terminal{
 			Address: "t9",
 			Name:    "rate-limited-job",
 			Cwd:     "/srv/jobs",
 			State:   "error",
-			Status:  &Status{State: "error", App: "claude", Msg: "You've hit your 5-hour limit"},
+			Status:  &hc.Status{State: "error", App: "claude", Msg: "You've hit your 5-hour limit"},
 		})
 		a.instances.Set(snaps)
 		a.SeedSnapshots(snaps)
@@ -554,7 +555,7 @@ func TestQuietStudioVerifyScreenshots(t *testing.T) {
 	wide := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a, _ := testSeededApp(cx)
 		snaps := a.instances.Get()
-		snaps[1].Terminals[0].Foreground = &Foreground{PID: 34488, Name: "claude", Cwd: "/Volumes/ExternalSSD/workspace/herdr-nsgo", Argv: []string{"claude"}}
+		snaps[1].Terminals[0].Foreground = &hc.Foreground{PID: 34488, Name: "claude", Cwd: "/Volumes/ExternalSSD/workspace/herdr-nsgo", Argv: []string{"claude"}}
 		a.SeedSnapshots(snaps)
 		fb := &fakeTranscriptBackend{
 			terms: map[TermKey]AggregatedTerminal{
@@ -612,7 +613,7 @@ func TestInstantColdStartResumeAndModelPicker(t *testing.T) {
 		InstanceName: "kr-prod",
 		Online:       true,
 		State:        stateOnline,
-		Terminals:    []Terminal{{Address: "t1", Name: "cached-agent", State: "working"}},
+		Terminals:    []hc.Terminal{{Address: "t1", Name: "cached-agent", State: "working"}},
 	}})
 	restored, ok := store.LoadHome()
 	if !ok || len(restored) != 1 || restored[0].Online || restored[0].State != stateDialing || len(restored[0].Terminals) != 1 {
@@ -624,7 +625,7 @@ func TestInstantColdStartResumeAndModelPicker(t *testing.T) {
 	cold := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a := NewApp(cx)
 		appRef = a
-		a.hosts = []Host{{ID: "kr", Label: "kr-prod", Target: "100.97.151.80:22", User: "root", UseLocalKey: true}}
+		a.hosts = []hc.Host{{ID: "kr", Label: "kr-prod", Target: "100.97.151.80:22", User: "root", UseLocalKey: true}}
 		a.SeedSnapshots([]InstanceSnapshot{{
 			InstanceID:   "kr",
 			InstanceName: "kr-prod",
@@ -651,7 +652,7 @@ func TestInstantColdStartResumeAndModelPicker(t *testing.T) {
 			Target:       "100.97.151.80:22",
 			State:        stateOnline,
 			Online:       true,
-			Terminals:    []Terminal{{Address: "t1", Name: "live-session", State: "working"}},
+			Terminals:    []hc.Terminal{{Address: "t1", Name: "live-session", State: "working"}},
 		}})
 	})
 	cold.Settle()
@@ -671,7 +672,7 @@ func TestInstantColdStartResumeAndModelPicker(t *testing.T) {
 	sess := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a, _ := testSeededApp(cx)
 		snaps := a.instances.Get()
-		snaps[1].Terminals[0].Foreground = &Foreground{PID: 34488, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}}
+		snaps[1].Terminals[0].Foreground = &hc.Foreground{PID: 34488, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}}
 		a.SeedSnapshots(snaps)
 		fb := &fakeTranscriptBackend{
 			terms: map[TermKey]AggregatedTerminal{
@@ -748,15 +749,15 @@ func TestSessionAccelerationSyncSpinnerVoiceAndCleanVT(t *testing.T) {
 		a, _ := testSeededApp(cx)
 		appRef = a
 		snaps := a.instances.Get()
-		snaps[1].Terminals[0].Foreground = &Foreground{PID: 34488, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}}
-		snaps[1].Terminals = append(snaps[1].Terminals, Terminal{
+		snaps[1].Terminals[0].Foreground = &hc.Foreground{PID: 34488, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}}
+		snaps[1].Terminals = append(snaps[1].Terminals, hc.Terminal{
 			Address:    "t9",
 			Name:       "subagent-fast",
 			Cwd:        "/repo",
 			State:      "idle",
 			Parent:     &parentAddr,
-			Status:     &Status{State: "idle", App: "claude", Msg: "Ready"},
-			Foreground: &Foreground{PID: 34499, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}},
+			Status:     &hc.Status{State: "idle", App: "claude", Msg: "Ready"},
+			Foreground: &hc.Foreground{PID: 34499, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}},
 		})
 		a.SeedSnapshots(snaps)
 
@@ -901,7 +902,7 @@ func TestSyntaxHighlightingAndInboxCompletionReports(t *testing.T) {
 	doneMS := uint64(1700000100000)
 	snaps := appRef.instances.Get()
 	snaps[1].Terminals[0].State = "done"
-	snaps[1].Terminals[0].Status = &Status{State: "done", App: "claude", Msg: "重构完成，全部测试通过"}
+	snaps[1].Terminals[0].Status = &hc.Status{State: "done", App: "claude", Msg: "重构完成，全部测试通过"}
 	snaps[1].Terminals[0].StatusMS = &doneMS
 	appRef.SeedSnapshots(snaps)
 	h.Settle()
@@ -933,7 +934,7 @@ func TestSyntaxHighlightingAndInboxCompletionReports(t *testing.T) {
 	tr := newAlertTracker()
 	workSnaps := appRef.instances.Get()
 	workSnaps[1].Terminals[0].State = "working"
-	workSnaps[1].Terminals[0].Status = &Status{State: "working", App: "claude", Msg: "Running build"}
+	workSnaps[1].Terminals[0].Status = &hc.Status{State: "working", App: "claude", Msg: "Running build"}
 	workMS := uint64(1700000200000)
 	workSnaps[1].Terminals[0].StatusMS = &workMS
 	_ = tr.diff(workSnaps, AggregateTerminals(workSnaps))
@@ -942,7 +943,7 @@ func TestSyntaxHighlightingAndInboxCompletionReports(t *testing.T) {
 
 	idleSnaps := appRef.instances.Get()
 	idleSnaps[1].Terminals[0].State = "idle"
-	idleSnaps[1].Terminals[0].Status = &Status{State: "idle", App: "claude", Msg: "构建完毕"}
+	idleSnaps[1].Terminals[0].Status = &hc.Status{State: "idle", App: "claude", Msg: "构建完毕"}
 	idleMS := uint64(1700000300000)
 	idleSnaps[1].Terminals[0].StatusMS = &idleMS
 	alerts := tr.diff(idleSnaps, AggregateTerminals(idleSnaps))
@@ -972,7 +973,7 @@ func TestThemeAndMultiFontWorkshopAndOSC7501(t *testing.T) {
 		appRef = a
 		prog := 65
 		snaps := a.instances.Get()
-		snaps[1].Terminals[0].Status = &Status{State: "working", App: "antigravity", Title: "构建任务", Msg: "android_arm64", Progress: &prog}
+		snaps[1].Terminals[0].Status = &hc.Status{State: "working", App: "antigravity", Title: "构建任务", Msg: "android_arm64", Progress: &prog}
 		a.SeedSnapshots(snaps)
 		return root
 	}, nsgotest.Size(390, 844))
@@ -1014,25 +1015,25 @@ func TestThemeAndMultiFontWorkshopAndOSC7501(t *testing.T) {
 	snaps := appRef.instances.Get()
 	snaps[1].Terminals[0].Name = ""
 	snaps[1].Terminals[0].Title = "π - herdr-nsgo"
-	snaps[1].Terminals[0].Status = &Status{State: "working", App: "antigravity", Msg: "Ready"}
+	snaps[1].Terminals[0].Status = &hc.Status{State: "working", App: "antigravity", Msg: "Ready"}
 	snaps[1].Terminals = append(snaps[1].Terminals,
-		Terminal{
+		hc.Terminal{
 			Address: "t2",
 			Title:   "π - arcteryx-console",
 			State:   "idle",
-			Status:  &Status{State: "idle", App: "pi"},
+			Status:  &hc.Status{State: "idle", App: "pi"},
 		},
-		Terminal{
+		hc.Terminal{
 			Address: "t3",
 			Title:   "claude-worker",
 			State:   "working",
-			Status:  &Status{State: "working", App: "claude"},
+			Status:  &hc.Status{State: "working", App: "claude"},
 		},
-		Terminal{
+		hc.Terminal{
 			Address: "t4",
 			Title:   "codex-review",
 			State:   "idle",
-			Status:  &Status{State: "idle", App: "codex"},
+			Status:  &hc.Status{State: "idle", App: "codex"},
 		},
 	)
 	appRef.SeedSnapshots(snaps)
@@ -1068,13 +1069,13 @@ func TestStaleClaudeClearRotationSelfHealsAndClearsSpinner(t *testing.T) {
 		terms: map[TermKey]AggregatedTerminal{
 			key: {
 				Key: key,
-				Terminal: Terminal{
+				Terminal: hc.Terminal{
 					Address:    "t1",
 					Title:      "#664 /triage",
 					Cwd:        "/repo",
 					State:      "working",
-					Status:     &Status{State: "working", App: "claude", Msg: "Analyzing #664"},
-					Foreground: &Foreground{PID: 4200, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}},
+					Status:     &hc.Status{State: "working", App: "claude", Msg: "Analyzing #664"},
+					Foreground: &hc.Foreground{PID: 4200, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}},
 				},
 			},
 		},
@@ -1090,9 +1091,9 @@ func TestStaleClaudeClearRotationSelfHealsAndClearsSpinner(t *testing.T) {
 			},
 		},
 	}
-	fb.execHandler = func(_ string, _ ExecParams) (ExecResult, error) {
+	fb.execHandler = func(_ string, _ hc.ExecParams) (hc.ExecResult, error) {
 		code := int32(0)
-		return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte(newPath + "\n"))}, nil
+		return hc.ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte(newPath + "\n"))}, nil
 	}
 
 	resolver := NewTranscriptResolver()
@@ -1138,7 +1139,7 @@ func TestInstancePauseSwitch(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		var node core.Node
 		a, node = testSeededApp(cx)
-		a.pool = NewCorePool(func(context.Context, Host) (io.ReadWriteCloser, error) { return nil, errors.New("offline in tests") }, func() {})
+		a.pool = NewCorePool(func(context.Context, hc.Host) (io.ReadWriteCloser, error) { return nil, errors.New("offline in tests") }, func() {})
 		return node
 	}, nsgotest.Size(390, 844))
 	app.Press("id:tab-instances")
@@ -1220,11 +1221,11 @@ func TestSuggestPrefillsForm(t *testing.T) {
 		snaps := a.instances.Get()
 		for i := range snaps {
 			if snaps[i].InstanceID == "mac" {
-				snaps[i].Machines = []MachineView{{Name: "us-contabo", ID: "core-us", Target: "us-contabo"}, {Name: "kr", ID: "core-kr"}}
+				snaps[i].Machines = []hc.MachineView{{Name: "us-contabo", ID: "core-us", Target: "us-contabo"}, {Name: "kr", ID: "core-kr"}}
 			}
 		}
 		a.instances.Set(snaps)
-		a.discover = func(via string, m MachineView) (Host, error) {
+		a.discover = func(via string, m hc.MachineView) (hc.Host, error) {
 			if via != "mac" || m.ID != "core-us" {
 				t.Errorf("looked up %s via %s", m.Name, via)
 			}
@@ -1254,7 +1255,7 @@ func TestSuggestPrefillsForm(t *testing.T) {
 // the relay: it asks first, says which file on which machine changes, and adds the key only once.
 func TestAuthorizeViaRelayAsksFirst(t *testing.T) {
 	var a *App
-	var execs []ExecParams
+	var execs []hc.ExecParams
 	authorized := false
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		var node core.Node
@@ -1262,27 +1263,27 @@ func TestAuthorizeViaRelayAsksFirst(t *testing.T) {
 		snaps := a.instances.Get()
 		for i := range snaps {
 			if snaps[i].InstanceID == "mac" {
-				snaps[i].Machines = []MachineView{{Name: "us-contabo", ID: "core-us", Target: "us-contabo"}}
+				snaps[i].Machines = []hc.MachineView{{Name: "us-contabo", ID: "core-us", Target: "us-contabo"}}
 			}
 		}
 		a.instances.Set(snaps)
-		a.discover = func(via string, m MachineView) (Host, error) {
+		a.discover = func(via string, m hc.MachineView) (hc.Host, error) {
 			return hostFromFacts(m, machineFacts{User: "root", Port: 22, Addresses: []string{"100.70.1.2:22"}}), nil
 		}
-		a.testConn = func(Host) (HelloResult, int64, error) {
+		a.testConn = func(hc.Host) (hc.HelloResult, int64, error) {
 			if !authorized {
-				return HelloResult{}, 0, errors.New("ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey]")
+				return hc.HelloResult{}, 0, errors.New("ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey]")
 			}
-			return HelloResult{Version: "0.1.21", Core: CoreInfo{Name: "us-contabo"}}, 40, nil
+			return hc.HelloResult{Version: "0.1.21", Core: hc.CoreInfo{Name: "us-contabo"}}, 40, nil
 		}
-		a.relayExec = func(via string, p ExecParams) (ExecResult, error) {
+		a.relayExec = func(via string, p hc.ExecParams) (hc.ExecResult, error) {
 			if via != "mac" {
 				t.Errorf("ran through %q", via)
 			}
 			execs = append(execs, p)
 			authorized = true
 			code := int32(0)
-			return ExecResult{Code: &code}, nil
+			return hc.ExecResult{Code: &code}, nil
 		}
 		return node
 	}, nsgotest.Size(390, 844))

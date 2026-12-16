@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -91,12 +92,12 @@ func TestDeviceKeyThatCannotBeSavedIsNotShown(t *testing.T) {
 }
 
 func TestPublicKeyComesFromTheSavedPrivateKey(t *testing.T) {
-	priv, pub, err := GenerateED25519Key()
+	priv, pub, err := hc.GenerateED25519Key()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := publicKeyLine(priv); err != nil || got != pub || !strings.HasSuffix(pub, " herdr-nsgo") {
-		t.Fatalf("publicKeyLine = %q, %v; want %q", got, err, pub)
+	if got, err := hc.PublicKeyLine(priv); err != nil || got != pub || !strings.HasSuffix(pub, " herdr-nsgo") {
+		t.Fatalf("PublicKeyLine = %q, %v; want %q", got, err, pub)
 	}
 	inScope(t, func(cx *core.Scope) {
 		store := newMemSecretStore()

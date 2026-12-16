@@ -1,4 +1,4 @@
-package main
+package hc
 
 import (
 	"encoding/base64"
@@ -63,9 +63,9 @@ func SplitMachineAddr(addr string) (on, local string) {
 	return "", addr
 }
 
-// cleanSessionTitle strips redundant CLI prompt/brand prefixes like "π - " from terminal window titles
+// CleanSessionTitle strips redundant CLI prompt/brand prefixes like "π - " from terminal window titles
 // so Gemini/other harnesses don't inherit a stale "π" prefix and Pi sessions pair cleanly with the colorful P icon.
-func cleanSessionTitle(raw string) string {
+func CleanSessionTitle(raw string) string {
 	s := strings.TrimSpace(raw)
 	for _, p := range []string{"π - ", "π – ", "π — ", "π · ", "π: ", "π "} {
 		if strings.HasPrefix(s, p) {
@@ -81,13 +81,13 @@ func cleanSessionTitle(raw string) string {
 // Label is what a row shows: the caller's name, else the title, else the address.
 func (t Terminal) Label() string {
 	if t.Name != "" {
-		return cleanSessionTitle(t.Name)
+		return CleanSessionTitle(t.Name)
 	}
-	if supportedMux(t.Labels[muxKindLabel]) && t.Labels[muxNameLabel] != "" {
-		return cleanSessionTitle(t.Labels[muxNameLabel])
+	if SupportedMux(t.Labels[MuxKindLabel]) && t.Labels[MuxNameLabel] != "" {
+		return CleanSessionTitle(t.Labels[MuxNameLabel])
 	}
 	if t.Title != "" {
-		return cleanSessionTitle(t.Title)
+		return CleanSessionTitle(t.Title)
 	}
 	return t.Address
 }
@@ -471,9 +471,9 @@ func (t Terminal) AppName() string {
 
 // The labels a terminal carries when it is a tmux or zellij session opened from the app.
 const (
-	muxKindLabel = "nsgo.mux"
-	muxNameLabel = "nsgo.mux.session"
+	MuxKindLabel = "nsgo.mux"
+	MuxNameLabel = "nsgo.mux.session"
 )
 
-// supportedMux reports whether kind names a multiplexer the app can list and attach.
-func supportedMux(kind string) bool { return slices.Contains([]string{"tmux", "zellij"}, kind) }
+// SupportedMux reports whether kind names a multiplexer the app can list and attach.
+func SupportedMux(kind string) bool { return slices.Contains([]string{"tmux", "zellij"}, kind) }

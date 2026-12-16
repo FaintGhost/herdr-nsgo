@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 )
@@ -16,7 +17,7 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 
 	headerRight := []core.Node{
 		IconTap(cx, a, "instances-add-btn", tr().HomeInstAddManual(), iconPlus, func() {
-			u.editingHost.Set(Host{UseLocalKey: true})
+			u.editingHost.Set(hc.Host{UseLocalKey: true})
 			u.showAddInstance.Set(true)
 		}),
 	}
@@ -66,7 +67,7 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 										tr().HomeInstEmptyTitle(),
 										tr().HomeInstEmptyBody(),
 										"instances-empty-add", tr().HomeInstEmptyAdd(), func() {
-											u.editingHost.Set(Host{UseLocalKey: true})
+											u.editingHost.Set(hc.Host{UseLocalKey: true})
 											u.showAddInstance.Set(true)
 										},
 									)
@@ -81,8 +82,8 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 							),
 							core.Each(
 								a.pausedHosts.Get,
-								func(h Host) string { return h.EffectiveID() },
-								func(cx *core.Scope, item func() Host, _ func() int) core.Node {
+								func(h hc.Host) string { return h.EffectiveID() },
+								func(cx *core.Scope, item func() hc.Host, _ func() int) core.Node {
 									return u.pausedHostCard(cx, item())
 								},
 							),
@@ -437,7 +438,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 						}),
 						quietAction("inst-edit-"+id, tr().CommonEdit(), iconPencil, false, func() {
 							cur := itemFn()
-							h := Host{ID: cur.InstanceID, Label: cur.InstanceName, Target: cur.Target, User: cur.User, UseLocalKey: true}
+							h := hc.Host{ID: cur.InstanceID, Label: cur.InstanceName, Target: cur.Target, User: cur.User, UseLocalKey: true}
 							for _, saved := range a.Hosts() {
 								if saved.EffectiveID() == cur.InstanceID {
 									h = saved
@@ -496,8 +497,8 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 	}
 	testingConn := core.NewSignal(cx, false)
 
-	buildHost := func() Host {
-		h := Host{
+	buildHost := func() hc.Host {
+		h := hc.Host{
 			ID:          initial.ID,
 			CoreID:      initial.CoreID,
 			Label:       strings.TrimSpace(label.Get()),
@@ -733,7 +734,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 }
 
 // pausedHostCard is a machine turned off for now: its name, where it is, and the switch back on.
-func (u *uiController) pausedHostCard(cx *core.Scope, h Host) core.Node {
+func (u *uiController) pausedHostCard(cx *core.Scope, h hc.Host) core.Node {
 	a := u.app
 	id := h.EffectiveID()
 	where := h.Target
@@ -789,7 +790,7 @@ func (u *uiController) suggestionRow(cx *core.Scope, sg func() Suggestion) core.
 
 // isSavedHost reports whether the form opened on a machine that is already saved, so its title can say
 // whether it adds one or edits one.
-func isSavedHost(saved []Host, h Host) bool {
+func isSavedHost(saved []hc.Host, h hc.Host) bool {
 	if h.Target == "" {
 		return false
 	}

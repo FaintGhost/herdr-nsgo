@@ -11,32 +11,33 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
 // Critical 1: a "finished" event must not freeze the connection reader while the pool resyncs.
 func TestPoolResyncDoesNotBlockReader(t *testing.T) {
 	var pushEvent atomic.Value // func(Event)
-	dialer := func(_ context.Context, h Host) (io.ReadWriteCloser, error) {
+	dialer := func(_ context.Context, h hc.Host) (io.ReadWriteCloser, error) {
 		cli, srv := net.Pipe()
-		fakeFramedServer(t, srv, func(method string, params json.RawMessage, writeFrame func(uint32, FrameKind, []byte)) (any, error) {
+		hc.FakeFramedServer(t, srv, func(method string, params json.RawMessage, writeFrame func(uint32, hc.FrameKind, []byte)) (any, error) {
 			switch method {
 			case "events.subscribe":
 				ch := uint32(1)
-				pushEvent.Store(func(ev Event) {
+				pushEvent.Store(func(ev hc.Event) {
 					raw, _ := json.Marshal(ev)
-					writeFrame(ch, FrameData, raw)
+					writeFrame(ch, hc.FrameData, raw)
 				})
-				return SubscribeResult{Channel: &ch, Seq: 1, Terminals: []Terminal{{Address: "t1", Name: "one", State: "working"}}}, nil
+				return hc.SubscribeResult{Channel: &ch, Seq: 1, Terminals: []hc.Terminal{{Address: "t1", Name: "one", State: "working"}}}, nil
 			case "terminal.list":
-				return ListResult{Terminals: []Terminal{
+				return hc.ListResult{Terminals: []hc.Terminal{
 					{Address: "t1", Name: "one", State: "working"},
 					{Address: "t2", Name: "two", State: "idle"},
 				}}, nil
 			case "machine.list":
-				return MachineListResult{}, nil
+				return hc.MachineListResult{}, nil
 			case "templates.list":
-				return TemplatesResult{}, nil
+				return hc.TemplatesResult{}, nil
 			}
 			return map[string]any{}, nil
 		}, nil)
@@ -44,7 +45,7 @@ func TestPoolResyncDoesNotBlockReader(t *testing.T) {
 	}
 	pool := NewCorePool(dialer, func() {})
 	defer pool.Close()
-	pool.SetHosts([]Host{{ID: "kr", Label: "kr", Target: "kr:22", User: "root"}})
+	pool.SetHosts([]hc.Host{{ID: "kr", Label: "kr", Target: "kr:22", User: "root"}})
 
 	deadline := time.Now().Add(3 * time.Second)
 	for pushEvent.Load() == nil || len(pool.Terminals()) == 0 {
@@ -53,7 +54,7 @@ func TestPoolResyncDoesNotBlockReader(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	pushEvent.Load().(func(Event))(Event{Type: "finished", Terminal: "t1", Seq: 2})
+	pushEvent.Load().(func(hc.Event))(hc.Event{Type: "finished", Terminal: "t1", Seq: 2})
 
 	deadline = time.Now().Add(2 * time.Second)
 	for len(pool.Terminals()) != 2 {
@@ -89,8 +90,8 @@ func TestAggregateDedupesTwoRelaysOfOfflinePeer(t *testing.T) {
 	relay := func(id string) InstanceSnapshot {
 		return InstanceSnapshot{
 			InstanceID: id, InstanceName: id, CoreID: "core-" + id, Online: true,
-			Machines:  []MachineView{{Name: "kr", ID: "core-kr"}},
-			Terminals: []Terminal{{Address: "kr/t7", Name: "wms", State: "blocked", Status: &Status{State: "blocked", Kind: "permission", App: "claude"}}},
+			Machines:  []hc.MachineView{{Name: "kr", ID: "core-kr"}},
+			Terminals: []hc.Terminal{{Address: "kr/t7", Name: "wms", State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission", App: "claude"}}},
 		}
 	}
 	snaps := []InstanceSnapshot{relay("a"), relay("b"), {InstanceID: "kr", InstanceName: "kr", CoreID: "core-kr", Online: false}}
@@ -103,8 +104,8 @@ func TestAggregateDedupesTwoRelaysOfOfflinePeer(t *testing.T) {
 // Important: an offline direct core keeps its cached rows when the "relay" lists the machine but no terminals of it.
 func TestAggregateKeepsOfflineDirectWhenRelayHasNothing(t *testing.T) {
 	snaps := []InstanceSnapshot{
-		{InstanceID: "mac", InstanceName: "mac", CoreID: "core-mac", Online: true, Machines: []MachineView{{Name: "kr", ID: "core-kr"}}},
-		{InstanceID: "kr", InstanceName: "kr", CoreID: "core-kr", Online: false, Terminals: []Terminal{{Address: "t7", Name: "wms", State: "idle"}}},
+		{InstanceID: "mac", InstanceName: "mac", CoreID: "core-mac", Online: true, Machines: []hc.MachineView{{Name: "kr", ID: "core-kr"}}},
+		{InstanceID: "kr", InstanceName: "kr", CoreID: "core-kr", Online: false, Terminals: []hc.Terminal{{Address: "t7", Name: "wms", State: "idle"}}},
 	}
 	got := AggregateTerminals(snaps)
 	if len(got) != 1 || got[0].Key.InstanceID != "kr" {
@@ -114,15 +115,15 @@ func TestAggregateKeepsOfflineDirectWhenRelayHasNothing(t *testing.T) {
 
 // Important: notifications are computed once over deduplicated rows, seeded silently on first sight.
 func TestAlertTrackerDedupAndSeeding(t *testing.T) {
-	blocked := func(msg string) Terminal {
-		return Terminal{Address: "t7", Name: "wms", State: "blocked", Status: &Status{State: "blocked", Kind: "permission", App: "claude", Msg: msg}}
+	blocked := func(msg string) hc.Terminal {
+		return hc.Terminal{Address: "t7", Name: "wms", State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission", App: "claude", Msg: msg}}
 	}
 	snaps := func(msg string) []InstanceSnapshot {
 		relayed := blocked(msg)
 		relayed.Address = "kr/t7"
 		return []InstanceSnapshot{
-			{InstanceID: "mac", InstanceName: "mac", CoreID: "core-mac", Online: true, Machines: []MachineView{{Name: "kr", ID: "core-kr"}}, Terminals: []Terminal{relayed}},
-			{InstanceID: "kr", InstanceName: "kr", CoreID: "core-kr", Online: true, Terminals: []Terminal{blocked(msg)}},
+			{InstanceID: "mac", InstanceName: "mac", CoreID: "core-mac", Online: true, Machines: []hc.MachineView{{Name: "kr", ID: "core-kr"}}, Terminals: []hc.Terminal{relayed}},
+			{InstanceID: "kr", InstanceName: "kr", CoreID: "core-kr", Online: true, Terminals: []hc.Terminal{blocked(msg)}},
 		}
 	}
 	tr := newAlertTracker()
@@ -214,10 +215,10 @@ func TestSessionReattachOnObserveExit(t *testing.T) {
 // Important: a reachable core that rejects the ping method is still alive.
 func TestPingTreatsRPCErrorAsAlive(t *testing.T) {
 	cli, srv := net.Pipe()
-	fakeFramedServer(t, srv, func(method string, params json.RawMessage, writeFrame func(uint32, FrameKind, []byte)) (any, error) {
+	hc.FakeFramedServer(t, srv, func(method string, params json.RawMessage, writeFrame func(uint32, hc.FrameKind, []byte)) (any, error) {
 		return nil, errors.New("method not found")
 	}, nil)
-	c := NewClient(cli)
+	c := hc.NewClient(cli)
 	defer c.Close()
 	if !c.Ping(time.Second) {
 		t.Fatal("RPC error reply means the link is alive")
@@ -226,7 +227,7 @@ func TestPingTreatsRPCErrorAsAlive(t *testing.T) {
 
 // Important: editing credentials or the local-key toggle restarts the worker.
 func TestHostChangedSeesCredentialEdits(t *testing.T) {
-	a := Host{ID: "kr", Target: "kr:22", User: "root"}
+	a := hc.Host{ID: "kr", Target: "kr:22", User: "root"}
 	b := a
 	b.UseLocalKey = true
 	if !hostChanged(a, b) {

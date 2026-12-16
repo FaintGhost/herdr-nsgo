@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -25,7 +26,7 @@ type startupCore struct {
 	dials     atomic.Int32
 }
 
-func (c *startupCore) dial(ctx context.Context, h Host) (io.ReadWriteCloser, error) {
+func (c *startupCore) dial(ctx context.Context, h hc.Host) (io.ReadWriteCloser, error) {
 	n := c.dials.Add(1)
 	select {
 	case <-time.After(c.delay):
@@ -36,13 +37,13 @@ func (c *startupCore) dial(ctx context.Context, h Host) (io.ReadWriteCloser, err
 		return nil, errors.New("dial tcp: network is unreachable")
 	}
 	cli, srv := net.Pipe()
-	fakeFramedServerAs(c.t, srv, "core-"+h.ID, func(method string, _ json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
+	hc.FakeFramedServerAs(c.t, srv, "core-"+h.ID, func(method string, _ json.RawMessage, _ func(uint32, hc.FrameKind, []byte)) (any, error) {
 		switch method {
 		case "events.subscribe":
 			ch := uint32(1)
-			return SubscribeResult{Channel: &ch, Seq: 1, Terminals: []Terminal{{Address: "t1", Name: "api-refactor", State: "working"}}}, nil
+			return hc.SubscribeResult{Channel: &ch, Seq: 1, Terminals: []hc.Terminal{{Address: "t1", Name: "api-refactor", State: "working"}}}, nil
 		case "machine.list":
-			return MachineListResult{}, nil
+			return hc.MachineListResult{}, nil
 		}
 		return map[string]any{}, nil
 	}, nil)
@@ -51,16 +52,16 @@ func (c *startupCore) dial(ctx context.Context, h Host) (io.ReadWriteCloser, err
 
 // startApp launches the app as a phone opens it: hosts saved from an earlier run (and, with cached,
 // the session list remembered then), the real pool dialing through dial.
-func startApp(t *testing.T, dial func(context.Context, Host) (io.ReadWriteCloser, error), host Host, cached bool) *nsgotest.App {
+func startApp(t *testing.T, dial func(context.Context, hc.Host) (io.ReadWriteCloser, error), host hc.Host, cached bool) *nsgotest.App {
 	t.Helper()
 	dialHostForTest = dial
 	t.Cleanup(func() { dialHostForTest = nil })
 	return nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		hosts, _ := json.Marshal([]Host{host})
+		hosts, _ := json.Marshal([]hc.Host{host})
 		cx.Storage().SetItem(hostsKey, string(hosts))
 		if cached {
 			NewSnapshotStore(cx).SaveHome([]InstanceSnapshot{{InstanceID: "kr", InstanceName: "kr", CoreID: "core-kr",
-				State: stateOnline, Online: true, Terminals: []Terminal{{Address: "t1", Name: "api-refactor", State: "idle"}}}})
+				State: stateOnline, Online: true, Terminals: []hc.Terminal{{Address: "t1", Name: "api-refactor", State: "idle"}}}})
 		}
 		return Root(cx)
 	}, nsgotest.Size(390, 844), nsgotest.Environment(core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone}))
@@ -93,7 +94,7 @@ func TestStartupNeverShowsNoSessionsWhileConnecting(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := &startupCore{t: t, delay: tc.delay, failFirst: tc.failFirst}
-			h := startApp(t, c.dial, Host{ID: "kr", Label: "kr", Target: "kr:22", User: "root"}, tc.cached)
+			h := startApp(t, c.dial, hc.Host{ID: "kr", Label: "kr", Target: "kr:22", User: "root"}, tc.cached)
 			if watchStartup(t, h, func() bool { return h.Exists("text:api-refactor") }) {
 				t.Fatal("the home page said there were no sessions while the app was still connecting")
 			}
@@ -123,9 +124,9 @@ func TestStartupLive(t *testing.T) {
 		key = string(raw)
 	}
 	user, addr, _ := strings.Cut(target, "@")
-	live := Host{Label: addr, Target: addr, User: user, Key: key}
-	h := startApp(t, func(context.Context, Host) (io.ReadWriteCloser, error) { return Dial(live) },
-		Host{ID: "live", Label: addr, Target: addr, User: user}, false)
+	live := hc.Host{Label: addr, Target: addr, User: user, Key: key}
+	h := startApp(t, func(context.Context, hc.Host) (io.ReadWriteCloser, error) { return hc.Dial(live) },
+		hc.Host{ID: "live", Label: addr, Target: addr, User: user}, false)
 	if watchStartup(t, h, func() bool { return h.Exists("id:home-group-working") || h.Exists("id:home-group-idle") || h.Exists("id:home-group-finished") }) {
 		t.Fatal("the home page said there were no sessions before the machine's sessions showed")
 	}
@@ -138,7 +139,7 @@ func TestStartupQuietRetriesEnd(t *testing.T) {
 	pool := NewCorePool(nil, func() {})
 	defer pool.Close()
 	worker := func() *coreWorker {
-		return &coreWorker{host: Host{ID: "kr", Label: "kr"}, state: stateDialing, pool: pool, terminals: map[string]Terminal{}}
+		return &coreWorker{host: hc.Host{ID: "kr", Label: "kr"}, state: stateDialing, pool: pool, terminals: map[string]hc.Terminal{}}
 	}
 	unreachable := errors.New("dial tcp 100.64.0.2:22: connect: network is unreachable")
 
@@ -157,7 +158,7 @@ func TestStartupQuietRetriesEnd(t *testing.T) {
 	for _, loud := range []error{
 		errors.New("ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey]"),
 		errors.New("dial tcp 10.0.0.2:22: connect: connection refused"),
-		&HostKeyMismatchError{},
+		&hc.HostKeyMismatchError{},
 	} {
 		w := worker()
 		w.dialFailed(loud)

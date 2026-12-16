@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
@@ -118,7 +119,7 @@ func TestToolKindsOnScreen(t *testing.T) {
 	terms := slices.Clone(p.app.aggTerms.Get())
 	for i := range terms {
 		if terms[i].Key == (TermKey{InstanceID: "mac", Addr: "t1"}) {
-			terms[i].Terminal.Records = map[string]Status{
+			terms[i].Terminal.Records = map[string]hc.Status{
 				"aba283092586a04de": {App: "claude-code", State: "working", Title: "Design the audit log"},
 				"b9uwq9wvj":         {App: "claude-code", State: "working", Title: "npm test"},
 			}

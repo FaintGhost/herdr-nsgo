@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -45,7 +46,7 @@ type blockingTailBackend struct {
 	hold chan struct{}
 }
 
-func (b *blockingTailBackend) FileRead(ctx context.Context, id string, p FileReadParams) (FileReadResult, error) {
+func (b *blockingTailBackend) FileRead(ctx context.Context, id string, p hc.FileReadParams) (hc.FileReadResult, error) {
 	b.mu.Lock()
 	hold := b.hold
 	b.mu.Unlock()
@@ -53,7 +54,7 @@ func (b *blockingTailBackend) FileRead(ctx context.Context, id string, p FileRea
 		select {
 		case <-hold:
 		case <-ctx.Done():
-			return FileReadResult{}, ctx.Err()
+			return hc.FileReadResult{}, ctx.Err()
 		}
 	}
 	return b.fakeTranscriptBackend.FileRead(ctx, id, p)

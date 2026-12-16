@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"math"
 	"strings"
@@ -571,9 +572,9 @@ func RenderChatSessionWithCallbacks(
 										Style:  core.Style{AlignSelf: core.AlignStart, Direction: core.Column, Gap: core.Points(6)},
 										Children: []core.Node{
 											core.Each(
-												func() []WorkingRecord { return workingLines(termFn().Terminal, chatCtrl.Items()) },
-												func(r WorkingRecord) string { return r.ID },
-												func(cx *core.Scope, rFn func() WorkingRecord, _ func() int) core.Node {
+												func() []hc.WorkingRecord { return workingLines(termFn().Terminal, chatCtrl.Items()) },
+												func(r hc.WorkingRecord) string { return r.ID },
+												func(cx *core.Scope, rFn func() hc.WorkingRecord, _ func() int) core.Node {
 													// A pill opens its subagent's own chat once the machine has shown it has one.
 													opener := func() func() {
 														r := rFn()
@@ -882,13 +883,13 @@ func renderPulseDot(cx *core.Scope, colorFn func() core.Color) core.Node {
 // workingLines is what the chat shows as working in the background: each subagent and background task
 // core reports working, by title; or, from a core that reports none, how many subagents the transcript
 // has started and not finished while the agent works.
-func workingLines(t Terminal, items []ChatTurnItem) []WorkingRecord {
+func workingLines(t hc.Terminal, items []ChatTurnItem) []hc.WorkingRecord {
 	if recs := t.WorkingRecords(); len(recs) > 0 {
 		return recs
 	}
 	if n := workingSubagents(items); n > 0 && t.StateWord() == "working" {
 		// Counted from the transcript, this line is no one subagent: its id never names a file.
-		return []WorkingRecord{{ID: "(transcript)", Title: tr().SessionSubagentsWorking(n)}}
+		return []hc.WorkingRecord{{ID: "(transcript)", Title: tr().SessionSubagentsWorking(n)}}
 	}
 	return nil
 }

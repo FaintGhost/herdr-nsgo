@@ -1,4 +1,4 @@
-package main
+package hc
 
 import (
 	"bufio"
@@ -75,11 +75,11 @@ type reply struct {
 }
 
 // NewClient starts reading from rw. It does not handshake; call Hello or HelloFramed.
-func NewClient(rw io.ReadWriteCloser) *Client { return newClient(rw, defaultLinkDeadAfter) }
+func NewClient(rw io.ReadWriteCloser) *Client { return NewClientDeadAfter(rw, DefaultLinkDeadAfter) }
 
-// newClient is NewClient with the watchdog's window: a link that owes an answer and sends nothing
+// NewClientDeadAfter is NewClient with the watchdog's window: a link that owes an answer and sends nothing
 // for deadAfter is closed.
-func newClient(rw io.ReadWriteCloser, deadAfter time.Duration) *Client {
+func NewClientDeadAfter(rw io.ReadWriteCloser, deadAfter time.Duration) *Client {
 	w := &wire{rw: rw}
 	c := &Client{
 		rw:          rw,
@@ -126,7 +126,7 @@ func (c *Client) readLoop() {
 	}
 	// Binary framed loop after hello(framed: true).
 	for {
-		ch, kind, body, err := readRawFrame(br)
+		ch, kind, body, err := ReadRawFrame(br)
 		if err != nil {
 			c.failRead(err)
 			return
@@ -178,7 +178,7 @@ func (c *Client) readEvents(ch uint32, early []queuedFrame, frames <-chan queued
 	grant := func(n uint32) bool {
 		var b [4]byte
 		binary.LittleEndian.PutUint32(b[:], n)
-		return c.writeFrame(ch, FrameCredit, b[:]) == nil
+		return c.WriteFrame(ch, FrameCredit, b[:]) == nil
 	}
 	if !grant(window) {
 		_ = c.Close()
@@ -328,9 +328,10 @@ func (c *Client) dispatchJSON(line []byte, checkFramedUpgrade bool) bool {
 	return upgraded
 }
 
-func (c *Client) writeFrame(ch uint32, kind FrameKind, body []byte) error {
+// WriteFrame sends one frame on channel ch; frames from several goroutines do not interleave.
+func (c *Client) WriteFrame(ch uint32, kind FrameKind, body []byte) error {
 	c.writeMu.Lock()
-	err := writeRawFrame(c.wire, ch, kind, body)
+	err := WriteRawFrame(c.wire, ch, kind, body)
 	c.writeMu.Unlock()
 	if err != nil {
 		c.failWrite(err)
@@ -422,7 +423,7 @@ func (c *Client) Call(ctx context.Context, method string, params, out any) error
 		var raw []byte
 		raw, err = json.Marshal(msg)
 		if err == nil {
-			err = c.writeFrame(0, FrameData, raw)
+			err = c.WriteFrame(0, FrameData, raw)
 		}
 	} else {
 		c.writeMu.Lock()
@@ -700,7 +701,7 @@ func (c *Client) SendForced(ctx context.Context, addr, text string) (SendResult,
 	defer stream.Close()
 	payload := []byte("\x1b[200~" + text + "\x1b[201~\r")
 	if res.AutomaticInput {
-		if werr := c.writeFrame(stream.Channel(), FrameAutomaticInput, payload); werr != nil {
+		if werr := c.WriteFrame(stream.Channel(), FrameAutomaticInput, payload); werr != nil {
 			return SendResult{}, werr
 		}
 		return SendResult{}, nil

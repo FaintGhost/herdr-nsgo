@@ -67,7 +67,7 @@ Agent 种类由 `DetectHarnessKind`（[`chat_parser.go`](../chat_parser.go)）�
 ## 5. 其他
 
 - Claude 工作中的动画行（`claude_spinner.go`）：只用来显示“正在做什么”和耗时，不用来判断忙闲
-- Pi 的窗口标题前缀 `π`（`cleanSessionTitle`）会被去掉
+- Pi 的窗口标题前缀 `π`（`hc.CleanSessionTitle`）会被去掉
 - Claude 用的 `⏵ ⏴ ⏺ ⏸` 四个符号在手机字体里缺失，显示时换成 `▸ ◂ ● ‖`（`mapTerminalGlyph`）
 
 ## 测试覆盖情况

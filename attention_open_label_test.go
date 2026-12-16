@@ -3,16 +3,17 @@ package main
 import (
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
 func TestAttentionOpenLabel(t *testing.T) {
-	question := Terminal{State: "blocked", Status: &Status{State: "blocked", Kind: "question"}}
-	permission := Terminal{State: "blocked", Status: &Status{State: "blocked", Kind: "permission"}}
-	failed := Terminal{State: "error", Status: &Status{State: "error"}}
+	question := hc.Terminal{State: "blocked", Status: &hc.Status{State: "blocked", Kind: "question"}}
+	permission := hc.Terminal{State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission"}}
+	failed := hc.Terminal{State: "error", Status: &hc.Status{State: "error"}}
 	cases := []struct {
-		t      Terminal
+		t      hc.Terminal
 		inChat bool
 		want   string
 	}{

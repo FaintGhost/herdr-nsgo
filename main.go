@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
@@ -48,7 +49,7 @@ type uiController struct {
 	showNewSession  *core.Signal[bool]
 	failoverToastAt map[string]time.Time // CanonicalID -> last relay-fallback notice
 	showAddInstance *core.Signal[bool]
-	editingHost     *core.Signal[Host]
+	editingHost     *core.Signal[hc.Host]
 	suggestedFrom   *core.Signal[Suggestion] // the relay suggestion the add form was opened from
 	attachGen       atomic.Uint64
 	attachBusy      atomic.Uint64 // the attach generation with no answer yet, the deferred first attach included; 0 when none
@@ -97,7 +98,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		subPage:         core.NewSignal(cx, ""),
 		showNewSession:  core.NewSignal(cx, false),
 		showAddInstance: core.NewSignal(cx, false),
-		editingHost:     core.NewSignal(cx, Host{UseLocalKey: true}),
+		editingHost:     core.NewSignal(cx, hc.Host{UseLocalKey: true}),
 		suggestedFrom:   core.NewSignal(cx, Suggestion{}),
 		warmChats:       make(map[TermKey]*ChatSessionController),
 		warmPrefetch:    make(map[TermKey]prefetchedTranscript),
@@ -875,7 +876,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 			hydrated = chatCtrl.HydratePrefetch(pref)
 		}
 		if !hydrated && u.app.frameCacheOn.Get() && u.app.snapshots != nil {
-			var live *Terminal
+			var live *hc.Terminal
 			if u.app.pool.ClientFor(key.InstanceID) != nil {
 				if at, ok := u.app.FindTerminal(key); ok {
 					live = &at.Terminal
@@ -923,7 +924,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 			defer settled()
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
-			stream, res, err := client.Attach(ctx, AttachParams{
+			stream, res, err := client.Attach(ctx, hc.AttachParams{
 				Terminal:            attachAddr,
 				Observe:             obs,
 				ResizeNotifications: true,
@@ -935,7 +936,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 				if u.attachGen.Load() != gen {
 					return
 				}
-				if rpc, ok := errors.AsType[*RPCError](err); ok && rpc.Kind() == "not_found" {
+				if rpc, ok := errors.AsType[*hc.RPCError](err); ok && rpc.Kind() == "not_found" {
 					u.app.pool.RefreshInstance(attachKey.InstanceID)
 					u.app.post(func() {
 						if u.attachGen.Load() == gen && st.diag != nil {
@@ -947,7 +948,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 				// A finished terminal has no live stream; its last screen is all there is, and the
 				// session screen already says it ended, so no line is needed above it.
 				ended := false
-				if rpc, ok := errors.AsType[*RPCError](err); ok && rpc.Kind() == "finished" {
+				if rpc, ok := errors.AsType[*hc.RPCError](err); ok && rpc.Kind() == "finished" {
 					ended = true
 					st.SetDiag("")
 				} else {

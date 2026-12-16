@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
@@ -23,7 +24,7 @@ func (a *App) hostLabel(id string) string {
 }
 
 // trustedHostSubtitle is where a trusted host is and the day it was first seen.
-func trustedHostSubtitle(r TOFURecord, now time.Time) string {
+func trustedHostSubtitle(r hc.TOFURecord, now time.Time) string {
 	if r.FirstSeenMS <= 0 {
 		return r.Address
 	}
@@ -47,8 +48,8 @@ func (u *uiController) settingsHostsScreen(cx *core.Scope) core.Node {
 
 	list := core.Each(
 		a.tofuRecords.Get,
-		func(r TOFURecord) string { return r.HostID },
-		func(cx *core.Scope, item func() TOFURecord, idx func() int) core.Node {
+		func(r hc.TOFURecord) string { return r.HostID },
+		func(cx *core.Scope, item func() hc.TOFURecord, idx func() int) core.Node {
 			return core.View{Children: []core.Node{
 				core.Show{When: func() bool { return idx() > 0 }, Then: func(cx *core.Scope) core.Node { return InsetDivider(cx, a, 14) }},
 				settingsRow(cx, a, "host-row-"+item().HostID,

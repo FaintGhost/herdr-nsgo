@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -89,7 +90,7 @@ func TestExpandHome(t *testing.T) {
 }
 
 func TestRecentCwds(t *testing.T) {
-	terms := []Terminal{
+	terms := []hc.Terminal{
 		{Address: "t1", Cwd: "/Users/me/a", CreatedMS: 1},
 		{Address: "t2", Cwd: "/Users/me/b", CreatedMS: 3},
 		{Address: "t3", Cwd: "/Users/me/a", CreatedMS: 5},
@@ -124,7 +125,7 @@ func TestNewSessionRunParamsShellUsesHostDefaultShell(t *testing.T) {
 
 func TestNewSessionCwdSuggestions(t *testing.T) {
 	var calls atomic.Int32
-	b := &fakeTranscriptBackend{execHandler: func(_ string, p ExecParams) (ExecResult, error) {
+	b := &fakeTranscriptBackend{execHandler: func(_ string, p hc.ExecParams) (hc.ExecResult, error) {
 		calls.Add(1)
 		out := "/Users/me\n"
 		switch p.Env["HC_DIR"] {
@@ -133,7 +134,7 @@ func TestNewSessionCwdSuggestions(t *testing.T) {
 		case "~/workspace/":
 			out += "herdr\nnsgo\n"
 		}
-		return ExecResult{Code: new(int32(0)), Stdout: base64.StdEncoding.EncodeToString([]byte(out))}, nil
+		return hc.ExecResult{Code: new(int32(0)), Stdout: base64.StdEncoding.EncodeToString([]byte(out))}, nil
 	}}
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		app, node := testSeededApp(cx)

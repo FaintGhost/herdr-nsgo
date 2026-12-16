@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -168,9 +169,9 @@ func (s *askSim) press(step string) {
 // askCapture is one keys.py run against a real harness: the screen and status after each step.
 type askCapture struct {
 	Steps []struct {
-		Step   string  `json:"step"`
-		Status *Status `json:"status"`
-		Text   string  `json:"text"`
+		Step   string     `json:"step"`
+		Status *hc.Status `json:"status"`
+		Text   string     `json:"text"`
 	} `json:"steps"`
 }
 
@@ -279,7 +280,7 @@ func TestAskSimReplaysTheMeasuredDialogs(t *testing.T) {
 // askFrame is a screen the terminal shows and its status at that moment.
 type askFrame struct {
 	text   string
-	status *Status
+	status *hc.Status
 }
 
 // askFrames maps each dialog state a capture went through to the screen the harness showed.
@@ -300,8 +301,8 @@ func askFrames(t *testing.T, harness string, pq PendingQuestion, captures ...str
 	return frames
 }
 
-func blockedOnQuestion(app string) *Status {
-	return &Status{State: "blocked", Kind: "question", App: app}
+func blockedOnQuestion(app string) *hc.Status {
+	return &hc.Status{State: "blocked", Kind: "question", App: app}
 }
 
 // askTerminal is one machine whose terminal t1 runs a harness's question dialog: terminal.read
@@ -349,9 +350,9 @@ func startAskTerminalWith(t *testing.T, harness string, pq PendingQuestion, fram
 	done := make(chan struct{})
 	close(done)
 	h.app.pool.workers = map[string]*coreWorker{
-		"mac": {host: Host{ID: "mac", Label: "mac"}, client: NewClient(clientConn), cancel: func() {}, done: done},
+		"mac": {host: hc.Host{ID: "mac", Label: "mac"}, client: hc.NewClient(clientConn), cancel: func() {}, done: done},
 	}
-	h.app.SeedSnapshots([]InstanceSnapshot{{InstanceID: "mac", InstanceName: "mac", Online: true, Terminals: []Terminal{h.term()}}})
+	h.app.SeedSnapshots([]InstanceSnapshot{{InstanceID: "mac", InstanceName: "mac", Online: true, Terminals: []hc.Terminal{h.term()}}})
 	return h
 }
 
@@ -378,12 +379,12 @@ func (h *askTerminal) show(f *askFrame) {
 }
 
 // term is t1 as terminal.get reports it now.
-func (h *askTerminal) term() Terminal {
+func (h *askTerminal) term() hc.Terminal {
 	argv := []string{"claude"}
 	if h.harness != "claude" {
 		argv = []string{h.harness}
 	}
-	return Terminal{Address: "t1", State: "live", Cwd: "/repo", Status: h.current().status, Foreground: &Foreground{PID: 34488, Name: h.harness, Cwd: "/repo", Argv: argv}}
+	return hc.Terminal{Address: "t1", State: "live", Cwd: "/repo", Status: h.current().status, Foreground: &hc.Foreground{PID: 34488, Name: h.harness, Cwd: "/repo", Argv: argv}}
 }
 
 func (h *askTerminal) serve(conn net.Conn) {
@@ -711,15 +712,15 @@ func TestQuestionCardFallsBackToTheTerminal(t *testing.T) {
 	}})
 	for _, c := range []struct {
 		name, harness, payload, screen string
-		status                         *Status
+		status                         *hc.Status
 		pq                             *PendingQuestion
 	}{
 		{name: "options with previews", harness: "claude", payload: "p4_preview.json", screen: askqFixture(t, "askq-p4-100.screen.txt")},
 		{name: "dialog scrolled off a 40x18 terminal", harness: "claude", payload: "p1_single_cjk.json", screen: askqFixture(t, "askq-p1-40x18.screen.txt")},
 		{name: "transcript dropped an input over 16KB", harness: "claude", screen: p5, pq: &tooBig},
 		{name: "transcript asks another question", harness: "claude", payload: "p1_single_cjk.json", screen: p5},
-		{name: "terminal working", harness: "claude", payload: "p5_english.json", screen: p5, status: &Status{State: "working", App: "claude"}},
-		{name: "terminal blocked on a permission", harness: "claude", payload: "p5_english.json", screen: p5, status: &Status{State: "blocked", Kind: "permission", App: "claude"}},
+		{name: "terminal working", harness: "claude", payload: "p5_english.json", screen: p5, status: &hc.Status{State: "working", App: "claude"}},
+		{name: "terminal blocked on a permission", harness: "claude", payload: "p5_english.json", screen: p5, status: &hc.Status{State: "blocked", Kind: "permission", App: "claude"}},
 		{name: "harness never measured", harness: "codex", payload: "p5_english.json", screen: p5},
 	} {
 		t.Run(c.name, func(t *testing.T) {

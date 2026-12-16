@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/herdr/herdr-nsgo/locales"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
@@ -175,7 +176,7 @@ func toastDurationFor(kind toastKind, msg string) time.Duration {
 type App struct {
 	cx      *core.Scope
 	secrets SecretBackend
-	tofu    *TOFUStore
+	tofu    *hc.TOFUStore
 	// hostKeyAsked is the host keys already asked about in this run, by instance and fingerprint
 	// (raiseHostKeyAsks). UI thread only.
 	hostKeyAsked map[string]bool
@@ -212,12 +213,12 @@ type App struct {
 	sessionSort          *core.Signal[SessionSortMode]
 	manualSessionOrder   *core.Signal[[]string]
 	snippets             *core.Signal[[]Snippet]
-	tofuRecords          *core.Signal[[]TOFURecord]
-	pausedHosts          *core.Signal[[]Host]                          // machines turned off for now (Host.Enabled false)
-	routeViews           *core.Signal[map[string][]RouteView]          // each machine's routes by CoreID, refreshed every probe
-	discover             func(via string, m MachineView) (Host, error) // tests stand in for the relay lookup
-	testConn             func(Host) (HelloResult, int64, error)        // tests stand in for TestConnection's dial
-	relayExec            func(via string, p ExecParams) (ExecResult, error)
+	tofuRecords          *core.Signal[[]hc.TOFURecord]
+	pausedHosts          *core.Signal[[]hc.Host]                             // machines turned off for now (Host.Enabled false)
+	routeViews           *core.Signal[map[string][]RouteView]                // each machine's routes by CoreID, refreshed every probe
+	discover             func(via string, m hc.MachineView) (hc.Host, error) // tests stand in for the relay lookup
+	testConn             func(hc.Host) (hc.HelloResult, int64, error)        // tests stand in for TestConnection's dial
+	relayExec            func(via string, p hc.ExecParams) (hc.ExecResult, error)
 	localPubKey          *core.Signal[string]
 	localKeyTrouble      *core.Signal[string] // localKeyUnreadable and its kin, "" when the key is fine
 	toastMsg             *core.Signal[string]
@@ -236,15 +237,15 @@ type App struct {
 	conn       *core.Signal[string]
 	problem    *core.Signal[string]
 	coreName   *core.Signal[string]
-	terms      *core.Signal[[]Terminal]
-	machines   *core.Signal[[]MachineView]
+	terms      *core.Signal[[]hc.Terminal]
+	machines   *core.Signal[[]hc.MachineView]
 	texts      *core.Signal[map[string]string]
 	composes   *core.Signal[map[string]string]
 	chatImages *core.Signal[map[TermKey]chatImageDraft]
 	filter     *core.Signal[string]
 
 	mu                    sync.Mutex
-	hosts                 []Host
+	hosts                 []hc.Host
 	cachedSnaps           []InstanceSnapshot
 	homeCache             []InstanceSnapshot // the session list remembered from the last run, while cold-starting
 	cachedAgg             []AggregatedTerminal
@@ -317,8 +318,8 @@ func NewApp(cx *core.Scope) *App {
 		sessionSort:          core.NewSignal(cx, prefs.SessionSort),
 		manualSessionOrder:   core.NewSignalFunc(cx, append([]string(nil), prefs.ManualSessionOrder...), nil),
 		snippets:             core.NewSignalFunc(cx, loadSnippets(cx), nil),
-		tofuRecords:          core.NewSignalFunc(cx, []TOFURecord(nil), nil),
-		pausedHosts:          core.NewSignalFunc(cx, []Host(nil), nil),
+		tofuRecords:          core.NewSignalFunc(cx, []hc.TOFURecord(nil), nil),
+		pausedHosts:          core.NewSignalFunc(cx, []hc.Host(nil), nil),
 		routeViews:           core.NewSignalFunc(cx, map[string][]RouteView(nil), nil),
 		localPubKey:          core.NewSignal(cx, ""),
 		localKeyTrouble:      core.NewSignal(cx, ""),
@@ -343,8 +344,8 @@ func NewApp(cx *core.Scope) *App {
 		conn:       core.NewSignal(cx, stateOff),
 		problem:    core.NewSignal(cx, ""),
 		coreName:   core.NewSignal(cx, ""),
-		terms:      core.NewSignalFunc(cx, []Terminal(nil), nil),
-		machines:   core.NewSignalFunc(cx, []MachineView(nil), nil),
+		terms:      core.NewSignalFunc(cx, []hc.Terminal(nil), nil),
+		machines:   core.NewSignalFunc(cx, []hc.MachineView(nil), nil),
 		texts:      core.NewSignalFunc(cx, map[string]string{}, nil),
 		composes:   core.NewSignalFunc(cx, map[string]string{}, nil),
 		chatImages: core.NewSignalFunc(cx, map[TermKey]chatImageDraft{}, nil),
@@ -363,12 +364,12 @@ func NewApp(cx *core.Scope) *App {
 	})
 	a.ensureLocalKey()
 
-	a.pool = NewCorePool(func(ctx context.Context, h Host) (io.ReadWriteCloser, error) {
+	a.pool = NewCorePool(func(ctx context.Context, h hc.Host) (io.ReadWriteCloser, error) {
 		if dialHostForTest != nil {
 			return dialHostForTest(ctx, h)
 		}
 		resolved := a.resolveCredentials(h)
-		return DialWithTOFU(ctx, resolved, a.tofu)
+		return hc.DialWithTOFU(ctx, resolved, a.tofu)
 	}, func() {
 		a.syncPoolToSignals()
 	})
@@ -495,7 +496,7 @@ func (a *App) post(fn func()) {
 
 // dialHostForTest, when set, replaces the SSH dial of every machine, so a test can run the whole app
 // against a fake core over the real protocol.
-var dialHostForTest func(ctx context.Context, h Host) (io.ReadWriteCloser, error)
+var dialHostForTest func(ctx context.Context, h hc.Host) (io.ReadWriteCloser, error)
 
 // withColdStartCache returns live with each machine that is still connecting showing its sessions from
 // cached, the list remembered from the last run. still reports whether any machine shows remembered sessions.
@@ -536,8 +537,8 @@ func (a *App) syncPoolToSignals() {
 			a.persistHosts(learned)
 		}
 
-		var flatTerms []Terminal
-		var flatMachines []MachineView
+		var flatTerms []hc.Terminal
+		var flatMachines []hc.MachineView
 		connState := stateOff
 		problem := ""
 		coreName := ""
@@ -734,7 +735,7 @@ func (a *App) ensureLocalKey() {
 		return
 	}
 	if ok {
-		if pub, perr := publicKeyLine(priv); perr == nil {
+		if pub, perr := hc.PublicKeyLine(priv); perr == nil {
 			if pub != stored && a.cx != nil {
 				a.cx.Storage().SetItem(localPubKeyKey, pub)
 			}
@@ -742,7 +743,7 @@ func (a *App) ensureLocalKey() {
 			return
 		}
 	}
-	priv, pub, err := GenerateED25519Key()
+	priv, pub, err := hc.GenerateED25519Key()
 	if err != nil {
 		a.localKeyTrouble.Set(localKeyUnsaved)
 		return
@@ -785,7 +786,7 @@ func localKeyNotice(trouble string) string {
 
 // RegenerateLocalKey generates a fresh ed25519 keypair in SecretStore.
 func (a *App) RegenerateLocalKey() error {
-	priv, pub, err := GenerateED25519Key()
+	priv, pub, err := hc.GenerateED25519Key()
 	if err != nil {
 		return err
 	}
@@ -805,7 +806,7 @@ func (a *App) RegenerateLocalKey() error {
 func secretPassAccount(id string) string { return "herdr-nsgo.host." + id + ".pass" }
 func secretKeyAccount(id string) string  { return "herdr-nsgo.host." + id + ".key" }
 
-func (a *App) resolveCredentials(h Host) Host {
+func (a *App) resolveCredentials(h hc.Host) hc.Host {
 	out := h
 	id := h.EffectiveID()
 	if out.Key == "" {
@@ -829,7 +830,7 @@ func (a *App) resolveCredentials(h Host) Host {
 // ---------------------------------------------------------------------------
 // Hosts (multi-instance)
 
-func (a *App) loadHosts() []Host {
+func (a *App) loadHosts() []hc.Host {
 	if a.cx == nil {
 		return nil
 	}
@@ -840,7 +841,7 @@ func (a *App) loadHosts() []Host {
 		if !ok || raw == "" {
 			return nil
 		}
-		var legacy []Host
+		var legacy []hc.Host
 		if json.Unmarshal([]byte(raw), &legacy) != nil {
 			return nil
 		}
@@ -870,18 +871,18 @@ func (a *App) loadHosts() []Host {
 		}
 		return legacy
 	}
-	var out []Host
+	var out []hc.Host
 	if json.Unmarshal([]byte(raw), &out) != nil {
 		return nil
 	}
 	return out
 }
 
-func (a *App) persistHosts(hosts []Host) {
+func (a *App) persistHosts(hosts []hc.Host) {
 	if a.cx == nil {
 		return
 	}
-	sanitized := make([]Host, len(hosts))
+	sanitized := make([]hc.Host, len(hosts))
 	for i, h := range hosts {
 		h.Password = ""
 		h.Key = ""
@@ -893,14 +894,14 @@ func (a *App) persistHosts(hosts []Host) {
 }
 
 // Hosts returns the current saved instance configurations (without secrets).
-func (a *App) Hosts() []Host {
+func (a *App) Hosts() []hc.Host {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]Host(nil), a.hosts...)
+	return append([]hc.Host(nil), a.hosts...)
 }
 
 // SaveHost stores or updates an instance configuration, saving secrets in SecretStore.
-func (a *App) SaveHost(h Host) {
+func (a *App) SaveHost(h hc.Host) {
 	if h.ID == "" {
 		h.ID = h.EffectiveID()
 	}
@@ -926,7 +927,7 @@ func (a *App) SaveHost(h Host) {
 	meta.CredRev = time.Now().UnixNano()
 
 	a.mu.Lock()
-	kept := make([]Host, 0, len(a.hosts)+1)
+	kept := make([]hc.Host, 0, len(a.hosts)+1)
 	replaced := false
 	for _, old := range a.hosts {
 		if old.EffectiveID() == meta.ID {
@@ -1000,8 +1001,8 @@ func (a *App) sessionRoute(at AggregatedTerminal) routeLabel {
 }
 
 // pausedOf is the hosts turned off for now.
-func pausedOf(hosts []Host) []Host {
-	var out []Host
+func pausedOf(hosts []hc.Host) []hc.Host {
+	var out []hc.Host
 	for _, h := range hosts {
 		if !h.IsEnabled() {
 			out = append(out, h)
@@ -1014,7 +1015,7 @@ func pausedOf(hosts []Host) []Host {
 // relays through it; its record and credentials stay.
 func (a *App) SetHostEnabled(id string, on bool) {
 	a.mu.Lock()
-	kept := make([]Host, 0, len(a.hosts))
+	kept := make([]hc.Host, 0, len(a.hosts))
 	for _, h := range a.hosts {
 		if h.EffectiveID() == id {
 			v := on
@@ -1042,7 +1043,7 @@ func (a *App) RemoveHost(id string) {
 	a.cache.ForgetInstance(id)
 
 	a.mu.Lock()
-	kept := make([]Host, 0, len(a.hosts))
+	kept := make([]hc.Host, 0, len(a.hosts))
 	for _, old := range a.hosts {
 		if old.EffectiveID() != id {
 			kept = append(kept, old)
@@ -1071,17 +1072,17 @@ func (a *App) ForgetHost() {
 }
 
 // Host returns the first saved host (legacy helper).
-func (a *App) Host() Host {
+func (a *App) Host() hc.Host {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if len(a.hosts) == 0 {
-		return Host{}
+		return hc.Host{}
 	}
 	return a.hosts[0]
 }
 
 // TestConnection dials h once, verifies hello + TOFU (without mutating persistent TOFU store), and returns core info + latency.
-func (a *App) TestConnection(ctx context.Context, h Host) (HelloResult, int64, error) {
+func (a *App) TestConnection(ctx context.Context, h hc.Host) (hc.HelloResult, int64, error) {
 	hello, ms, _, err := a.TestConnectionKey(ctx, h)
 	return hello, ms, err
 }
@@ -1113,7 +1114,7 @@ func hostKeyFile(keyType string) string {
 // TestConnectionKey is TestConnection plus the host key the dial saw, so the form can show its
 // fingerprint and pin the saved host to it: the first real connection then has to present the key
 // the user was shown, not whichever one answers at that moment.
-func (a *App) TestConnectionKey(ctx context.Context, h Host) (HelloResult, int64, HostKeySeen, error) {
+func (a *App) TestConnectionKey(ctx context.Context, h hc.Host) (hc.HelloResult, int64, HostKeySeen, error) {
 	if a.testConn != nil {
 		hello, ms, err := a.testConn(h)
 		return hello, ms, HostKeySeen{}, err
@@ -1130,15 +1131,15 @@ func (a *App) TestConnectionKey(ctx context.Context, h Host) (HelloResult, int64
 		}
 		return HostKeySeen{Fingerprint: rec.Fingerprint, KeyType: rec.KeyType, Known: known}
 	}
-	rw, err := DialWithTOFU(ctx, resolved, tofu)
+	rw, err := hc.DialWithTOFU(ctx, resolved, tofu)
 	if err != nil {
-		return HelloResult{}, 0, seen(), err
+		return hc.HelloResult{}, 0, seen(), err
 	}
-	c := NewClient(rw)
+	c := hc.NewClient(rw)
 	defer c.Close()
 	hello, err := c.HelloFramed(ctx)
 	if err != nil {
-		return HelloResult{}, 0, seen(), err
+		return hc.HelloResult{}, 0, seen(), err
 	}
 	return hello, time.Since(start).Milliseconds(), seen(), nil
 }
@@ -1154,7 +1155,7 @@ func (a *App) ConfirmHostKey(instanceID, fingerprint string) bool {
 		if s.AskKey.Fingerprint == "" || s.AskKey.Fingerprint != fingerprint {
 			return false
 		}
-		a.tofu.Pin(TOFURecord{
+		a.tofu.Pin(hc.TOFURecord{
 			HostID:      instanceID,
 			Address:     s.AskKey.Address,
 			Fingerprint: s.AskKey.Fingerprint,
@@ -1347,9 +1348,9 @@ func (a *App) AggregatedAttention() []AggregatedTerminal {
 }
 
 // Attention keeps v0.1.0 compatibility for screens.go until Task 6.
-func (a *App) Attention() []Terminal {
+func (a *App) Attention() []hc.Terminal {
 	q := strings.ToLower(strings.TrimSpace(a.filter.Get()))
-	var out []Terminal
+	var out []hc.Terminal
 	for _, t := range a.terms.Get() {
 		if !t.NeedsYou() {
 			continue
@@ -1596,7 +1597,7 @@ func (a *App) canonicalForKeyLocked(key TermKey, snaps []InstanceSnapshot) strin
 	if cid := a.canonicalByKey[key]; cid != "" {
 		return cid
 	}
-	on, local := SplitMachineAddr(key.Addr)
+	on, local := hc.SplitMachineAddr(key.Addr)
 	if core := machineCore(snaps, key.InstanceID, on); core != "" && local != "" {
 		return core + "::" + local
 	}
@@ -1842,7 +1843,7 @@ func (a *App) ResolveRouteKey(key TermKey) (TermKey, AggregatedTerminal, bool) {
 
 // ResolveTransport returns the active *Client and exact wire terminal address to use for key,
 // automatically following direct <-> relay route migrations so client and address never mismatch.
-func (a *App) ResolveTransport(key TermKey) (*Client, string, TermKey) {
+func (a *App) ResolveTransport(key TermKey) (*hc.Client, string, TermKey) {
 	if a == nil {
 		return nil, key.Addr, key
 	}
@@ -1874,7 +1875,7 @@ func (a *App) ResolveTransport(key TermKey) (*Client, string, TermKey) {
 			return c, key.Addr, key
 		}
 		// Legacy suffix fallback if canonical ID was not yet populated (e.g. cold relay before machines loaded).
-		_, local := SplitMachineAddr(key.Addr)
+		_, local := hc.SplitMachineAddr(key.Addr)
 		if local != "" {
 			for _, it := range agg {
 				if it.Relayed && strings.HasSuffix(it.Key.Addr, "/"+local) {
@@ -1913,7 +1914,7 @@ func (a *App) FindTerminalSafe(key TermKey) (AggregatedTerminal, bool) {
 			return item, true
 		}
 	}
-	return AggregatedTerminal{Key: key, Terminal: Terminal{Address: key.Addr}}, false
+	return AggregatedTerminal{Key: key, Terminal: hc.Terminal{Address: key.Addr}}, false
 }
 
 // FindTerminal locates an AggregatedTerminal by TermKey (reactive on UI thread).
@@ -1923,17 +1924,17 @@ func (a *App) FindTerminal(key TermKey) (AggregatedTerminal, bool) {
 			return item, true
 		}
 	}
-	return AggregatedTerminal{Key: key, Terminal: Terminal{Address: key.Addr}}, false
+	return AggregatedTerminal{Key: key, Terminal: hc.Terminal{Address: key.Addr}}, false
 }
 
 // Terminal returns the first matching terminal by address (legacy helper).
-func (a *App) Terminal(addr string) (Terminal, bool) {
+func (a *App) Terminal(addr string) (hc.Terminal, bool) {
 	for _, t := range a.terms.Get() {
 		if t.Address == addr {
 			return t, true
 		}
 	}
-	return Terminal{Address: addr}, false
+	return hc.Terminal{Address: addr}, false
 }
 
 // ---------------------------------------------------------------------------
@@ -1951,7 +1952,7 @@ func (a *App) snapshotsSafe() ([]InstanceSnapshot, []AggregatedTerminal) {
 	return snaps, agg
 }
 
-func (a *App) clientForKey(key TermKey) *Client {
+func (a *App) clientForKey(key TermKey) *hc.Client {
 	c, _, _ := a.ResolveTransport(key)
 	return c
 }
@@ -2084,7 +2085,7 @@ func (a *App) instanceKnown(id string) bool {
 }
 
 // awaitTransport waits up to d for key's instance to be reachable again, off the UI thread.
-func (a *App) awaitTransport(key TermKey, d time.Duration) (*Client, string) {
+func (a *App) awaitTransport(key TermKey, d time.Duration) (*hc.Client, string) {
 	deadline := time.Now().Add(d)
 	for {
 		if c, addr, _ := a.ResolveTransport(key); c != nil {
@@ -2117,7 +2118,7 @@ func (a *App) PressTo(key TermKey, keys ...string) {
 // it and the transcript's pending question whenever either changes, so no read carries the question.
 type promptCacheEntry struct {
 	screen    string
-	term      Terminal          // t as it stood when the read began
+	term      hc.Terminal       // t as it stood when the read began
 	prompt    InteractivePrompt // the permission dialog on screen, when valid
 	valid     bool
 	checked   bool
@@ -2221,7 +2222,7 @@ func (a *App) ClearPromptCache(key TermKey) {
 // InspectPrompt asynchronously reads the visible TUI screen of a blocked terminal, deduplicated by
 // status signature and a 1.8s throttle window. A forced call, or one whose status differs from the
 // read in flight, starts a read that supersedes it.
-func (a *App) InspectPrompt(key TermKey, term Terminal, force bool) {
+func (a *App) InspectPrompt(key TermKey, term hc.Terminal, force bool) {
 	if a == nil || key == (TermKey{}) {
 		return
 	}
@@ -2418,7 +2419,7 @@ func (a *App) RemoveTerminal(key TermKey) {
 }
 
 // CreateTerminal runs a template or shell on instanceID (optionally on a remote machine via p.On).
-func (a *App) CreateTerminal(ctx context.Context, instanceID string, p RunParams) (TermKey, error) {
+func (a *App) CreateTerminal(ctx context.Context, instanceID string, p hc.RunParams) (TermKey, error) {
 	c := a.pool.ClientFor(instanceID)
 	if c == nil {
 		return TermKey{}, errors.New(tr().AppTargetOffline())
@@ -2971,19 +2972,19 @@ func (a *App) DeleteSnippet(id string) {
 // explain turns a failure into the line the UI shows: what happened, then
 // what to do about it. Never just "error".
 func explain(err error) string {
-	var re *RPCError
+	var re *hc.RPCError
 	if errors.As(err, &re) {
 		return rpcRemediation(re)
 	}
-	var mismatch *HostKeyMismatchError
+	var mismatch *hc.HostKeyMismatchError
 	if errors.As(err, &mismatch) {
 		return mismatch.Error()
 	}
-	var ask *HostKeyUnknownError
+	var ask *hc.HostKeyUnknownError
 	if errors.As(err, &ask) {
 		return ask.Error()
 	}
-	var exit *RemoteExitError
+	var exit *hc.RemoteExitError
 	if errors.As(err, &exit) {
 		if exit.Missing {
 			return tr().AppErrRemoteNoHc()
@@ -3027,7 +3028,7 @@ func explain(err error) string {
 
 // rpcRemediation is the "how to fix it" line a person reads under the failure.
 // Every kind names the repair, never the symptom alone.
-func rpcRemediation(e *RPCError) string {
+func rpcRemediation(e *hc.RPCError) string {
 	switch e.Data.Kind {
 	case "not_found":
 		return tr().AppRpcNotFound()

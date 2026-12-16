@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -32,12 +33,12 @@ func TestModelPickerLongListKeepsApplyPinnedInViewportAndSupportsSearch(t *testi
 		a, _ := testSeededApp(cx)
 		appRef = a
 		snaps := a.instances.Get()
-		snaps[1].Terminals = []Terminal{{
+		snaps[1].Terminals = []hc.Terminal{{
 			Address:    "t1",
 			Name:       "pi-work",
 			Cwd:        "/repo",
 			State:      "idle",
-			Foreground: &Foreground{PID: 400, Name: "pi", Cwd: "/repo"},
+			Foreground: &hc.Foreground{PID: 400, Name: "pi", Cwd: "/repo"},
 		}}
 		a.SeedSnapshots(snaps)
 		a.snapshots.SaveCatalog("mac", "pi", AgentCatalog{Models: models})

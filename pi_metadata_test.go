@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 func TestPiLongSessionReadsHeaderThinkingLevelAndModelContextWindow(t *testing.T) {
@@ -29,11 +31,11 @@ func TestPiLongSessionReadsHeaderThinkingLevelAndModelContextWindow(t *testing.T
 		terms: map[TermKey]AggregatedTerminal{
 			key: {
 				Key: key,
-				Terminal: Terminal{
+				Terminal: hc.Terminal{
 					Address:    "t5",
 					Cwd:        "/repo",
 					Argv:       []string{"pi", "--session", path},
-					Foreground: &Foreground{PID: 700, Name: "pi", Cwd: "/repo"},
+					Foreground: &hc.Foreground{PID: 700, Name: "pi", Cwd: "/repo"},
 				},
 			},
 		},

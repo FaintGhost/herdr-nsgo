@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // listDirsScript prints the remote $HOME on its first line, then the names of the subdirectories of
@@ -110,10 +112,10 @@ func expandHome(p, home string) string {
 
 // recentCwds lists the working directories of terminals on machine on ("" = the instance itself),
 // newest terminal first, without repeats.
-func recentCwds(terms []Terminal, on string) []string {
-	rows := make([]Terminal, 0, len(terms))
+func recentCwds(terms []hc.Terminal, on string) []string {
+	rows := make([]hc.Terminal, 0, len(terms))
 	for _, t := range terms {
-		if m, _ := SplitMachineAddr(t.Address); m == on && strings.TrimSpace(t.Cwd) != "" {
+		if m, _ := hc.SplitMachineAddr(t.Address); m == on && strings.TrimSpace(t.Cwd) != "" {
 			rows = append(rows, t)
 		}
 	}
@@ -184,7 +186,7 @@ func (c *cwdCompleter) list(ctx context.Context, inst, on, dir string) ([]string
 	if c.backend == nil {
 		return nil, errNoBackend
 	}
-	res, err := c.backend.MachineExec(ctx, inst, ExecParams{
+	res, err := c.backend.MachineExec(ctx, inst, hc.ExecParams{
 		Line:    listDirsScript,
 		On:      on,
 		Env:     map[string]string{"HC_DIR": dir},

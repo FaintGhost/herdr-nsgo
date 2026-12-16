@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -26,14 +27,14 @@ func testSSHPublicKey(t *testing.T) ssh.PublicKey {
 }
 
 func TestTOFUFirstConnectAndMismatchBlock(t *testing.T) {
-	store := NewMemoryTOFUStore()
+	store := hc.NewMemoryTOFUStore()
 	k1 := testSSHPublicKey(t)
 	k2 := testSSHPublicKey(t)
 	fp1 := ssh.FingerprintSHA256(k1)
 	fp2 := ssh.FingerprintSHA256(k2)
 	addr := &net.TCPAddr{IP: net.ParseIP("100.97.151.80"), Port: 22}
 
-	cb := NewTOFUCallback(store, "kr", "")
+	cb := hc.NewTOFUCallback(store, "kr", "")
 	// First connect trusts silently and records fingerprint.
 	if err := cb("100.97.151.80:22", addr, k1); err != nil {
 		t.Fatalf("first connect failed: %v", err)
@@ -47,7 +48,7 @@ func TestTOFUFirstConnectAndMismatchBlock(t *testing.T) {
 	}
 	// Changed key MUST hard-block with HostKeyMismatchError carrying old & new fingerprints.
 	err := cb("100.97.151.80:22", addr, k2)
-	var mismatch *HostKeyMismatchError
+	var mismatch *hc.HostKeyMismatchError
 	if !errors.As(err, &mismatch) {
 		t.Fatalf("expected *HostKeyMismatchError, got %v", err)
 	}
@@ -61,7 +62,7 @@ func TestTOFUFirstConnectAndMismatchBlock(t *testing.T) {
 	}
 
 	// QR pre-pinned fingerprint rejects a mismatched key on the VERY FIRST connect.
-	cbPinned := NewTOFUCallback(store, "mac-mini", fp1)
+	cbPinned := hc.NewTOFUCallback(store, "mac-mini", fp1)
 	if err := cbPinned("mac-mini:22", addr, k2); !errors.As(err, &mismatch) {
 		t.Fatalf("pre-pinned mismatch should return HostKeyMismatchError, got %v", err)
 	}
@@ -71,7 +72,7 @@ func TestTOFUFirstConnectAndMismatchBlock(t *testing.T) {
 }
 
 func TestGenerateED25519KeyParsesForSSH(t *testing.T) {
-	privPEM, pubLine, err := GenerateED25519Key()
+	privPEM, pubLine, err := hc.GenerateED25519Key()
 	if err != nil {
 		t.Fatalf("GenerateED25519Key: %v", err)
 	}
@@ -81,7 +82,7 @@ func TestGenerateED25519KeyParsesForSSH(t *testing.T) {
 	if !strings.HasPrefix(pubLine, "ssh-ed25519 ") {
 		t.Errorf("unexpected public key format: %q", pubLine)
 	}
-	cmd := AuthorizedKeysCommand(pubLine)
+	cmd := hc.AuthorizedKeysCommand(pubLine)
 	if !strings.Contains(cmd, "~/.ssh/authorized_keys") || !strings.Contains(cmd, pubLine) {
 		t.Errorf("unexpected authorized_keys command: %q", cmd)
 	}

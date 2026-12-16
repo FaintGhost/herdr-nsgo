@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -23,11 +24,11 @@ func TestLiveChatImageDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rw, err := dialLocal()
+	rw, err := hc.DialLocal()
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := NewClient(rw)
+	client := hc.NewClient(rw)
 	defer client.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	defer cancel()
@@ -41,7 +42,7 @@ for line in sys.stdin:
         path, _ = json.JSONDecoder().raw_decode(line.split('请读取附图文件 ', 1)[1])
         with open(sys.argv[1], 'ab') as out:
             out.write(pathlib.Path(path).read_bytes())`
-	run, err := client.Run(ctx, RunParams{Argv: []string{python, "-u", "-c", receiver, output}, NoNotify: true})
+	run, err := client.Run(ctx, hc.RunParams{Argv: []string{python, "-u", "-c", receiver, output}, NoNotify: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +57,7 @@ for line in sys.stdin:
 		a.SetTranscriptBackend(&fakeTranscriptBackend{})
 		// Keep the receiver independent of existing terminals and their session state.
 		snaps := a.instances.Get()
-		snaps[1].Terminals[0] = Terminal{Address: run.Address, Status: &Status{App: "pi", State: "idle"}}
+		snaps[1].Terminals[0] = hc.Terminal{Address: run.Address, Status: &hc.Status{App: "pi", State: "idle"}}
 		a.SeedSnapshots(snaps)
 		return root
 	}, nsgotest.Size(390, 844))

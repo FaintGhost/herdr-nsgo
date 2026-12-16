@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
@@ -311,9 +312,9 @@ func (s *SnapshotStore) SaveHome(snaps []InstanceSnapshot) {
 		cp.Problem = ""
 		cp.Carries = nil // a route choice holds only while its connections are up
 		if len(cp.Terminals) > 40 {
-			cp.Terminals = append([]Terminal(nil), cp.Terminals[:40]...)
+			cp.Terminals = append([]hc.Terminal(nil), cp.Terminals[:40]...)
 		} else {
-			cp.Terminals = append([]Terminal(nil), cp.Terminals...)
+			cp.Terminals = append([]hc.Terminal(nil), cp.Terminals...)
 		}
 		compact = append(compact, cp)
 	}

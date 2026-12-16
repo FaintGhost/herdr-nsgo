@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // badLink is the phone's end of a link that goes bad without the OS noticing: black-holed (what
@@ -70,15 +72,15 @@ func (s slowWrites) Write(p []byte) (int, error) {
 func hcAnswer(method string) (any, error) {
 	switch method {
 	case "events.subscribe":
-		return SubscribeResult{Seq: 1, Terminals: []Terminal{{Address: "t1", State: "idle"}}}, nil
+		return hc.SubscribeResult{Seq: 1, Terminals: []hc.Terminal{{Address: "t1", State: "idle"}}}, nil
 	case "terminal.list":
-		return ListResult{Terminals: []Terminal{{Address: "t1", State: "idle"}}}, nil
+		return hc.ListResult{Terminals: []hc.Terminal{{Address: "t1", State: "idle"}}}, nil
 	case "machine.list":
-		return MachineListResult{}, nil
+		return hc.MachineListResult{}, nil
 	case "templates.list":
-		return TemplatesResult{}, nil
+		return hc.TemplatesResult{}, nil
 	case "file.read":
-		return FileReadResult{Text: "x", First: 1, Last: 1, Lines: 1}, nil
+		return hc.FileReadResult{Text: "x", First: 1, Last: 1, Lines: 1}, nil
 	}
 	return map[string]any{}, nil
 }
@@ -109,11 +111,11 @@ func hcServer(t *testing.T, srv net.Conn, answer func(method string) (any, error
 		}
 		var mu sync.Mutex
 		for {
-			ch, kind, body, err := readRawFrame(br)
+			ch, kind, body, err := hc.ReadRawFrame(br)
 			if err != nil {
 				return
 			}
-			if ch != 0 || kind != FrameData {
+			if ch != 0 || kind != hc.FrameData {
 				continue
 			}
 			var req struct {
@@ -132,7 +134,7 @@ func hcServer(t *testing.T, srv net.Conn, answer func(method string) (any, error
 				}
 				out, _ := json.Marshal(msg)
 				mu.Lock()
-				_ = writeRawFrame(srv, 0, FrameData, out)
+				_ = hc.WriteRawFrame(srv, 0, hc.FrameData, out)
 				mu.Unlock()
 			}()
 		}
@@ -164,13 +166,13 @@ func waitUntil(t *testing.T, d time.Duration, what string, cond func() bool) {
 func linkPool(t *testing.T, deadAfter time.Duration, dial func(n int32) io.ReadWriteCloser) (*CorePool, *atomic.Int32) {
 	t.Helper()
 	dials := new(atomic.Int32)
-	pool := NewCorePool(func(context.Context, Host) (io.ReadWriteCloser, error) {
+	pool := NewCorePool(func(context.Context, hc.Host) (io.ReadWriteCloser, error) {
 		return dial(dials.Add(1)), nil
 	}, nil)
 	pool.linkDeadAfter = deadAfter
 	pool.probeLoopOff = true
 	t.Cleanup(pool.Close)
-	pool.SetHosts([]Host{{ID: "kr", Label: "kr", Target: "kr:22", User: "root"}})
+	pool.SetHosts([]hc.Host{{ID: "kr", Label: "kr", Target: "kr:22", User: "root"}})
 	waitUntil(t, 5*time.Second, "the instance to come online", func() bool { return instanceState(pool, "kr") == stateOnline })
 	return pool, dials
 }
@@ -197,7 +199,7 @@ func TestSilentLinkIsDroppedAndRedialed(t *testing.T) {
 	went := time.Now()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	_, err := pool.ClientFor("kr").FileRead(ctx, FileReadParams{Path: "/x", Limit: 1})
+	_, err := pool.ClientFor("kr").FileRead(ctx, hc.FileReadParams{Path: "/x", Limit: 1})
 	cancel()
 	if err == nil {
 		t.Fatal("a read over a silent link succeeded")
@@ -220,7 +222,7 @@ func TestStuckWriteIsDroppedAndRedialed(t *testing.T) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 		defer cancel()
-		_, err := pool.ClientFor("kr").FileRead(ctx, FileReadParams{Path: "/x", Limit: 1})
+		_, err := pool.ClientFor("kr").FileRead(ctx, hc.FileReadParams{Path: "/x", Limit: 1})
 		done <- err
 	}()
 	select {
@@ -233,7 +235,7 @@ func TestStuckWriteIsDroppedAndRedialed(t *testing.T) {
 }
 
 // keepsLink fails when the instance left its first link.
-func keepsLink(t *testing.T, pool *CorePool, dials *atomic.Int32, c *Client) {
+func keepsLink(t *testing.T, pool *CorePool, dials *atomic.Int32, c *hc.Client) {
 	t.Helper()
 	if s := instanceState(pool, "kr"); s != stateOnline || dials.Load() != 1 || pool.ClientFor("kr") != c {
 		t.Fatalf("a healthy slow link was dropped: state=%q dials=%d same client=%v", s, dials.Load(), pool.ClientFor("kr") == c)
@@ -255,7 +257,7 @@ func TestSlowAnswerKeepsTheLink(t *testing.T) {
 	c := pool.ClientFor("kr")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if _, err := c.FileRead(ctx, FileReadParams{Path: "/x", Limit: 1}); err != nil {
+	if _, err := c.FileRead(ctx, hc.FileReadParams{Path: "/x", Limit: 1}); err != nil {
 		t.Fatalf("a slow answer failed: %v", err)
 	}
 	keepsLink(t, pool, dials, c)
@@ -268,7 +270,7 @@ func TestLongReplyKeepsTheLink(t *testing.T) {
 		cli, srv := weakPipe(weakLink{RTT: 20 * time.Millisecond, BytesPS: 200_000})
 		hcServer(t, srv, func(method string) (any, error) {
 			if method == "file.read" {
-				return FileReadResult{Text: text, First: 1, Last: 1, Lines: 1}, nil
+				return hc.FileReadResult{Text: text, First: 1, Last: 1, Lines: 1}, nil
 			}
 			return hcAnswer(method)
 		})
@@ -278,7 +280,7 @@ func TestLongReplyKeepsTheLink(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	start := time.Now()
-	res, err := c.FileRead(ctx, FileReadParams{Path: "/x", Limit: 1})
+	res, err := c.FileRead(ctx, hc.FileReadParams{Path: "/x", Limit: 1})
 	if err != nil || len(res.Text) != len(text) {
 		t.Fatalf("a long reply failed: %d bytes, %v", len(res.Text), err)
 	}
@@ -295,7 +297,7 @@ func TestLongUploadKeepsTheLink(t *testing.T) {
 		cli, srv := net.Pipe()
 		hcServer(t, srv, func(method string) (any, error) {
 			if method == "terminal.put" {
-				return PutResult{Path: "/tmp/a.png", Bytes: len(data)}, nil
+				return hc.PutResult{Path: "/tmp/a.png", Bytes: len(data)}, nil
 			}
 			return hcAnswer(method)
 		})
@@ -318,7 +320,7 @@ func TestLongUploadKeepsTheLink(t *testing.T) {
 // A wake (resume, a network change, pull to refresh) must not close a link that is slow but
 // answers: on a 600ms link, a read in flight when the wake comes completes over the same link.
 func TestWakeKeepsASlowLink(t *testing.T) {
-	pool, dials := linkPool(t, defaultLinkDeadAfter, func(int32) io.ReadWriteCloser {
+	pool, dials := linkPool(t, hc.DefaultLinkDeadAfter, func(int32) io.ReadWriteCloser {
 		cli, srv := weakPipe(weakLink{RTT: 600 * time.Millisecond, BytesPS: 1e8})
 		hcServer(t, srv, nil)
 		return cli
@@ -328,7 +330,7 @@ func TestWakeKeepsASlowLink(t *testing.T) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_, err := c.FileRead(ctx, FileReadParams{Path: "/x", Limit: 1})
+		_, err := c.FileRead(ctx, hc.FileReadParams{Path: "/x", Limit: 1})
 		done <- err
 	}()
 	time.Sleep(50 * time.Millisecond)
@@ -362,7 +364,7 @@ func TestSlowHelloComesUp(t *testing.T) {
 	c := pool.ClientFor("kr")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if _, err := c.FileRead(ctx, FileReadParams{Path: "/x", Limit: 1}); err != nil {
+	if _, err := c.FileRead(ctx, hc.FileReadParams{Path: "/x", Limit: 1}); err != nil {
 		t.Fatalf("a read after a slow hello failed: %v", err)
 	}
 	keepsLink(t, pool, dials, c)

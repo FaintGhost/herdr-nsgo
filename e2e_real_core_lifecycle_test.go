@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -24,7 +25,7 @@ func TestE2ERealCoreLifecycle(t *testing.T) {
 	if os.Getenv("HERDR_TEST_E2E") != "1" {
 		t.Skip("set HERDR_TEST_E2E=1 to run against the local hc core")
 	}
-	hc, err := exec.LookPath("hc")
+	hcBin, err := exec.LookPath("hc")
 	if err != nil {
 		t.Skip("hc is not on PATH")
 	}
@@ -34,12 +35,12 @@ func TestE2ERealCoreLifecycle(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
-	dial := func() *Client {
-		rw, err := dialLocal()
+	dial := func() *hc.Client {
+		rw, err := hc.DialLocal()
 		if err != nil {
 			t.Fatal(err)
 		}
-		c := NewClient(rw)
+		c := hc.NewClient(rw)
 		if _, err := c.HelloFramed(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -59,7 +60,7 @@ func TestE2ERealCoreLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	tag := time.Now().UnixNano() % 1e6
 	shell := func(name string) string {
-		r, err := client.Run(ctx, RunParams{Argv: []string{bash, "--norc", "--noprofile", "-i"}, Cwd: dir, Name: fmt.Sprintf("e2e-%s-%d", name, tag), NoNotify: true})
+		r, err := client.Run(ctx, hc.RunParams{Argv: []string{bash, "--norc", "--noprofile", "-i"}, Cwd: dir, Name: fmt.Sprintf("e2e-%s-%d", name, tag), NoNotify: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -71,7 +72,7 @@ func TestE2ERealCoreLifecycle(t *testing.T) {
 	var app *App
 	var ui *uiController
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		hosts, _ := json.Marshal([]Host{{ID: "local", Label: "本机", Target: "local"}})
+		hosts, _ := json.Marshal([]hc.Host{{ID: "local", Label: "本机", Target: "local"}})
 		cx.Storage().SetItem(hostsKey, string(hosts))
 		a := NewApp(cx)
 		node, ctrl := rootWithController(cx, a)
@@ -152,7 +153,7 @@ func TestE2ERealCoreLifecycle(t *testing.T) {
 	h.WaitFor("id:session-row-local::"+delta, 10*time.Second)
 	h.Press("id:session-row-local::" + delta)
 	h.WaitFor("id:vt-surface", 5*time.Second)
-	if out, err := exec.Command(hc, "server", "restart").CombinedOutput(); err != nil {
+	if out, err := exec.Command(hcBin, "server", "restart").CombinedOutput(); err != nil {
 		t.Fatalf("hc server restart: %v\n%s", err, out)
 	}
 	_ = client.Close()

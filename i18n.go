@@ -4,6 +4,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/herdr/herdr-nsgo/locales"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
@@ -67,7 +68,7 @@ func tr() locales.Messages {
 
 // The connection layer's errors speak through the catalog (see Words).
 func init() {
-	Words = ErrorWords{
+	hc.Words = hc.ErrorWords{
 		HostKeyChanged: func(host, expected, got string) string { return tr().HomeHostKeyChanged(host, expected, got) },
 		HostKeyUnknown: func() string { return tr().HomeHostKeyAskProblem() },
 		KeyUnreadable:  func(err string) string { return tr().AppKeyUnreadable(err) },

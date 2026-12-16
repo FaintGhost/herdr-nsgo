@@ -9,18 +9,20 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 const desktopSpaceLabel = "herdr.space"
 
 // Space IDs are local to the owning core. Herdr chooses a separate tab for
 // each new terminal without a herdr.tab label. Never copy a sibling's tab.
-func desktopSpace(terms []Terminal, machine, cwd string) string {
+func desktopSpace(terms []hc.Terminal, machine, cwd string) string {
 	dir := path.Clean(cwd)
 	var space string
 	if cwd != "" {
 		for _, term := range terms {
-			on, _ := SplitMachineAddr(term.Address)
+			on, _ := hc.SplitMachineAddr(term.Address)
 			id := term.Labels[desktopSpaceLabel]
 			if machine != "" {
 				id = strings.TrimPrefix(id, machine+"/")
@@ -44,7 +46,7 @@ func desktopSpace(terms []Terminal, machine, cwd string) string {
 	return fmt.Sprintf("sp%x", digest[:16])
 }
 
-func (a *App) desktopTerms(instance string) []Terminal {
+func (a *App) desktopTerms(instance string) []hc.Terminal {
 	snaps, _ := a.snapshotsSafe()
 	for _, s := range snaps {
 		if s.InstanceID == instance {
@@ -56,7 +58,7 @@ func (a *App) desktopTerms(instance string) []Terminal {
 
 // Only user-created sessions opt into the desktop. Client.Run is also used
 // for background programs, which must not open a pane or gain keep.
-func desktopRunParams(p RunParams, terms []Terminal) RunParams {
+func desktopRunParams(p hc.RunParams, terms []hc.Terminal) hc.RunParams {
 	p.Keep = true
 	if p.Labels[desktopSpaceLabel] == "" {
 		labels := map[string]string{}
@@ -88,8 +90,8 @@ func (p desktopPane) contains(addr string) bool {
 	return false
 }
 
-func desktopHasPane(ctx context.Context, c *Client, addr string) (bool, error) {
-	machine, local := SplitMachineAddr(addr)
+func desktopHasPane(ctx context.Context, c *hc.Client, addr string) (bool, error) {
+	machine, local := hc.SplitMachineAddr(addr)
 	params := map[string]string{"name": "herdr-app"}
 	if machine != "" {
 		params["on"] = machine
@@ -123,13 +125,13 @@ func (a *App) addToDesktop(ctx context.Context, target AggregatedTerminal) (bool
 	if c == nil {
 		return false, errors.New(tr().SessionInstanceOfflineRetry())
 	}
-	readLive := func() (Terminal, error) {
+	readLive := func() (hc.Terminal, error) {
 		t, err := c.Get(ctx, key.Addr)
 		if err != nil {
-			return Terminal{}, err
+			return hc.Terminal{}, err
 		}
 		if t.Address != key.Addr || t.Finished() || t.CreatedMS != target.Terminal.CreatedMS {
-			return Terminal{}, errors.New(tr().SessionDesktopChangedOrEnded())
+			return hc.Terminal{}, errors.New(tr().SessionDesktopChangedOrEnded())
 		}
 		return t, nil
 	}
@@ -153,9 +155,9 @@ func (a *App) addToDesktop(ctx context.Context, target AggregatedTerminal) (bool
 	}
 	defer a.pool.RefreshInstance(key.InstanceID)
 	if t.Labels[desktopSpaceLabel] == "" {
-		machine, _ := SplitMachineAddr(key.Addr)
+		machine, _ := hc.SplitMachineAddr(key.Addr)
 		space := desktopSpace(a.desktopTerms(key.InstanceID), machine, t.CurrentDir())
-		var updated Terminal
+		var updated hc.Terminal
 		params := map[string]any{"terminal": key.Addr, "labels": map[string]string{desktopSpaceLabel: space}}
 		if err := c.Call(ctx, "terminal.label", params, &updated); err != nil {
 			return false, err
@@ -167,7 +169,7 @@ func (a *App) addToDesktop(ctx context.Context, target AggregatedTerminal) (bool
 	}
 	// A previous attempt may have set the space before losing the link.
 	if !t.Keep {
-		var kept Terminal
+		var kept hc.Terminal
 		params := map[string]any{"terminal": key.Addr, "keep": true}
 		if err := c.Call(ctx, "terminal.keep", params, &kept); err != nil {
 			return true, fmt.Errorf("%s%w", tr().SessionDesktopResumeFailed(), err)

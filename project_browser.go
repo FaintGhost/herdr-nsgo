@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -89,8 +90,8 @@ func loadProjectPage(ctx context.Context, b TranscriptBackend, t AggregatedTermi
 		}
 		argv = append(argv, "--", ".")
 	}
-	on, _ := SplitMachineAddr(t.Key.Addr)
-	out, err := b.MachineExec(ctx, t.Key.InstanceID, ExecParams{On: on, Cwd: cwd, Argv: argv, Timeout: 8})
+	on, _ := hc.SplitMachineAddr(t.Key.Addr)
+	out, err := b.MachineExec(ctx, t.Key.InstanceID, hc.ExecParams{On: on, Cwd: cwd, Argv: argv, Timeout: 8})
 	if err != nil {
 		return p, err
 	}
