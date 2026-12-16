@@ -64,7 +64,7 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 			a.observeDefault.Get, a.SetObserveDefault),
 	)
 
-	notifications := settingsGroup(cx, a, "notifications", tr().SettingsNotifications(),
+	notifyRows := []core.Node{
 		core.View{Children: []core.Node{
 			settingsToggleRow(cx, a, "settings-notify", tr().SettingsNotify(), tr().SettingsNotifyHint(),
 				a.notifyAlerts.Get, func(v bool) {
@@ -75,9 +75,22 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 				}),
 			settingsNotifyPrompt(cx, a),
 		}},
-		// The app raises these itself, so they stop when the system suspends it in the background.
-		settingsNote(cx, a, tr().SettingsNotifyBackgroundNote()),
-	)
+	}
+	if keepAliveAvailable() {
+		// Android can keep the app, and so its notifications, running in the background.
+		notifyRows = append(notifyRows, settingsToggleRowLive(cx, a, "settings-keep-alive", tr().SettingsKeepAlive(), a.keepAliveHint,
+			a.BackgroundKeepAlive, func(v bool) {
+				a.SetBackgroundKeepAlive(v)
+				if v {
+					// The service's own notification needs the permission too.
+					a.RequestNotificationPermissionIfNeeded(true)
+				}
+			}))
+	}
+	// The app raises these itself, so without the keep-alive they stop when the system suspends it
+	// in the background.
+	notifyRows = append(notifyRows, settingsNote(cx, a, tr().SettingsNotifyBackgroundNote()))
+	notifications := settingsGroup(cx, a, "notifications", tr().SettingsNotifications(), notifyRows...)
 
 	snippets := settingsGroup(cx, a, "snippets", tr().SettingsSnippets(),
 		settingsRow(cx, a, "settings-open-snippets",

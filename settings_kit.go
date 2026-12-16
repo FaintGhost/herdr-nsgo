@@ -131,6 +131,12 @@ func settingsToggleRow(cx *core.Scope, a *App, testID, title, subtitle string, c
 		ui.Switch{TestID: testID, Checked: checked, OnChange: onChange, Label: title}, nil)
 }
 
+// settingsToggleRowLive is a settingsToggleRow whose subtitle can change while it is on screen.
+func settingsToggleRowLive(cx *core.Scope, a *App, testID, title string, subtitle func() string, checked func() bool, onChange func(bool)) core.Node {
+	return settingsRow(cx, a, "", func() string { return title }, subtitle,
+		ui.Switch{TestID: testID, Checked: checked, OnChange: onChange, Label: title}, nil)
+}
+
 // settingsOption is one choice of a segmented control.
 type settingsOption struct {
 	TestID string

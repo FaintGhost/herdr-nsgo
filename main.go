@@ -198,6 +198,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 					wasBackground = false
 					inactiveSince = time.Time{}
 					app.RefreshNotificationPermission()
+					app.resumeKeepAlive()
 					didSync := app.OnForegroundResume(bg, away)
 					if chat := u.activeChat.Get(); chat != nil {
 						if didSync {

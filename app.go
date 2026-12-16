@@ -61,6 +61,9 @@ type AppPrefs struct {
 	ObserveDefault bool           `json:"observe_default"`
 	FrameCacheOn   bool           `json:"frame_cache_on"`
 	NotifyAlerts   bool           `json:"notify_alerts"`
+	// KeepAlive is Android's 后台保持连接: a foreground service keeps the links up after the
+	// person leaves the app (keep_alive.go). Off unless they switch it on.
+	KeepAlive bool `json:"keep_alive,omitempty"`
 	// AutoUpdate is the Android build's own 自动检查更新: there the app reads its appcast itself
 	// (self_update.go), so NSGo's updater preference does not apply. LastUpdateCheck is Unix seconds.
 	AutoUpdate         bool            `json:"auto_update"`
@@ -198,6 +201,9 @@ type App struct {
 	observeDefault       *core.Signal[bool]
 	frameCacheOn         *core.Signal[bool]
 	notifyAlerts         *core.Signal[bool]
+	keepAliveOn          *core.Signal[bool]
+	keepAliveProblem     *core.Signal[keepAliveProblem]
+	keepAlive            keepAlive
 	autoUpdate           *core.Signal[bool]
 	lastUpdateCheck      int64
 	notifPerm            *core.Signal[core.NotificationPermission]
@@ -301,6 +307,8 @@ func NewApp(cx *core.Scope) *App {
 		observeDefault:       core.NewSignal(cx, prefs.ObserveDefault),
 		frameCacheOn:         core.NewSignal(cx, prefs.FrameCacheOn),
 		notifyAlerts:         core.NewSignal(cx, prefs.NotifyAlerts),
+		keepAliveOn:          core.NewSignal(cx, prefs.KeepAlive),
+		keepAliveProblem:     core.NewSignal(cx, keepAliveFine),
 		autoUpdate:           core.NewSignal(cx, prefs.AutoUpdate),
 		lastUpdateCheck:      prefs.LastUpdateCheck,
 		notifPerm:            core.NewSignal(cx, core.NotificationsNotAsked),
@@ -514,6 +522,7 @@ func (a *App) syncPoolToSignals() {
 	a.post(func() {
 		snaps := a.pool.Snapshots()
 		a.raiseHostKeyAsks(snaps)
+		a.syncKeepAlive()
 		agg := AggregateTerminals(snaps)
 		a.mu.Lock()
 		learned, changed := learnCoreIDs(a.hosts, snaps)
@@ -2604,6 +2613,7 @@ func (a *App) savePrefs() {
 		ObserveDefault:     a.observeDefault.Get(),
 		FrameCacheOn:       a.frameCacheOn.Get(),
 		NotifyAlerts:       a.notifyAlerts.Get(),
+		KeepAlive:          a.keepAliveOn.Get(),
 		AutoUpdate:         a.autoUpdate.Get(),
 		LastUpdateCheck:    a.lastUpdateCheck,
 		DefaultSendMode:    a.defaultSendMode.Get(),
