@@ -46,13 +46,13 @@ func (p ThemePreset) Label() string {
 func (p ThemePreset) Desc() string {
 	switch p {
 	case PresetPaper:
-		return "纸墨暖调护眼"
+		return tr().SettingsPresetPaperDesc()
 	case PresetNordic:
-		return "北欧蓝灰冷静"
+		return tr().SettingsPresetNordicDesc()
 	case PresetEmerald:
-		return "翠绿极客工坊"
+		return tr().SettingsPresetEmeraldDesc()
 	default:
-		return "纯石墨极简"
+		return tr().SettingsPresetStudioDesc()
 	}
 }
 
@@ -729,42 +729,43 @@ func sRGBChannel(v float64) float64 {
 
 // TokenEntry describes one design token for runtime inspection on the Tokens gallery screen.
 type TokenEntry struct {
-	Group string
-	Name  string
-	Light string
-	Dark  string
-	Use   string
+	Group  string
+	Name   string
+	Light  string
+	Dark   string
+	Use    string
 	Swatch func(Palette, VTPalette) core.Color
 }
 
 // TokenCatalog returns the complete runtime Quiet Studio token catalog synced with theme.go & Spec §4.
 func TokenCatalog() []TokenEntry {
+	same := tr().SettingsTokenSameAsLight()
 	return []TokenEntry{
-		{"Surface", "--color-bg", "#f5f5f7", "#0d0d0f", "页面底色（纯石墨浅灰 / 深石墨）", func(p Palette, _ VTPalette) core.Color { return p.Bg }},
-		{"Surface", "--color-surface", "#ffffff", "#161619", "分组白卡、顶栏、抽屉主表面", func(p Palette, _ VTPalette) core.Color { return p.Surface }},
-		{"Surface", "--color-surface-raised", "#ebebf0", "#222226", "次级按钮、输入框、用户气泡、键帽", func(p Palette, _ VTPalette) core.Color { return p.SurfaceRaised }},
-		{"Surface", "--color-fill", "#dcdce3", "#2e2e34", "空闲圆点、禁用态、拖拽手柄", func(p Palette, _ VTPalette) core.Color { return p.Fill }},
-		{"Border", "--color-separator", "rgba(20,20,22,0.075)", "rgba(244,244,245,0.08)", "分组内 0.5px 内缩线与顶栏细线", func(p Palette, _ VTPalette) core.Color { return p.Separator }},
-		{"Border", "--color-border", "rgba(20,20,22,0.085)", "rgba(244,244,245,0.095)", "输入框、气泡与暗色卡片边界线", func(p Palette, _ VTPalette) core.Color { return p.Border }},
-		{"Glass", "--color-glass", "rgba(255,255,255,0.84)", "rgba(26,26,30,0.86)", "悬浮底栏与 Chat 悬浮输入器背景", func(p Palette, _ VTPalette) core.Color { return p.GlassSurface }},
-		{"Glass", "--color-glass-border", "rgba(20,20,22,0.09)", "rgba(244,244,245,0.11)", "悬浮底栏与输入器外描边", func(p Palette, _ VTPalette) core.Color { return p.GlassBorder }},
-		{"Glass", "--color-overlay", "rgba(20,20,22,0.34)", "rgba(0,0,0,0.56)", "底部抽屉遮罩层", func(p Palette, _ VTPalette) core.Color { return p.Overlay }},
-		{"Text", "--color-text", "#141416", "#f4f4f5", "主标题、会话名、正文", func(p Palette, _ VTPalette) core.Color { return p.Text }},
-		{"Text", "--color-text-secondary", "#52525b", "#a8a8b3", "状态摘要、次要说明、工具参数", func(p Palette, _ VTPalette) core.Color { return p.TextSecondary }},
-		{"Text", "--color-text-muted", "#686873", "#8b8b96", "分区标题、主机名、路径与时间", func(p Palette, _ VTPalette) core.Color { return p.TextMuted }},
-		{"Accent", "--color-accent", "#18181b", "#f4f4f5", "主操作按钮、选中胶囊与发送/停止圆键", func(p Palette, _ VTPalette) core.Color { return p.Accent }},
-		{"Accent", "--color-accent-fg", "#ffffff", "#111113", "主按钮内文字与图标", func(p Palette, _ VTPalette) core.Color { return p.AccentFg }},
-		{"Accent", "--color-accent-soft", "rgba(24,24,27,0.08)", "rgba(244,244,245,0.11)", "激活 Tab / 列表选中行背景", func(p Palette, _ VTPalette) core.Color { return p.AccentSoft }},
-		{"Semantic", "--color-running", "#0d7a5f", "#34d399", "运行中 / 实例在线唯一翡翠绿", func(p Palette, _ VTPalette) core.Color { return p.Running }},
-		{"Semantic", "--color-warn", "#a64b00", "#fbbf24", "需要你 / 权限审批 / 等待回答", func(p Palette, _ VTPalette) core.Color { return p.Warn }},
-		{"Semantic", "--color-danger", "#c81e1e", "#f87171", "报错、断连告警、拒绝与终止", func(p Palette, _ VTPalette) core.Color { return p.Danger }},
-		{"VT", "--color-vt-bg", "#fafafa", "#09090b", "VT 终端默认画布底色", func(_ Palette, vt VTPalette) core.Color { return vt.Bg }},
-		{"VT", "--color-vt-fg", "#141416", "#f4f4f5", "VT 终端前景文字", func(_ Palette, vt VTPalette) core.Color { return vt.Fg }},
-		{"VT", "--color-vt-accent", "#0d7a5f", "#34d399", "VT 终端绿色与光标强调", func(_ Palette, vt VTPalette) core.Color { return vt.Accent }},
-		{"Type", "--type-scale", "22 / 16 / 15 / 13 / 12px", "同左", "6 级字阶（用户气泡与 AI 回复统一 15px）", nil},
-		{"Space", "--space-grid", "4 / 8 / 12 / 16 / 20 / 24px", "同左", "严格 4px 间距网格（页边距 16，组间距 18）", nil},
-		{"Radius", "--radius-scale", "6 / 10 / 14 / 20 / 999px", "同左", "嵌套圆角（键帽 / 控件 / 分组卡 / 抽屉 / 胶囊）", nil},
-		{"Size", "--size-scale", "40 / 34 / 48 / 56 / 280 / 720px", "同左", "触控 / 键帽 / 顶栏 / 底栏&Rail / 侧栏 / 桌面Chat限宽", nil},
-		{"Motion", "--motion-curve", "140 / 240 / 300ms · (0.22,1,0.36,1)", "同左", "按压缩放 0.97 + 120fps Spring 预设", nil},
+		{"Surface", "--color-bg", "#f5f5f7", "#0d0d0f", tr().SettingsTokenUseBg(), func(p Palette, _ VTPalette) core.Color { return p.Bg }},
+		{"Surface", "--color-surface", "#ffffff", "#161619", tr().SettingsTokenUseSurface(), func(p Palette, _ VTPalette) core.Color { return p.Surface }},
+		{"Surface", "--color-surface-raised", "#ebebf0", "#222226", tr().SettingsTokenUseSurfaceRaised(), func(p Palette, _ VTPalette) core.Color { return p.SurfaceRaised }},
+		{"Surface", "--color-fill", "#dcdce3", "#2e2e34", tr().SettingsTokenUseFill(), func(p Palette, _ VTPalette) core.Color { return p.Fill }},
+		{"Border", "--color-separator", "rgba(20,20,22,0.075)", "rgba(244,244,245,0.08)", tr().SettingsTokenUseSeparator(), func(p Palette, _ VTPalette) core.Color { return p.Separator }},
+		{"Border", "--color-border", "rgba(20,20,22,0.085)", "rgba(244,244,245,0.095)", tr().SettingsTokenUseBorder(), func(p Palette, _ VTPalette) core.Color { return p.Border }},
+		{"Glass", "--color-glass", "rgba(255,255,255,0.84)", "rgba(26,26,30,0.86)", tr().SettingsTokenUseGlass(), func(p Palette, _ VTPalette) core.Color { return p.GlassSurface }},
+		{"Glass", "--color-glass-border", "rgba(20,20,22,0.09)", "rgba(244,244,245,0.11)", tr().SettingsTokenUseGlassBorder(), func(p Palette, _ VTPalette) core.Color { return p.GlassBorder }},
+		{"Glass", "--color-overlay", "rgba(20,20,22,0.34)", "rgba(0,0,0,0.56)", tr().SettingsTokenUseOverlay(), func(p Palette, _ VTPalette) core.Color { return p.Overlay }},
+		{"Text", "--color-text", "#141416", "#f4f4f5", tr().SettingsTokenUseText(), func(p Palette, _ VTPalette) core.Color { return p.Text }},
+		{"Text", "--color-text-secondary", "#52525b", "#a8a8b3", tr().SettingsTokenUseTextSecondary(), func(p Palette, _ VTPalette) core.Color { return p.TextSecondary }},
+		{"Text", "--color-text-muted", "#686873", "#8b8b96", tr().SettingsTokenUseTextMuted(), func(p Palette, _ VTPalette) core.Color { return p.TextMuted }},
+		{"Accent", "--color-accent", "#18181b", "#f4f4f5", tr().SettingsTokenUseAccent(), func(p Palette, _ VTPalette) core.Color { return p.Accent }},
+		{"Accent", "--color-accent-fg", "#ffffff", "#111113", tr().SettingsTokenUseAccentFg(), func(p Palette, _ VTPalette) core.Color { return p.AccentFg }},
+		{"Accent", "--color-accent-soft", "rgba(24,24,27,0.08)", "rgba(244,244,245,0.11)", tr().SettingsTokenUseAccentSoft(), func(p Palette, _ VTPalette) core.Color { return p.AccentSoft }},
+		{"Semantic", "--color-running", "#0d7a5f", "#34d399", tr().SettingsTokenUseRunning(), func(p Palette, _ VTPalette) core.Color { return p.Running }},
+		{"Semantic", "--color-warn", "#a64b00", "#fbbf24", tr().SettingsTokenUseWarn(), func(p Palette, _ VTPalette) core.Color { return p.Warn }},
+		{"Semantic", "--color-danger", "#c81e1e", "#f87171", tr().SettingsTokenUseDanger(), func(p Palette, _ VTPalette) core.Color { return p.Danger }},
+		{"VT", "--color-vt-bg", "#fafafa", "#09090b", tr().SettingsTokenUseVTBg(), func(_ Palette, vt VTPalette) core.Color { return vt.Bg }},
+		{"VT", "--color-vt-fg", "#141416", "#f4f4f5", tr().SettingsTokenUseVTFg(), func(_ Palette, vt VTPalette) core.Color { return vt.Fg }},
+		{"VT", "--color-vt-accent", "#0d7a5f", "#34d399", tr().SettingsTokenUseVTAccent(), func(_ Palette, vt VTPalette) core.Color { return vt.Accent }},
+		{"Type", "--type-scale", "22 / 16 / 15 / 13 / 12px", same, tr().SettingsTokenUseTypeScale(), nil},
+		{"Space", "--space-grid", "4 / 8 / 12 / 16 / 20 / 24px", same, tr().SettingsTokenUseSpaceGrid(), nil},
+		{"Radius", "--radius-scale", "6 / 10 / 14 / 20 / 999px", same, tr().SettingsTokenUseRadius(), nil},
+		{"Size", "--size-scale", "40 / 34 / 48 / 56 / 280 / 720px", same, tr().SettingsTokenUseSize(), nil},
+		{"Motion", "--motion-curve", "140 / 240 / 300ms · (0.22,1,0.36,1)", same, tr().SettingsTokenUseMotion(), nil},
 	}
 }

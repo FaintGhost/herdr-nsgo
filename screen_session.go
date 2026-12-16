@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,7 +18,7 @@ func attachmentStrip(a *App, key TermKey) core.Node {
 	draft := a.chatImages.Get()[key]
 	var children []core.Node
 	if draft.sending {
-		children = append(children, ui.Spinner{Size: 16, Label: "正在发送附件"})
+		children = append(children, ui.Spinner{Size: 16, Label: tr().SessionSendingAttachments()})
 	}
 	for i, file := range draft.files {
 		chip := chat.Attachment{Label: file.name}
@@ -25,9 +26,9 @@ func attachmentStrip(a *App, key TermKey) core.Node {
 			chip.Image = core.ImageSource{Data: file.data}
 		}
 		if !draft.sending {
-			chip.RemoveLabel = "移除附件"
+			chip.RemoveLabel = tr().SessionRemoveAttachment()
 			if len(draft.files) > 1 {
-				chip.RemoveLabel = fmt.Sprintf("移除附件 %d %s", i+1, file.name)
+				chip.RemoveLabel = tr().SessionRemoveAttachmentN(i+1, file.name)
 			}
 			chip.OnRemove = func() { a.removeChatAttachment(key, i) }
 		}
@@ -73,7 +74,7 @@ func terminalSearchControls(cx *core.Scope, a *App, current func() *SessionTermi
 					n := count()
 					st := current()
 					if n == 0 || st == nil {
-						return "无匹配"
+						return tr().SessionSearchNoMatch()
 					}
 					return fmt.Sprintf("%d/%d", min(st.searchIdx.Get()+1, n), n)
 				},
@@ -85,12 +86,12 @@ func terminalSearchControls(cx *core.Scope, a *App, current func() *SessionTermi
 				When: func() bool { return count() > 1 },
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{Style: core.Style{Direction: core.Row}, Children: []core.Node{
-						IconTap(cx, a, "search-prev-btn", "上一处匹配", iconChevronU, func() {
+						IconTap(cx, a, "search-prev-btn", tr().SessionSearchPrev(), iconChevronU, func() {
 							if st := current(); st != nil {
 								st.PrevSearchMatch()
 							}
 						}),
-						IconTap(cx, a, "search-next-btn", "下一处匹配", iconChevronD, func() {
+						IconTap(cx, a, "search-next-btn", tr().SessionSearchNext(), iconChevronD, func() {
 							if st := current(); st != nil {
 								st.NextSearchMatch()
 							}
@@ -400,7 +401,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				if ctrlArmed.Get() && now.Sub(lastCtrlTap) < 480*time.Millisecond {
 					ctrlLocked.Set(true)
 					ctrlArmed.Set(false)
-					a.notifyToast("Ctrl 已双击锁定（再点一次解除）")
+					a.notifyToast(tr().SessionCtrlLocked())
 					return
 				}
 				ctrlArmed.Set(!ctrlArmed.Get())
@@ -414,7 +415,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		{TestID: "keycap-enter", Label: "↵", OnPress: func() { sendKeyOrBytes("enter", []byte{'\r'}) }},
 		{
 			TestID: "keycap-rightclick",
-			Label:  "右键",
+			Label:  tr().SessionRightClick(),
 			Active: func() bool {
 				st := curST()
 				return st != nil && st.RightClickArmed()
@@ -425,9 +426,9 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					return
 				}
 				if st.ToggleRightClickArmed() {
-					a.notifyToast("已武装右键：点按终端任意位置呼出 herdr 菜单")
+					a.notifyToast(tr().SessionRightClickArmed())
 				} else {
-					a.notifyToast("已取消右键武装")
+					a.notifyToast(tr().SessionRightClickDisarmed())
 				}
 			},
 		},
@@ -449,13 +450,13 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 	route := core.NewMemo(cx, func() routeLabel { return a.sessionRoute(curTerm()) }).Get
 	var headerControls []core.Node
 	if showBack {
-		headerControls = append(headerControls, IconTap(cx, a, "session-back-btn", "返回", iconBack, u.closeSession))
+		headerControls = append(headerControls, IconTap(cx, a, "session-back-btn", tr().CommonBack(), iconBack, u.closeSession))
 	}
 	headerControls = append(headerControls, base.Button{
 		TestID: "session-switcher-btn",
 		LabelFunc: func() string {
 			r := route()
-			return "切换会话 · " + curTerm().Terminal.Label() + " · " + r.where + r.status
+			return tr().SessionSwitcherLabel(curTerm().Terminal.Label(), r.where+r.status)
 		},
 		OnPress: func(core.PressEvent) { showSwitcher.Set(true) },
 		Style: core.Style{
@@ -495,7 +496,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									return ui.Spinner{
 										TestID: "session-header-sync-spinner",
 										Size:   12,
-										Label:  "同步中",
+										Label:  tr().SessionSyncing(),
 									}
 								},
 								Else: func(cx *core.Scope) core.Node {
@@ -574,10 +575,10 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			}
 		},
 		Children: []core.Node{
-			sessionModeSegmentBtn(cx, a, "session-mode-chat", "聊天", isChatMode, func() {
+			sessionModeSegmentBtn(cx, a, "session-mode-chat", tr().SessionModeChat(), isChatMode, func() {
 				u.setSessionMode("chat")
 			}),
-			sessionModeSegmentBtn(cx, a, "session-mode-vt", "终端", func() bool { return !isChatMode() }, func() {
+			sessionModeSegmentBtn(cx, a, "session-mode-vt", tr().SessionModeTerminal(), func() bool { return !isChatMode() }, func() {
 				u.setSessionMode("vt")
 			}),
 		},
@@ -595,8 +596,8 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			AutoFocus:           focus,
 			OnCompositionChange: func(c core.Composition) { composing = c.Composing },
 			TestID:              "session-composer",
-			Label:               "发消息或指令",
-			Placeholder:         "发消息或指令…",
+			Label:               tr().SessionComposerLabel(),
+			Placeholder:         tr().SessionComposerPlaceholder(),
 			Multiline:           true,
 			SubmitBehavior:      core.SubmitBehaviorSubmit,
 			Value: func() string {
@@ -714,9 +715,9 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		selectorKey = curKey()
 		cx.DismissKeyboard()
 		if effort {
-			selector.Set("思考强度")
+			selector.Set("effort")
 		} else {
-			selector.Set("模型")
+			selector.Set("model")
 		}
 	}
 	sendOrInterruptNode := func(cx *core.Scope) core.Node {
@@ -735,7 +736,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				}
 				return base.Button{
 					TestID: "session-interrupt-btn",
-					Label:  "中断",
+					Label:  tr().SessionInterrupt(),
 					OnPress: func(core.PressEvent) {
 						playSelectionHaptic(cx)
 						a.InterruptTo(curKey())
@@ -761,7 +762,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				if !isChatMode() {
 					return base.Button{
 						TestID:  "session-send-btn",
-						Label:   "发送",
+						Label:   tr().SessionSend(),
 						OnPress: func(core.PressEvent) { playSelectionHaptic(cx); sendComposerText() },
 						Style: core.Style{
 							Width:          core.Pt(34),
@@ -781,7 +782,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				fly := newSendFlight(cx, sendFlights)
 				return base.Button{
 					TestID:   "session-send-btn",
-					Label:    "发送",
+					Label:    tr().SessionSend(),
 					Disabled: func() bool { return empty() && !justSent.Get() },
 					OnPress:  func(core.PressEvent) { sendComposerText() },
 					Style: core.Style{
@@ -875,7 +876,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		if catDef != "" {
 			return ShortModelLabel(catDef)
 		}
-		return "模型"
+		return tr().SessionModel()
 	}
 	activeEffortChipLabel := func() string {
 		if a.catalogRev != nil {
@@ -895,7 +896,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		if def := defaultEffortForKind(kind); def != "" {
 			return formatEffortChipLabel(def)
 		}
-		return "思考强度"
+		return tr().SessionEffort()
 	}
 	// composerMetaStrip shows the model, effort and context use as small glass chips just above the
 	// composer; swiping it up or down grows or shrinks the editor.
@@ -994,9 +995,9 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				Children: []core.Node{
 					core.Show{When: hasModels, Then: func(cx *core.Scope) core.Node {
 						return core.View{StyleFunc: chipStyle, Children: []core.Node{
-							seg("chat-model-selector", "模型", activeModelChipLabel, false),
+							seg("chat-model-selector", tr().SessionModel(), activeModelChipLabel, false),
 							chipText(func() string { return "·" }, muted),
-							seg("chat-effort-selector", "思考强度", activeEffortChipLabel, true),
+							seg("chat-effort-selector", tr().SessionEffort(), activeEffortChipLabel, true),
 							ui.Icon(lucide.ChevronDown, 12, muted),
 						}}
 					}},
@@ -1013,7 +1014,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							},
 							StyleFunc: chipStyle,
 							Children: []core.Node{chipText(func() string {
-								return fmt.Sprintf("上下文 %d%%", int(usage().Percent()+0.5))
+								return tr().SessionContextPercent(int(usage().Percent() + 0.5))
 							}, contextTint)},
 						}
 					}},
@@ -1080,7 +1081,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 						},
 						Children: append(headerControls,
 							modeSegmentPill,
-							IconTap(cx, a, "session-tools-btn", "更多工具", iconMore, func() { showTools.Set(true) }),
+							IconTap(cx, a, "session-tools-btn", tr().SessionMoreTools(), iconMore, func() { showTools.Set(true) }),
 						),
 					},
 				},
@@ -1108,9 +1109,9 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 								Children: []core.Node{
 									ui.Input{
 										TestID:      "session-search-input",
-										Label:       "搜索当前会话",
+										Label:       tr().SessionSearchSession(),
 										AutoFocus:   searchOpen.GetUntracked(),
-										Placeholder: "搜索当前会话",
+										Placeholder: tr().SessionSearchSession(),
 										Value: func() string {
 											if ch := searchChat(); ch != nil && ch.searchQuery != nil {
 												return ch.searchQuery.Get()
@@ -1151,7 +1152,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									return terminalSearchControls(cx, a, curST)
 								},
 							},
-							IconTap(cx, a, "session-search-close", "关闭搜索", iconClose, toggleSearch),
+							IconTap(cx, a, "session-search-close", tr().SessionCloseSearch(), iconClose, toggleSearch),
 						},
 					}
 				},
@@ -1194,7 +1195,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 											Padding:    core.Symmetric(Tokens.Space1, Tokens.PagePadX),
 										},
 										Children: []core.Node{
-											IconTap(cx, a, "subagent-chat-back", "返回会话", iconBack, u.closeSubagent),
+											IconTap(cx, a, "subagent-chat-back", tr().SessionBackToSession(), iconBack, u.closeSubagent),
 											core.Text{
 												Content:  sc().title,
 												MaxLines: 1,
@@ -1203,7 +1204,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 												},
 											},
 											core.Text{
-												Content: "子 agent · 只读",
+												Content: tr().SessionSubagentReadOnly(),
 												StyleFunc: func() core.Style {
 													return core.Style{FlexShrink: core.NoShrink, Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption}
 												},
@@ -1258,7 +1259,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 										func(targetKey TermKey) { u.openSession(cx, targetKey) },
 										func(replyText string) {
 											quotedText.Set(replyText)
-											a.notifyToast("已引用回复到输入框")
+											a.notifyToast(tr().SessionQuotedToComposer())
 										}, composerInset.Get,
 									)
 								},
@@ -1338,9 +1339,9 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									FilterPill(cx, a, "session-fit-toggle", func() string {
 										st := curST()
 										if st == nil || (st.observeSig != nil && st.observeSig.Get()) || (st.observeSig == nil && st.Observe()) {
-											return "观察"
+											return tr().SessionObserve()
 										}
-										return "已适配"
+										return tr().SessionFitted()
 									}, func() bool {
 										st := curST()
 										return st != nil && !st.Observe()
@@ -1352,9 +1353,9 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 										nextObserve := !st.Observe()
 										st.SetObserve(nextObserve, a.vtFontSize.Get())
 										if nextObserve {
-											a.notifyToast("已切换为观察模式")
+											a.notifyToast(tr().SessionSwitchedToObserve())
 										} else {
-											a.notifyToast("已适配窗口尺寸")
+											a.notifyToast(tr().SessionFittedToWindow())
 										}
 									}),
 								},
@@ -1372,7 +1373,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 										},
 										func(st *SessionTerminal) *SessionTerminal { return st },
 										func(cx *core.Scope, item func() *SessionTerminal, _ func() int) core.Node {
-											item().pickText = func(text string) { a.openTextPick(cx, "终端文字", text, true) }
+											item().pickText = func(text string) { a.openTextPick(cx, tr().SessionTerminalText(), text, true) }
 											return RenderSessionTerminalConfigured(
 												cx,
 												item(),
@@ -1409,7 +1410,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 													Bottom:   core.Pt(14),
 												},
 												Children: []core.Node{
-													ActionButton(cx, a, "vt-scroll-bottom-fab", "↓ 底部", ActionPrimary, func() {
+													ActionButton(cx, a, "vt-scroll-bottom-fab", tr().SessionScrollBottom(), ActionPrimary, func() {
 														if st := curST(); st != nil {
 															st.ScrollToBottom()
 														}
@@ -1502,8 +1503,10 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 												},
 												Children: []core.Node{
 													core.Text{
-														MaxLines:    1,
-														ContentFunc: func() string { return "引用: " + singleLineClip(plainQuotePreview(quotedText.Get()), 64) },
+														MaxLines: 1,
+														ContentFunc: func() string {
+															return tr().SessionQuotePreview(singleLineClip(plainQuotePreview(quotedText.Get()), 64))
+														},
 														StyleFunc: func() core.Style {
 															return core.Style{
 																FlexGrow:   1,
@@ -1561,12 +1564,12 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 										return core.View{
 											Style: core.Style{Direction: core.Row, AlignItems: core.AlignEnd, Gap: core.Points(2)},
 											Children: []core.Node{
-												ghost("session-upload-btn", "更多输入操作", lucide.Plus, 18, uploadAction),
+												ghost("session-upload-btn", tr().SessionMoreInput(), lucide.Plus, 18, uploadAction),
 												core.View{
 													Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 													Children: []core.Node{composerEditor},
 												},
-												ghost("composer-voice-btn", "语音输入", lucide.Mic, 16, func() {
+												ghost("composer-voice-btn", tr().SessionVoiceInput(), lucide.Mic, 16, func() {
 													playSelectionHaptic(cx)
 													showVoice.Set(curKey())
 												}),
@@ -1626,8 +1629,8 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									}
 								},
 								Children: []core.Node{
-									IconButton(cx, a, "session-upload-btn", "上传图片", iconImage, false, uploadAction),
-									IconButton(cx, a, "session-snippets-btn", "常用短语", iconSnippets, false, func() {
+									IconButton(cx, a, "session-upload-btn", tr().SessionUploadImage(), iconImage, false, uploadAction),
+									IconButton(cx, a, "session-snippets-btn", tr().SessionPhrases(), iconSnippets, false, func() {
 										showSnippets.Set(true)
 									}),
 									core.View{
@@ -1642,7 +1645,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				},
 			},
 			core.Show{When: func() bool { return selector.Get() != "" && selectorKey == curKey() && isChatMode() }, Then: func(cx *core.Scope) core.Node {
-				return mobileAgentPicker(cx, a, curTerm(), latestTranscriptModel(), selector.Get() == "思考强度", func() { selector.Set("") })
+				return mobileAgentPicker(cx, a, curTerm(), latestTranscriptModel(), selector.Get() == "effort", func() { selector.Set("") })
 			}},
 			// Quiet Studio Quick Session Switcher Sheet (grouped GroupCards: 需要你 -> 运行中 -> 空闲与在线)
 			core.Presence{
@@ -1756,13 +1759,13 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 						}
 						body = append(body, GroupCard(cx, a, "", rows))
 					}
-					appendGroup("需要你", waiting)
-					appendGroup("运行中", working)
-					appendGroup("空闲与在线", idle)
+					appendGroup(tr().SessionGroupNeedsYou(), waiting)
+					appendGroup(tr().SessionGroupRunning(), working)
+					appendGroup(tr().SessionGroupIdle(), idle)
 					if len(body) == 0 {
-						body = append(body, EmptyStateCard(cx, a, "暂无其他活跃会话", "你可以在首页新建 Claude / Codex 或终端会话。", "", "", nil))
+						body = append(body, EmptyStateCard(cx, a, tr().SessionSwitcherEmptyTitle(), tr().SessionSwitcherEmptyBody(), "", "", nil))
 					}
-					return SheetModal(cx, a, "sheet-session-switcher", "快速切换会话", "sheet-session-switcher-close", func() {
+					return SheetModal(cx, a, "sheet-session-switcher", tr().SessionSwitcherTitle(), "sheet-session-switcher-close", func() {
 						showSwitcher.Set(false)
 					}, body)
 				},
@@ -1770,19 +1773,19 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			core.Presence{When: func() bool { return showAttachments.Get() && attachmentKey == curKey() && isChatMode() }, Then: func(sheet *core.Scope) core.Node {
 				key := attachmentKey
 				close := func() { showAttachments.Set(false) }
-				expandLabel := "展开长文编辑"
+				expandLabel := tr().SessionExpandEditor()
 				if composerTall.Get() {
-					expandLabel = "收起长文编辑"
+					expandLabel = tr().SessionCollapseEditor()
 				}
-				return SheetModal(sheet, a, "sheet-attachments", "输入工具", "attachments-close", close, []core.Node{
+				return SheetModal(sheet, a, "sheet-attachments", tr().SessionInputTools(), "attachments-close", close, []core.Node{
 					GroupCard(sheet, a, "", []core.Node{
-						SheetListRow(sheet, a, "attachment-photo", "相册", "", lucide.Images(), false, false, func() { close(); pickPhoto(key, true) }),
+						SheetListRow(sheet, a, "attachment-photo", tr().SessionPhotoLibrary(), "", lucide.Images(), false, false, func() { close(); pickPhoto(key, true) }),
 						InsetDivider(sheet, a, 46),
-						SheetListRow(sheet, a, "attachment-camera", "拍照", "", lucide.Camera(), false, false, func() {
+						SheetListRow(sheet, a, "attachment-camera", tr().SessionTakePhoto(), "", lucide.Camera(), false, false, func() {
 							close()
 							cx.TakePhoto(core.PhotoOptions{MaxDimension: 2400}, func(f *core.PickedFile, err error) {
 								if err != nil {
-									a.notifyToast("无法拍照：" + err.Error())
+									a.notifyToast(tr().SessionCameraFailed(err.Error()))
 									return
 								}
 								if f != nil {
@@ -1791,7 +1794,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							})
 						}),
 						InsetDivider(sheet, a, 46),
-						SheetListRow(sheet, a, "attachment-clipboard", "剪贴板图片", "", lucide.Clipboard(), false, false, func() {
+						SheetListRow(sheet, a, "attachment-clipboard", tr().SessionClipboardImage(), "", lucide.Clipboard(), false, false, func() {
 							close()
 							cx.ReadClipboardImage(func(im core.ClipboardImage, ok bool, err error) {
 								if err != nil {
@@ -1799,14 +1802,14 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									return
 								}
 								if !ok {
-									a.notifyToast("剪贴板中没有图片")
+									a.notifyToast(tr().SessionClipboardNoImage())
 									return
 								}
 								a.attachChatImage(key, "clipboard.png", "image/png", im.PNG)
 							})
 						}),
 						InsetDivider(sheet, a, 46),
-						SheetListRow(sheet, a, "attachment-document", "选择文件", "", lucide.File(), false, false, func() {
+						SheetListRow(sheet, a, "attachment-document", tr().SessionChooseFile(), "", lucide.File(), false, false, func() {
 							close()
 							cx.PickFiles(core.PickFilesOptions{}, func(files []core.File, err error) {
 								if err != nil {
@@ -1831,7 +1834,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 						}),
 					}),
 					GroupCard(sheet, a, "", []core.Node{
-						SheetListRow(sheet, a, "session-snippets-btn", "语音与常用短语", "", lucide.TextQuote(), false, true, func() { close(); showSnippets.Set(true) }),
+						SheetListRow(sheet, a, "session-snippets-btn", tr().SessionVoiceAndPhrases(), "", lucide.TextQuote(), false, true, func() { close(); showSnippets.Set(true) }),
 						InsetDivider(sheet, a, 46),
 						SheetListRow(sheet, a, "session-expand-composer-btn", expandLabel, "", lucide.Maximize2(), false, false, func() { close(); animateSpringLayout(cx); composerTall.Set(!composerTall.Get()) }),
 					}),
@@ -1847,11 +1850,11 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			core.Presence{
 				When: showSnippets.Get,
 				Then: func(cx *core.Scope) core.Node {
-					return SheetModal(cx, a, "sheet-snippets", "语音与常用短语", "sheet-snippets-close", func() {
+					return SheetModal(cx, a, "sheet-snippets", tr().SessionVoiceAndPhrases(), "sheet-snippets-close", func() {
 						showSnippets.Set(false)
 					}, []core.Node{
 						GroupCard(cx, a, "", []core.Node{
-							SheetListRow(cx, a, "start-dictation", "语音输入", "", iconMic, false, true, func() { showSnippets.Set(false); showVoice.Set(curKey()) }),
+							SheetListRow(cx, a, "start-dictation", tr().SessionVoiceInput(), "", iconMic, false, true, func() { showSnippets.Set(false); showVoice.Set(curKey()) }),
 						}),
 						GroupCard(cx, a, "", []core.Node{
 							core.Each(
@@ -1891,7 +1894,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 														}
 														st := curST()
 														if st == nil || !st.Attached() {
-															a.notifyToast("终端尚未接入")
+															a.notifyToast(tr().SessionTerminalNotAttached())
 															return
 														}
 														if err := st.SendInput(seq, a.vtFontSize.Get()); err != nil {
@@ -1947,7 +1950,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 						links = st.Screen().ExtractLinks()
 					}
 					primaryRows := []core.Node{
-						SheetListRow(cx, a, "session-search-btn", "搜索当前会话", "", iconSearch, false, false, func() {
+						SheetListRow(cx, a, "session-search-btn", tr().SessionSearchSession(), "", iconSearch, false, false, func() {
 							showTools.Set(false)
 							toggleSearch()
 						}),
@@ -1958,7 +1961,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							return t.Address != "" && !t.Finished() && (t.Labels[desktopSpaceLabel] == "" || !t.Keep)
 						},
 						Then: func(cx *core.Scope) core.Node {
-							return core.Group{InsetDivider(cx, a, 46), SheetListRow(cx, a, "tool-show-desktop", "在电脑端 Herdr 中显示", "", iconPanels, false, false, func() {
+							return core.Group{InsetDivider(cx, a, 46), SheetListRow(cx, a, "tool-show-desktop", tr().SessionShowOnDesktop(), "", iconPanels, false, false, func() {
 								target := curTerm()
 								showTools.Set(false)
 								a.showOnDesktop(target)
@@ -1968,23 +1971,23 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					if on, _ := SplitMachineAddr(curKey().Addr); on == "" {
 						primaryRows = append(primaryRows,
 							InsetDivider(cx, a, 46),
-							SheetListRow(cx, a, "tool-preview", "预览主机网页", "", iconGlobe, false, true, func() { showTools.Set(false); previewKey.Set(curKey()) }),
+							SheetListRow(cx, a, "tool-preview", tr().SessionPreviewHostPage(), "", iconGlobe, false, true, func() { showTools.Set(false); previewKey.Set(curKey()) }),
 						)
 					}
 					primaryRows = append(primaryRows,
 						InsetDivider(cx, a, 46),
-						SheetListRow(cx, a, "tool-project", "会话文件与 Git 差异", "", iconFolderGt, false, true, func() { showTools.Set(false); projectKey.Set(curKey()) }),
+						SheetListRow(cx, a, "tool-project", tr().SessionFilesAndDiff(), "", iconFolderGt, false, true, func() { showTools.Set(false); projectKey.Set(curKey()) }),
 						InsetDivider(cx, a, 46),
-						SheetListRow(cx, a, "tool-copy-text", "复制终端屏幕文字", "", iconCopy, false, false, func() {
+						SheetListRow(cx, a, "tool-copy-text", tr().SessionCopyScreenText(), "", iconCopy, false, false, func() {
 							if st := curST(); st != nil && cx != nil {
 								clean := StripHerdrScrollbar(st.Screen().PlainText())
 								cx.SetClipboard(clean)
-								a.notifyToast("已复制终端屏幕文字")
+								a.notifyToast(tr().SessionCopiedScreenText())
 							}
 							showTools.Set(false)
 						}),
 						InsetDivider(cx, a, 46),
-						SheetListRow(cx, a, "tool-pick-file", "上传本地文件到工作目录", "", iconUpload, false, false, func() {
+						SheetListRow(cx, a, "tool-pick-file", tr().SessionUploadToWorkdir(), "", iconUpload, false, false, func() {
 							showTools.Set(false)
 							if cx == nil {
 								return
@@ -1995,12 +1998,12 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 								}
 								f := files[0]
 								if f.Path == "" {
-									a.notifyToast("无法读取所选文件路径")
+									a.notifyToast(tr().SessionFilePathUnreadable())
 									return
 								}
 								data, rerr := os.ReadFile(f.Path)
 								if rerr != nil {
-									a.notifyToast("读取文件失败：" + rerr.Error())
+									a.notifyToast(tr().SessionReadFileFailed(rerr.Error()))
 									return
 								}
 								a.UploadFileTo(curKey(), f.Name, data)
@@ -2012,7 +2015,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					var dangerRows []core.Node
 					if cur := curTerm().Terminal; cur.Finished() {
 						dangerRows = []core.Node{
-							SheetListRow(cx, a, "tool-rm", "移除已结束的终端", "", iconTrash, true, false, func() {
+							SheetListRow(cx, a, "tool-rm", tr().SessionRemoveEnded(), "", iconTrash, true, false, func() {
 								a.RemoveTerminal(curKey())
 								showTools.Set(false)
 								u.closeSession()
@@ -2020,23 +2023,23 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 						}
 					} else {
 						dangerRows = []core.Node{
-							SheetListRow(cx, a, "tool-interrupt", "中断当前操作", "", iconStop, false, false, func() {
+							SheetListRow(cx, a, "tool-interrupt", tr().SessionInterruptCurrent(), "", iconStop, false, false, func() {
 								a.InterruptTo(curKey())
 								showTools.Set(false)
 							}),
 							InsetDivider(cx, a, 46),
-							SheetListRow(cx, a, "tool-kill", "结束终端…", "", iconOctagonX, true, false, func() {
+							SheetListRow(cx, a, "tool-kill", tr().SessionKillTerminalMenu(), "", iconOctagonX, true, false, func() {
 								key, name := curKey(), curTerm().Terminal.Label()
 								showTools.Set(false)
 								if cx == nil {
 									return
 								}
 								cx.ShowAlert(core.AlertConfig{
-									Title:   "结束「" + name + "」？",
-									Message: "终端里正在运行的程序会被关闭，这一步无法撤销。",
+									Title:   tr().SessionKillTitle(name),
+									Message: tr().SessionKillMessage(),
 									Actions: []core.AlertAction{
-										{Label: "结束终端", Role: core.AlertDestructive},
-										{Label: "取消", Role: core.AlertCancel},
+										{Label: tr().SessionKillTerminal(), Role: core.AlertDestructive},
+										{Label: tr().CommonCancel(), Role: core.AlertCancel},
 									},
 									Cancelable: true,
 								}, func(i int) {
@@ -2052,7 +2055,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 						GroupCard(cx, a, "", dangerRows),
 					}
 					if len(links) > 0 {
-						body = append(body, SectionHeader(cx, a, func() string { return "识别到的链接与路径" }, nil))
+						body = append(body, SectionHeader(cx, a, func() string { return tr().SessionLinksAndPaths() }, nil))
 						var linkRows []core.Node
 						for i, l := range links {
 							if i > 0 {
@@ -2070,14 +2073,14 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									}
 								} else if cx != nil {
 									cx.SetClipboard(link)
-									a.notifyToast("已复制路径：" + link)
+									a.notifyToast(tr().SessionCopiedPath(link))
 								}
 								showTools.Set(false)
 							}))
 						}
 						body = append(body, GroupCard(cx, a, "", linkRows))
 					}
-					return SheetModal(cx, a, "sheet-session-tools", "会话工具与链接", "sheet-session-tools-close", func() {
+					return SheetModal(cx, a, "sheet-session-tools", tr().SessionToolsTitle(), "sheet-session-tools-close", func() {
 						showTools.Set(false)
 					}, body)
 				},
@@ -2181,11 +2184,11 @@ func sessionEndedBar(cx *core.Scope, a *App, term func() Terminal, onRemove func
 		t := term()
 		switch {
 		case t.ExitCode != nil && *t.ExitCode == 0:
-			return "程序正常退出，不能再输入。"
+			return tr().SessionExitedOk()
 		case t.ExitCode != nil:
-			return fmt.Sprintf("程序退出，退出码 %d，不能再输入。", *t.ExitCode)
+			return tr().SessionExitedCode(strconv.Itoa(*t.ExitCode))
 		default:
-			return "程序已经结束，不能再输入。"
+			return tr().SessionExitedEnded()
 		}
 	}
 	return core.View{
@@ -2207,7 +2210,7 @@ func sessionEndedBar(cx *core.Scope, a *App, term func() Terminal, onRemove func
 			core.View{
 				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: core.Points(2)},
 				Children: []core.Node{
-					core.Text{Content: "终端已结束", StyleFunc: func() core.Style {
+					core.Text{Content: tr().SessionTerminalEnded(), StyleFunc: func() core.Style {
 						return core.Style{Color: a.paletteOf(cx).Text, FontSize: Tokens.FontBody, FontWeight: core.FontWeightSemibold}
 					}},
 					core.Text{ContentFunc: detail, StyleFunc: func() core.Style {
@@ -2215,7 +2218,7 @@ func sessionEndedBar(cx *core.Scope, a *App, term func() Terminal, onRemove func
 					}},
 				},
 			},
-			ActionButton(cx, a, "session-ended-remove", "移除", ActionSecondary, func() {
+			ActionButton(cx, a, "session-ended-remove", tr().SessionRemove(), ActionSecondary, func() {
 				playSelectionHaptic(cx)
 				onRemove()
 			}),

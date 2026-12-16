@@ -2,7 +2,6 @@ package main
 
 import (
 	"regexp"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -34,15 +33,15 @@ func taskNoticeField(block, tag string) string {
 func taskNoticeStatus(status string) string {
 	switch strings.ToLower(strings.TrimSpace(status)) {
 	case "completed", "complete", "done", "success", "succeeded":
-		return "已完成"
+		return tr().AgentTaskStatusDone()
 	case "failed", "error", "errored":
-		return "失败"
+		return tr().AgentTaskStatusFailed()
 	case "killed", "stopped", "cancelled", "canceled", "aborted":
-		return "已停止"
+		return tr().AgentTaskStatusStopped()
 	case "running", "in_progress", "pending":
-		return "进行中"
+		return tr().AgentTaskStatusRunning()
 	case "":
-		return "有更新"
+		return tr().AgentTaskStatusUpdated()
 	}
 	return status
 }
@@ -72,9 +71,9 @@ func readTaskNotifications(s string) (body, label string, ok bool) {
 		head := taskNoticeField(b, "summary")
 		if head == "" {
 			if id := taskNoticeField(b, "task-id"); id != "" {
-				head = "任务 " + id
+				head = tr().AgentTaskNamed(id)
 			} else {
-				head = "后台任务"
+				head = tr().AgentBackgroundTask()
 			}
 		}
 		part := head
@@ -98,9 +97,10 @@ func readTaskNotifications(s string) (body, label string, ok bool) {
 		parts = append(parts, strings.Join(extra, "\n"))
 	}
 	if len(blocks) == 1 {
-		label = nonEmpty(kinds[0], "后台任务") + " · " + statuses[0]
+		label = nonEmpty(kinds[0], tr().AgentBackgroundTask()) + " · " + statuses[0]
 	} else {
-		label = strconv.Itoa(len(blocks)) + " 个后台任务有更新"
+		label = tr().AgentTaskUpdates(len(blocks))
+
 	}
 	return strings.Join(parts, "\n\n"), label, true
 }

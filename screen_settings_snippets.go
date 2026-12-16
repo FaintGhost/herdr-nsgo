@@ -42,38 +42,38 @@ func (u *uiController) settingsSnippetsScreen(cx *core.Scope) core.Node {
 	return core.View{
 		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 		Children: []core.Node{
-			settingsSubpage(cx, a, "snippets", "常用短语", func() { u.subPage.Set("settings") },
-				IconTap(cx, a, "snippets-add-btn", "添加短语", iconPlus, func() { edit(Snippet{}) }),
+			settingsSubpage(cx, a, "snippets", tr().SettingsSnippets(), func() { u.subPage.Set("settings") },
+				IconTap(cx, a, "snippets-add-btn", tr().SettingsSnippetAdd(), iconPlus, func() { edit(Snippet{}) }),
 				core.View{Style: core.Style{Gap: Tokens.Space2}, Children: []core.Node{
 					core.Show{
 						When: func() bool { return len(a.snippets.Get()) > 0 },
 						Then: func(cx *core.Scope) core.Node { return GroupCard(cx, a, "", []core.Node{list}) },
 						Else: func(cx *core.Scope) core.Node {
-							return EmptyStateCard(cx, a, "还没有常用短语", "点右上角的 + 添加一条。", "", "", nil)
+							return EmptyStateCard(cx, a, tr().SettingsSnippetsEmpty(), tr().SettingsSnippetsEmptyHint(), "", "", nil)
 						},
 					},
-					settingsNote(cx, a, "在聊天输入框上方的短语栏里点一下就发送。"),
+					settingsNote(cx, a, tr().SettingsSnippetsNote()),
 				}},
 			),
 			core.Presence{When: editing.Get, Then: func(cx *core.Scope) core.Node {
-				title := "添加短语"
+				title := tr().SettingsSnippetAdd()
 				if editID != "" {
-					title = "编辑短语"
+					title = tr().SettingsSnippetEdit()
 				}
 				body := []core.Node{
-					settingsField(cx, a, "snippet-label-input", "名称", "例如 跑测试", false, label.Get, label.Set),
-					settingsField(cx, a, "snippet-text-input", "发送的内容（文字、命令或按键，如 C-b）", "git status", true, text.Get, text.Set),
+					settingsField(cx, a, "snippet-label-input", tr().SettingsSnippetName(), tr().SettingsSnippetNamePlaceholder(), false, label.Get, label.Set),
+					settingsField(cx, a, "snippet-text-input", tr().SettingsSnippetText(), "git status", true, text.Get, text.Set),
 					GroupCard(cx, a, "", []core.Node{
-						settingsToggleRow(cx, a, "snippet-binding", "作为按键发送", "按 C-b、S-t 这类按键组合发给终端", binding.Get, binding.Set),
+						settingsToggleRow(cx, a, "snippet-binding", tr().SettingsSnippetAsKeys(), tr().SettingsSnippetAsKeysHint(), binding.Get, binding.Set),
 					}),
-					ActionButton(cx, a, "snippet-save-btn", "保存", ActionPrimary, func() {
+					ActionButton(cx, a, "snippet-save-btn", tr().CommonSave(), ActionPrimary, func() {
 						if strings.TrimSpace(text.Get()) == "" {
-							a.notifyToast("先填要发送的内容")
+							a.notifyToast(tr().SettingsSnippetTextRequired())
 							return
 						}
 						if binding.Get() {
 							if _, err := terminalBinding(text.Get()); err != nil {
-								a.notifyToast("作为按键发送时，内容要是按键组合，如 C-b d：" + err.Error())
+								a.notifyToast(tr().SettingsSnippetBadKeys(err.Error()))
 								return
 							}
 						}
@@ -83,7 +83,7 @@ func (u *uiController) settingsSnippetsScreen(cx *core.Scope) core.Node {
 				}
 				if editID != "" {
 					id := editID
-					body = append(body, settingsDangerLink(cx, a, "snippet-delete-btn", "删除这条短语", func() {
+					body = append(body, settingsDangerLink(cx, a, "snippet-delete-btn", tr().SettingsSnippetDelete(), func() {
 						a.DeleteSnippet(id)
 						closeSheet()
 					}))

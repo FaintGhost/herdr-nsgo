@@ -153,7 +153,7 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 	}
 
 	showMux := core.NewSignal(cx, false)
-	form := SheetModal(cx, a, "sheet-new-session", "新建会话", "sheet-new-session-close", func() {
+	form := SheetModal(cx, a, "sheet-new-session", tr().HomeNewSession(), "sheet-new-session-close", func() {
 		u.showNewSession.Set(false)
 	}, []core.Node{
 		// Target instance chips
@@ -161,7 +161,7 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 			Style: core.Style{Gap: Tokens.Space1},
 			Children: []core.Node{
 				core.Text{
-					Content: "目标实例",
+					Content: tr().HomeNewTargetInstance(),
 					StyleFunc: func() core.Style {
 						pal := a.paletteOf(cx)
 						return core.Style{Color: pal.TextSecondary, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightSemibold}
@@ -209,7 +209,7 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 					Style: core.Style{Gap: Tokens.Space1},
 					Children: []core.Node{
 						core.Text{
-							Content: "运行机器（可选联邦节点）",
+							Content: tr().HomeNewMachine(),
 							StyleFunc: func() core.Style {
 								pal := a.paletteOf(cx)
 								return core.Style{Color: pal.TextSecondary, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightSemibold}
@@ -222,7 +222,7 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 								core.View{
 									Style: core.Style{Direction: core.Row, Gap: Tokens.Space2},
 									Children: []core.Node{
-										FilterPill(cx, a, "new-machine-local", func() string { return "本机" }, func() bool {
+										FilterPill(cx, a, "new-machine-local", func() string { return tr().HomeNewLocal() }, func() bool {
 											return selectedMachine.Get() == ""
 										}, nil, func() {
 											selectedMachine.Set("")
@@ -252,12 +252,12 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 			},
 		},
 		GroupCard(cx, a, "", []core.Node{
-			SheetListRow(cx, a, "new-host-mux", "接入 tmux 或 Zellij 会话", "", iconTerminal, false, true, func() {
+			SheetListRow(cx, a, "new-host-mux", tr().HomeNewMux(), "", iconTerminal, false, true, func() {
 				if submitting.Get() {
 					return
 				}
 				if selectedInst.Get() == "" {
-					errMsg.Set("请先选择实例")
+					errMsg.Set(tr().HomeNewPickInstance())
 					return
 				}
 				showMux.Set(true)
@@ -268,7 +268,7 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 			Style: core.Style{Gap: Tokens.Space1},
 			Children: []core.Node{
 				core.Text{
-					Content: "启动模板",
+					Content: tr().HomeNewTemplate(),
 					StyleFunc: func() core.Style {
 						pal := a.paletteOf(cx)
 						return core.Style{Color: pal.TextMuted, FontSize: Tokens.FontSection, FontWeight: core.FontWeightMedium}
@@ -314,7 +314,7 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 					core.View{
 						Style: core.Style{Gap: Tokens.Space2},
 						Children: []core.Node{
-							inputField("new-session-cwd", "工作目录（可选，默认主目录）", "~/workspace/project", cwd.Get, func(v string) {
+							inputField("new-session-cwd", tr().HomeNewCwd(), "~/workspace/project", cwd.Get, func(v string) {
 								cwd.Set(v)
 								cwdOpen.Set(true)
 								// Until the machine answers, keep only what still matches, so a directory
@@ -336,8 +336,8 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 							},
 						},
 					},
-					inputField("new-session-name", "会话名称（可选）", "例如 fix-auth", name.Get, name.Set, true, func() { cwdOpen.Set(false) }),
-					inputField("new-session-prompt", "首条指令或任务（可选）", "例如 帮我跑一遍测试并修复报错", prompt.Get, prompt.Set, false, func() { cwdOpen.Set(false) }),
+					inputField("new-session-name", tr().HomeNewName(), tr().HomeNewNamePlaceholder(), name.Get, name.Set, true, func() { cwdOpen.Set(false) }),
+					inputField("new-session-prompt", tr().HomeNewPrompt(), tr().HomeNewPromptPlaceholder(), prompt.Get, prompt.Set, false, func() { cwdOpen.Set(false) }),
 				},
 			},
 		}),
@@ -355,13 +355,13 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 		},
 		ActionButtonFunc(cx, a, "new-session-submit", func() string {
 			if submitting.Get() {
-				return "正在创建…"
+				return tr().HomeNewCreating()
 			}
-			return "启动终端"
+			return tr().HomeNewStart()
 		}, ActionPrimary, func() {
 			inst := selectedInst.Get()
 			if inst == "" {
-				errMsg.Set("请先选择一个在线实例。")
+				errMsg.Set(tr().HomeNewPickOnline())
 				return
 			}
 			machine := selectedMachine.Get()
@@ -472,7 +472,7 @@ func cwdSuggestionList(cx *core.Scope, a *App, rows func() []cwdSuggestion, pick
 								When: func() bool { return item().Recent },
 								Then: func(cx *core.Scope) core.Node {
 									return core.Text{
-										Content: "最近",
+										Content: tr().HomeNewRecent(),
 										StyleFunc: func() core.Style {
 											return core.Style{FlexShrink: core.NoShrink, Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontSection}
 										},

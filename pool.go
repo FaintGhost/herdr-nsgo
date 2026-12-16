@@ -408,11 +408,11 @@ const (
 func (m SessionSortMode) Label() string {
 	switch m {
 	case SortActiveOldest:
-		return "最早活跃"
+		return tr().AppSortOldest()
 	case SortManual:
-		return "手动排序"
+		return tr().AppSortManual()
 	default:
-		return "最近活跃"
+		return tr().AppSortNewest()
 	}
 }
 
@@ -1293,7 +1293,7 @@ func (w *coreWorker) run(ctx context.Context) {
 				w.client = nil
 			}
 			w.state = stateFailed
-			w.problem = "与核心的连接断了，正在自动重连。"
+			w.problem = tr().AppCoreLinkLost()
 			w.mu.Unlock()
 			w.pool.emitChange()
 			if !w.sleepOrWake(ctx, backoffs[0]) {

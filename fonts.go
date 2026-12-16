@@ -31,11 +31,11 @@ func AllBodyFontPresets() []BodyFontPreset {
 func (f BodyFontPreset) Label() string {
 	switch f {
 	case BodyFontSerif:
-		return "衬线书卷 · Serif"
+		return tr().SettingsBodyFontSerif()
 	case BodyFontMono:
-		return "全站等宽 · Mono"
+		return tr().SettingsBodyFontMono()
 	default:
-		return "系统默认 · Sans"
+		return tr().SettingsBodyFontSans()
 	}
 }
 
@@ -53,11 +53,11 @@ func (f BodyFontPreset) ShortLabel() string {
 func (f BodyFontPreset) Desc() string {
 	switch f {
 	case BodyFontSerif:
-		return "长篇 Agent 汇报与方案阅读更舒缓护眼"
+		return tr().SettingsBodyFontSerifDesc()
 	case BodyFontMono:
-		return "标题与正文全等宽对齐的极客工作台"
+		return tr().SettingsBodyFontMonoDesc()
 	default:
-		return "清晰锐利，贴合系统原生阅读质感"
+		return tr().SettingsBodyFontSansDesc()
 	}
 }
 
@@ -82,7 +82,7 @@ func (f MonoFontPreset) Label() string {
 	case MonoFontIBMPlex:
 		return "IBM Plex Mono"
 	case MonoFontSystem:
-		return "系统等宽"
+		return tr().SettingsMonoFontSystem()
 	default:
 		return "JetBrains Mono Nerd"
 	}
@@ -104,13 +104,13 @@ func (f MonoFontPreset) ShortLabel() string {
 func (f MonoFontPreset) Desc() string {
 	switch f {
 	case MonoFontFiraCode:
-		return "内置 · 经典编程等宽，操作符与符号辨识度高"
+		return tr().SettingsMonoFontFiraCodeDesc()
 	case MonoFontIBMPlex:
-		return "内置 · 工业几何感，紧凑行距下极清晰"
+		return tr().SettingsMonoFontIBMPlexDesc()
 	case MonoFontSystem:
-		return "设备原生等宽字体，零额外开销"
+		return tr().SettingsMonoFontSystemDesc()
 	default:
-		return "内置 · 含 Nerd 终端图标与高辨识字符"
+		return tr().SettingsMonoFontJetBrainsDesc()
 	}
 }
 

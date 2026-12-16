@@ -83,8 +83,8 @@ func NewSessionTerminal(cx *core.Scope, key TermKey, initialCols, initialRows in
 		st.scrolledUp = core.NewSignal[bool](cx, false)
 		st.searchQuery = core.NewSignal[string](cx, "")
 		st.searchIdx = core.NewSignal[int](cx, 0)
-		st.diag = core.NewSignal[string](cx, "正在接入终端流…")
-		st.historyHint = core.NewSignal[string](cx, "↑ 加载更早历史")
+		st.diag = core.NewSignal[string](cx, tr().SessionVtConnectingStream())
+		st.historyHint = core.NewSignal[string](cx, tr().SessionVtLoadOlder())
 	}
 
 	// Pre-seed immediately from LRU FrameCache for 0ms visual feedback before live attach arrives.
@@ -846,7 +846,7 @@ func RenderSessionTerminalConfigured(
 			},
 			Children: []core.Node{
 				core.Text{
-					Content: "正在连接终端会话…",
+					Content: tr().SessionVtConnecting(),
 					StyleFunc: func() core.Style {
 						return core.Style{
 							Color:    vtPalFn().Muted,

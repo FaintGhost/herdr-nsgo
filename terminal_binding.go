@@ -1,7 +1,8 @@
 package main
 
 import (
-	"fmt"
+	"errors"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -16,7 +17,7 @@ func terminalBinding(binding string) ([]byte, error) {
 	for _, token := range strings.FieldsFunc(binding, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
 		parts := strings.FieldsFunc(token, func(r rune) bool { return r == '-' || r == '+' })
 		if len(parts) == 0 || strings.HasSuffix(token, "-") || strings.HasSuffix(token, "+") {
-			return nil, fmt.Errorf("无效快捷键 %q", token)
+			return nil, errors.New(tr().SessionBindingInvalid(strconv.Quote(token)))
 		}
 		ctrl, alt, shift := false, false, false
 		for _, mod := range parts[:len(parts)-1] {
@@ -28,7 +29,7 @@ func terminalBinding(binding string) ([]byte, error) {
 			case "s", "shift":
 				shift = true
 			default:
-				return nil, fmt.Errorf("未知修饰键 %q", mod)
+				return nil, errors.New(tr().SessionBindingUnknownModifier(strconv.Quote(mod)))
 			}
 		}
 		key := parts[len(parts)-1]
@@ -38,7 +39,7 @@ func terminalBinding(binding string) ([]byte, error) {
 		case lower == "tab" && shift && !ctrl:
 			v = "\x1b[Z"
 		case named && (ctrl || shift):
-			return nil, fmt.Errorf("暂不支持 %q", token)
+			return nil, errors.New(tr().SessionBindingUnsupported(strconv.Quote(token)))
 		case named:
 		case len(key) == 1 || lower == "dash" || lower == "plus":
 			if lower == "dash" {
@@ -56,12 +57,12 @@ func terminalBinding(binding string) ([]byte, error) {
 					ch = '_'
 				}
 				if ch < '@' || ch > '_' {
-					return nil, fmt.Errorf("无效 Ctrl 组合 %q", token)
+					return nil, errors.New(tr().SessionBindingInvalidCtrl(strconv.Quote(token)))
 				}
 				v = string([]byte{ch & 31})
 			}
 		default:
-			return nil, fmt.Errorf("未知按键 %q", key)
+			return nil, errors.New(tr().SessionBindingUnknownKey(strconv.Quote(key)))
 		}
 		if alt {
 			seq = append(seq, 0x1b)
@@ -69,7 +70,7 @@ func terminalBinding(binding string) ([]byte, error) {
 		seq = append(seq, v...)
 	}
 	if len(seq) == 0 {
-		return nil, fmt.Errorf("请输入快捷键")
+		return nil, errors.New(tr().SessionBindingEmpty())
 	}
 	return seq, nil
 }

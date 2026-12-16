@@ -175,7 +175,7 @@ func authFor(h Host) ([]ssh.AuthMethod, error) {
 		signer, err := ssh.ParsePrivateKey([]byte(normalizeKey(key)))
 		if err != nil {
 			if h.Password == "" || !h.UseLocalKey {
-				return nil, fmt.Errorf("私钥读不了（%v）。重新粘贴完整密钥，或改用密码。", err)
+				return nil, errors.New(tr().AppKeyUnreadable(fmt.Sprint(err)))
 			}
 		} else {
 			methods = append(methods, ssh.PublicKeys(signer))
@@ -185,7 +185,7 @@ func authFor(h Host) ([]ssh.AuthMethod, error) {
 		methods = append(methods, ssh.Password(h.Password))
 	}
 	if len(methods) == 0 {
-		return nil, errors.New("没有凭据：填密码，或使用本机 SSH 密钥 / 粘贴 OpenSSH 私钥")
+		return nil, errors.New(tr().AppNoCredentials())
 	}
 	return methods, nil
 }

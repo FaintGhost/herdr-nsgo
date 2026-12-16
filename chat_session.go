@@ -55,9 +55,9 @@ func (s TranscriptSource) Label() string {
 	case SourceJSONL:
 		return "JSONL"
 	case SourceVTFallback:
-		return "终端快照"
+		return tr().AgentSourceTerminalSnapshot()
 	default:
-		return "同步中"
+		return tr().AgentSourceSyncing()
 	}
 }
 
@@ -2773,11 +2773,12 @@ func (c *ChatSessionController) noTranscriptReasonFor() string {
 	switch miss.Kind {
 	case MissAmbiguous:
 		if miss.Candidates > 1 {
-			return fmt.Sprintf("这个目录里有 %d 个 %s 会话，认不出是哪一个，先显示终端；在这个窗格发一条消息后就能认出来", miss.Candidates, name)
+			return tr().AgentMissAmbiguousMany(miss.Candidates, name)
 		}
-		return fmt.Sprintf("认不出这个窗格是哪个 %s 会话，先显示终端", name)
+		return tr().AgentMissAmbiguous(name)
 	case MissNotStarted:
-		return fmt.Sprintf("还没找到这个窗格的 %s 对话记录，先显示终端", name)
+		return tr().AgentMissNotStarted(name)
+
 	}
 	return ""
 }

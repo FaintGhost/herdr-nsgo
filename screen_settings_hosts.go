@@ -1,7 +1,7 @@
 package main
 
 import (
-	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -28,14 +28,14 @@ func trustedHostSubtitle(r TOFURecord, now time.Time) string {
 		return r.Address
 	}
 	seen := time.UnixMilli(r.FirstSeenMS).Local()
-	day := fmt.Sprintf("%d 月 %d 日", seen.Month(), seen.Day())
+	day := tr().SettingsHostSeenDay(int(seen.Month()), seen.Day())
 	if seen.Year() != now.Year() {
-		day = fmt.Sprintf("%d 年 %s", seen.Year(), day)
+		day = tr().SettingsHostSeenDayYear(strconv.Itoa(seen.Year()), int(seen.Month()), seen.Day())
 	}
 	if r.Address == "" {
-		return "首次连接 " + day
+		return tr().SettingsHostFirstSeen(day)
 	}
-	return r.Address + " · 首次连接 " + day
+	return r.Address + " · " + tr().SettingsHostFirstSeen(day)
 }
 
 // settingsHostsScreen lists the hosts this phone trusts (the settings-redesign board's host-a).
@@ -62,17 +62,17 @@ func (u *uiController) settingsHostsScreen(cx *core.Scope) core.Node {
 	return core.View{
 		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 		Children: []core.Node{
-			settingsSubpage(cx, a, "hosts", "已信任的主机", func() { u.subPage.Set("settings") }, nil,
+			settingsSubpage(cx, a, "hosts", tr().SettingsTrustedHosts(), func() { u.subPage.Set("settings") }, nil,
 				core.Show{
 					When: func() bool { return len(a.tofuRecords.Get()) > 0 },
 					Then: func(cx *core.Scope) core.Node {
 						return core.View{Style: core.Style{Gap: Tokens.Space2}, Children: []core.Node{
 							GroupCard(cx, a, "", []core.Node{list}),
-							settingsNote(cx, a, "点一台主机查看它的指纹。"),
+							settingsNote(cx, a, tr().SettingsHostsTapHint()),
 						}}
 					},
 					Else: func(cx *core.Scope) core.Node {
-						return EmptyStateCard(cx, a, "还没有信任过任何主机", "第一次连接一台主机时，会记下它的指纹。", "", "", nil)
+						return EmptyStateCard(cx, a, tr().SettingsNoTrustedHosts(), tr().SettingsHostsEmptyHint(), "", "", nil)
 					},
 				},
 			),
@@ -83,7 +83,7 @@ func (u *uiController) settingsHostsScreen(cx *core.Scope) core.Node {
 					core.View{
 						Style: core.Style{Gap: Tokens.Space1},
 						Children: []core.Node{
-							core.Text{Content: "主机指纹", StyleFunc: func() core.Style {
+							core.Text{Content: tr().SettingsHostFingerprint(), StyleFunc: func() core.Style {
 								return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium}
 							}},
 							core.View{
@@ -101,19 +101,19 @@ func (u *uiController) settingsHostsScreen(cx *core.Scope) core.Node {
 							},
 						},
 					},
-					core.Text{Content: "第一次连接时记下了这个指纹。之后如果对方的指纹变了，App 会拒绝连接并提醒你。", StyleFunc: func() core.Style {
+					core.Text{Content: tr().SettingsHostFingerprintNote(), StyleFunc: func() core.Style {
 						return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption}
 					}},
 					core.View{TestID: "host-revoke-note", Children: []core.Node{core.Text{
-						Content: "撤销后，下次连接会直接记下对方那时的指纹，不会再问你。只在你确认对方换过密钥时撤销。",
+						Content: tr().SettingsHostRevokeNote(),
 						StyleFunc: func() core.Style {
 							return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption}
 						},
 					}}},
-					ActionButton(cx, a, "host-revoke-btn", "撤销信任", ActionDanger, func() {
+					ActionButton(cx, a, "host-revoke-btn", tr().SettingsHostRevoke(), ActionDanger, func() {
 						a.tofu.Revoke(id)
 						closeSheet()
-						a.notifyToast("已撤销对 " + a.hostLabel(id) + " 的信任")
+						a.notifyToast(tr().SettingsHostRevoked(a.hostLabel(id)))
 					}),
 				}
 				return SheetModal(cx, a, "host-sheet", a.hostLabel(id), "host-sheet-close", closeSheet, body)

@@ -5,6 +5,7 @@ package locales
 import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
+	"strings"
 )
 
 // Source is the language the messages are written in.
@@ -44,14 +45,311 @@ func For(cx *core.Scope) Messages {
 // Parameters names the parameters of each message that has some, by
 // its method, for code that calls the messages by name, such as a
 // binding that declares them to another language.
-var Parameters = map[string][]string{}
+var Parameters = map[string][]string{
+	"SessionBindingInvalid":             {"key"},
+	"SessionBindingUnknownModifier":     {"key"},
+	"SessionBindingUnsupported":         {"key"},
+	"SessionBindingInvalidCtrl":         {"key"},
+	"SessionBindingUnknownKey":          {"key"},
+	"SessionSendConfirmLines":           {"n"},
+	"SessionPreviewLoadFailed":          {"error_"},
+	"SessionDictationEnded":             {"error_"},
+	"SessionRemoveAttachmentN":          {"n", "name"},
+	"SessionSwitcherLabel":              {"name", "detail"},
+	"SessionContextPercent":             {"percent"},
+	"SessionQuotePreview":               {"text"},
+	"SessionCameraFailed":               {"error_"},
+	"SessionReadFileFailed":             {"error_"},
+	"SessionKillTitle":                  {"name"},
+	"SessionCopiedPath":                 {"path"},
+	"SessionExitedCode":                 {"code"},
+	"SessionBackToParent":               {"name"},
+	"SessionRelayVia":                   {"via"},
+	"SessionExpandOlderMatches":         {"n"},
+	"SessionExpandOlderCached":          {"n"},
+	"SessionLoadOlderRemaining":         {"n"},
+	"SessionNewMessages":                {"n"},
+	"SessionSubagentsWorking":           {"n"},
+	"SessionChildTerminalsRunning":      {"running", "total"},
+	"SessionChildTerminals":             {"n"},
+	"SessionFromChildTerminalNamed":     {"name"},
+	"SessionCopiedLink":                 {"url"},
+	"AgentErrImageUnconfirmed":          {"n"},
+	"AgentSteerUnconfirmed":             {"reason"},
+	"AgentTaskNamed":                    {"id"},
+	"AgentTaskUpdates":                  {"n"},
+	"AgentSendFailed":                   {"reason"},
+	"AgentUploadNamePrefix":             {"name"},
+	"AgentErrUploadReceipt":             {"name"},
+	"AgentUploadFailed":                 {"reason"},
+	"AgentMissAmbiguousMany":            {"n", "name"},
+	"AgentMissAmbiguous":                {"name"},
+	"AgentMissNotStarted":               {"name"},
+	"AgentOutputLinesOmitted":           {"n"},
+	"AgentThoughtFor":                   {"n"},
+	"AgentStepCommands":                 {"n"},
+	"AgentStepEdits":                    {"n"},
+	"AgentStepReads":                    {"n"},
+	"AgentStepSearches":                 {"n"},
+	"AgentStepWeb":                      {"n"},
+	"AgentStepBackground":               {"n"},
+	"AgentStepMonitor":                  {"n"},
+	"AgentStepSubagents":                {"n"},
+	"AgentStepHerdr":                    {"n"},
+	"AgentStepBgRead":                   {"n"},
+	"AgentStepBgStop":                   {"n"},
+	"AgentStepOther":                    {"n"},
+	"AgentContextTokens":                {"tokens"},
+	"AgentContextUsage":                 {"pct", "tokens", "window"},
+	"AgentPromptAsks":                   {"harness"},
+	"AgentPromptLiveOptions":            {"n"},
+	"AgentPromptSubmitN":                {"n"},
+	"SettingsSnippetCount":              {"n"},
+	"SettingsTrustedHostsSummary":       {"n", "names"},
+	"SettingsFooter":                    {"version"},
+	"SettingsUpdateDownloadingPercent":  {"percent"},
+	"SettingsUpdateAvailable":           {"version"},
+	"SettingsUpdateCheck":               {"version"},
+	"SettingsTokensAll":                 {"n"},
+	"SettingsLivePreview":               {"name"},
+	"SettingsThemePreviewReply":         {"name"},
+	"SettingsKeyRegenerateFailed":       {"error_"},
+	"SettingsSnippetBadKeys":            {"error_"},
+	"SettingsHostSeenDay":               {"month", "day"},
+	"SettingsHostSeenDayYear":           {"year", "month", "day"},
+	"SettingsHostFirstSeen":             {"day"},
+	"SettingsHostRevoked":               {"host"},
+	"SettingsUpdateParseFailed":         {"error_"},
+	"SettingsUpdateCheckFailed":         {"error_"},
+	"SettingsUpdateCheckHTTP":           {"status"},
+	"SettingsUpdateLatest":              {"version"},
+	"SettingsUpdateFoundMessage":        {"version", "current"},
+	"SettingsUpdateDownloadingVersion":  {"version"},
+	"SettingsUpdateFailedMessage":       {"error_"},
+	"SettingsUpdateDownloadFailed":      {"error_"},
+	"SettingsUpdateDownloadHTTP":        {"status"},
+	"SettingsUpdateDownloadInterrupted": {"error_"},
+	"SettingsUpdateSizeMismatch":        {"got", "want"},
+	"HomeInstLatencySessions":           {"ms", "n"},
+	"HomeInstOnlineSessions":            {"n"},
+	"HomeInstFederation":                {"n"},
+	"HomeInstDeleteTitle":               {"name"},
+	"HomeInstPausedSub":                 {"where"},
+	"HomeFormFailed":                    {"reason"},
+	"HomeFormSuccess":                   {"ms", "name", "version"},
+	"HomeFormAuthorizing":               {"via"},
+	"HomeFormAuthorizeOn":               {"machine"},
+	"HomeFormAuthorizeBody":             {"machine", "via"},
+	"HomeFormSavedToast":                {"name"},
+	"HomeSuggestTitle":                  {"via", "machine"},
+	"HomeSuggestLooking":                {"via"},
+	"HomeSubTerminalsActive":            {"n", "active"},
+	"HomeSubTerminals":                  {"n"},
+	"HomeFilterAll":                     {"n"},
+	"HomeSortPill":                      {"mode"},
+	"HomeInstProblem":                   {"name", "problem"},
+	"HomeNeedsYou":                      {"n"},
+	"HomeActiveSessions":                {"n"},
+	"HomeRunning":                       {"n"},
+	"HomeReadyIdle":                     {"n"},
+	"HomeFinishedSessions":              {"n"},
+	"HomeInboxTitleCount":               {"n"},
+	"HomeInboxCompleted":                {"n"},
+	"HomePickMenuReadFailed":            {"reason"},
+	"HomeModelSubmitted":                {"value"},
+	"HomeEffortSubmitted":               {"value"},
+	"HomeModelSwitchedToast":            {"value"},
+	"HomeEffortSwitchedToast":           {"value"},
+	"HomeModelSwitchedAnnounce":         {"value"},
+	"HomeEffortSwitchedAnnounce":        {"value"},
+	"HomePickSwitchFailed":              {"reason"},
+	"HomePickPending":                   {"label"},
+	"HomePickCurrent":                   {"label"},
+	"HomePickApplyLabel":                {"label"},
+	"HomeDiscoverFailed":                {"name"},
+	"HomeDiscoverNoAddr":                {"name"},
+	"HomeAuthorizeFailed":               {"machine", "reason"},
+	"HomeHostKeyChanged":                {"host", "expected", "got"},
+	"HomeRelayFailover":                 {"via"},
+	"HomeDiagConnecting":                {"addr"},
+	"HomeDiagNotFound":                  {"addr"},
+	"HomeDiagAttachFailed":              {"reason"},
+	"HomeDiagSnapshotFailed":            {"reason"},
+	"AppRouteVia":                       {"name"},
+	"AppSyncConnectingOne":              {"name"},
+	"AppSyncConnectingMany":             {"n"},
+	"AppChoiceSelected":                 {"label"},
+	"AppUploading":                      {"name"},
+	"AppUploaded":                       {"path"},
+	"AppErrFallback":                    {"msg"},
+	"AppCollapseAll":                    {"n"},
+	"AppExpandAll":                      {"n"},
+	"AppMuxNotFound":                    {"kind"},
+	"AppMuxListFailed":                  {"kind", "code", "detail"},
+	"AppMuxTerminalPrefix":              {"addr"},
+	"AppMuxNotListed":                   {"kind", "name"},
+	"AppMuxTab":                         {"n"},
+	"AppMuxSessionCount":                {"n"},
+	"AppMuxPickerTitle":                 {"host"},
+	"AppMuxControlsTitle":               {"kind"},
+	"AppRpcGeneric":                     {"method", "code", "err"},
+	"AppKeyUnreadable":                  {"err"},
+}
 
 // Translation is a language's messages another package supplies:
 // those without arguments in Texts, by key, and a function for each
 // of the others; a key or a field left out leaves the message to the
 // catalog.
 type Translation struct {
-	Texts map[string]string
+	Texts                             map[string]string
+	SessionBindingInvalid             func(key string) string
+	SessionBindingUnknownModifier     func(key string) string
+	SessionBindingUnsupported         func(key string) string
+	SessionBindingInvalidCtrl         func(key string) string
+	SessionBindingUnknownKey          func(key string) string
+	SessionSendConfirmLines           func(n int) string
+	SessionPreviewLoadFailed          func(error_ string) string
+	SessionDictationEnded             func(error_ string) string
+	SessionRemoveAttachmentN          func(n int, name string) string
+	SessionSwitcherLabel              func(name string, detail string) string
+	SessionContextPercent             func(percent int) string
+	SessionQuotePreview               func(text string) string
+	SessionCameraFailed               func(error_ string) string
+	SessionReadFileFailed             func(error_ string) string
+	SessionKillTitle                  func(name string) string
+	SessionCopiedPath                 func(path string) string
+	SessionExitedCode                 func(code string) string
+	SessionBackToParent               func(name string) string
+	SessionRelayVia                   func(via string) string
+	SessionExpandOlderMatches         func(n int) string
+	SessionExpandOlderCached          func(n int) string
+	SessionLoadOlderRemaining         func(n int) string
+	SessionNewMessages                func(n int) string
+	SessionSubagentsWorking           func(n int) string
+	SessionChildTerminalsRunning      func(running int, total int) string
+	SessionChildTerminals             func(n int) string
+	SessionFromChildTerminalNamed     func(name string) string
+	SessionCopiedLink                 func(url string) string
+	AgentErrImageUnconfirmed          func(n int) string
+	AgentSteerUnconfirmed             func(reason string) string
+	AgentTaskNamed                    func(id string) string
+	AgentTaskUpdates                  func(n int) string
+	AgentSendFailed                   func(reason string) string
+	AgentUploadNamePrefix             func(name string) string
+	AgentErrUploadReceipt             func(name string) string
+	AgentUploadFailed                 func(reason string) string
+	AgentMissAmbiguousMany            func(n int, name string) string
+	AgentMissAmbiguous                func(name string) string
+	AgentMissNotStarted               func(name string) string
+	AgentOutputLinesOmitted           func(n int) string
+	AgentThoughtFor                   func(n int) string
+	AgentStepCommands                 func(n int) string
+	AgentStepEdits                    func(n int) string
+	AgentStepReads                    func(n int) string
+	AgentStepSearches                 func(n int) string
+	AgentStepWeb                      func(n int) string
+	AgentStepBackground               func(n int) string
+	AgentStepMonitor                  func(n int) string
+	AgentStepSubagents                func(n int) string
+	AgentStepHerdr                    func(n int) string
+	AgentStepBgRead                   func(n int) string
+	AgentStepBgStop                   func(n int) string
+	AgentStepOther                    func(n int) string
+	AgentContextTokens                func(tokens string) string
+	AgentContextUsage                 func(pct int, tokens string, window string) string
+	AgentPromptAsks                   func(harness string) string
+	AgentPromptLiveOptions            func(n int) string
+	AgentPromptSubmitN                func(n int) string
+	SettingsSnippetCount              func(n int) string
+	SettingsTrustedHostsSummary       func(n int, names string) string
+	SettingsFooter                    func(version string) string
+	SettingsUpdateDownloadingPercent  func(percent string) string
+	SettingsUpdateAvailable           func(version string) string
+	SettingsUpdateCheck               func(version string) string
+	SettingsTokensAll                 func(n int) string
+	SettingsLivePreview               func(name string) string
+	SettingsThemePreviewReply         func(name string) string
+	SettingsKeyRegenerateFailed       func(error_ string) string
+	SettingsSnippetBadKeys            func(error_ string) string
+	SettingsHostSeenDay               func(month int, day int) string
+	SettingsHostSeenDayYear           func(year string, month int, day int) string
+	SettingsHostFirstSeen             func(day string) string
+	SettingsHostRevoked               func(host string) string
+	SettingsUpdateParseFailed         func(error_ string) string
+	SettingsUpdateCheckFailed         func(error_ string) string
+	SettingsUpdateCheckHTTP           func(status int) string
+	SettingsUpdateLatest              func(version string) string
+	SettingsUpdateFoundMessage        func(version string, current string) string
+	SettingsUpdateDownloadingVersion  func(version string) string
+	SettingsUpdateFailedMessage       func(error_ string) string
+	SettingsUpdateDownloadFailed      func(error_ string) string
+	SettingsUpdateDownloadHTTP        func(status int) string
+	SettingsUpdateDownloadInterrupted func(error_ string) string
+	SettingsUpdateSizeMismatch        func(got string, want string) string
+	HomeInstLatencySessions           func(ms int, n int) string
+	HomeInstOnlineSessions            func(n int) string
+	HomeInstFederation                func(n int) string
+	HomeInstDeleteTitle               func(name string) string
+	HomeInstPausedSub                 func(where string) string
+	HomeFormFailed                    func(reason string) string
+	HomeFormSuccess                   func(ms int, name string, version string) string
+	HomeFormAuthorizing               func(via string) string
+	HomeFormAuthorizeOn               func(machine string) string
+	HomeFormAuthorizeBody             func(machine string, via string) string
+	HomeFormSavedToast                func(name string) string
+	HomeSuggestTitle                  func(via string, machine string) string
+	HomeSuggestLooking                func(via string) string
+	HomeSubTerminalsActive            func(n int, active int) string
+	HomeSubTerminals                  func(n int) string
+	HomeFilterAll                     func(n int) string
+	HomeSortPill                      func(mode string) string
+	HomeInstProblem                   func(name string, problem string) string
+	HomeNeedsYou                      func(n int) string
+	HomeActiveSessions                func(n int) string
+	HomeRunning                       func(n int) string
+	HomeReadyIdle                     func(n int) string
+	HomeFinishedSessions              func(n int) string
+	HomeInboxTitleCount               func(n int) string
+	HomeInboxCompleted                func(n int) string
+	HomePickMenuReadFailed            func(reason string) string
+	HomeModelSubmitted                func(value string) string
+	HomeEffortSubmitted               func(value string) string
+	HomeModelSwitchedToast            func(value string) string
+	HomeEffortSwitchedToast           func(value string) string
+	HomeModelSwitchedAnnounce         func(value string) string
+	HomeEffortSwitchedAnnounce        func(value string) string
+	HomePickSwitchFailed              func(reason string) string
+	HomePickPending                   func(label string) string
+	HomePickCurrent                   func(label string) string
+	HomePickApplyLabel                func(label string) string
+	HomeDiscoverFailed                func(name string) string
+	HomeDiscoverNoAddr                func(name string) string
+	HomeAuthorizeFailed               func(machine string, reason string) string
+	HomeHostKeyChanged                func(host string, expected string, got string) string
+	HomeRelayFailover                 func(via string) string
+	HomeDiagConnecting                func(addr string) string
+	HomeDiagNotFound                  func(addr string) string
+	HomeDiagAttachFailed              func(reason string) string
+	HomeDiagSnapshotFailed            func(reason string) string
+	AppRouteVia                       func(name string) string
+	AppSyncConnectingOne              func(name string) string
+	AppSyncConnectingMany             func(n int) string
+	AppChoiceSelected                 func(label string) string
+	AppUploading                      func(name string) string
+	AppUploaded                       func(path string) string
+	AppErrFallback                    func(msg string) string
+	AppCollapseAll                    func(n int) string
+	AppExpandAll                      func(n int) string
+	AppMuxNotFound                    func(kind string) string
+	AppMuxListFailed                  func(kind string, code string, detail string) string
+	AppMuxTerminalPrefix              func(addr string) string
+	AppMuxNotListed                   func(kind string, name string) string
+	AppMuxTab                         func(n string) string
+	AppMuxSessionCount                func(n int) string
+	AppMuxPickerTitle                 func(host string) string
+	AppMuxControlsTitle               func(kind string) string
+	AppRpcGeneric                     func(method string, code string, err string) string
+	AppKeyUnreadable                  func(err string) string
 }
 
 var supplied = map[string]Translation{}
@@ -71,6 +369,686 @@ const (
 	textCommonSave
 	textCommonBack
 	textCommonEdit
+	textSessionBindingEmpty
+	textSessionVtConnectingStream
+	textSessionVtLoadOlder
+	textSessionVtConnecting
+	textSessionPickHint
+	textSessionCopyAll
+	textSessionSendConfirmControl
+	textSessionSubagent
+	textSessionDesktopChanged
+	textSessionInstanceOfflineRetry
+	textSessionDesktopChangedOrEnded
+	textSessionDesktopUnconfirmed
+	textSessionDesktopResumeFailed
+	textSessionDesktopResumeUnconfirmed
+	textSessionDesktopLinked
+	textSessionDesktopAlready
+	textSessionPreviewPortInvalid
+	textSessionInstanceOffline
+	textSessionPreviewNoForward
+	textSessionPreviewTitle
+	textSessionPreviewPortPlaceholder
+	textSessionPreviewOpen
+	textSessionPreviewPage
+	textSessionDictationStarting
+	textSessionDictationListening
+	textSessionDictationNoSpeech
+	textSessionDictationResult
+	textSessionVoiceInput
+	textSessionDictationStop
+	textSessionDictationFinishing
+	textSessionDictationInsert
+	textSessionSlashHelp
+	textSessionSlashModel
+	textSessionSlashCompact
+	textSessionSlashStatus
+	textSessionSlashClear
+	textSessionContextUsage
+	textSessionSlashResume
+	textSessionSlashSettings
+	textSessionEffort
+	textSessionSlashNew
+	textSessionSlashDiff
+	textSessionSlashTree
+	textSessionSlashSkills
+	textSessionSlashPermissions
+	textSessionSlashFork
+	textSessionSendingAttachments
+	textSessionRemoveAttachment
+	textSessionSearchNoMatch
+	textSessionSearchPrev
+	textSessionSearchNext
+	textSessionCtrlLocked
+	textSessionRightClick
+	textSessionRightClickArmed
+	textSessionRightClickDisarmed
+	textSessionSyncing
+	textSessionModeChat
+	textSessionModeTerminal
+	textSessionComposerLabel
+	textSessionComposerPlaceholder
+	textSessionInterrupt
+	textSessionSend
+	textSessionModel
+	textSessionMoreTools
+	textSessionSearchSession
+	textSessionCloseSearch
+	textSessionBackToSession
+	textSessionSubagentReadOnly
+	textSessionQuotedToComposer
+	textSessionObserve
+	textSessionFitted
+	textSessionSwitchedToObserve
+	textSessionFittedToWindow
+	textSessionTerminalText
+	textSessionScrollBottom
+	textSessionMoreInput
+	textSessionUploadImage
+	textSessionPhrases
+	textSessionGroupNeedsYou
+	textSessionGroupRunning
+	textSessionGroupIdle
+	textSessionSwitcherEmptyTitle
+	textSessionSwitcherEmptyBody
+	textSessionSwitcherTitle
+	textSessionExpandEditor
+	textSessionCollapseEditor
+	textSessionInputTools
+	textSessionPhotoLibrary
+	textSessionTakePhoto
+	textSessionClipboardImage
+	textSessionClipboardNoImage
+	textSessionChooseFile
+	textSessionVoiceAndPhrases
+	textSessionTerminalNotAttached
+	textSessionShowOnDesktop
+	textSessionPreviewHostPage
+	textSessionFilesAndDiff
+	textSessionCopyScreenText
+	textSessionCopiedScreenText
+	textSessionUploadToWorkdir
+	textSessionFilePathUnreadable
+	textSessionRemoveEnded
+	textSessionInterruptCurrent
+	textSessionKillTerminalMenu
+	textSessionKillMessage
+	textSessionKillTerminal
+	textSessionLinksAndPaths
+	textSessionToolsTitle
+	textSessionExitedOk
+	textSessionExitedEnded
+	textSessionTerminalEnded
+	textSessionRemove
+	textSessionRefreshTranscript
+	textSessionLoadingOlder
+	textSessionSearchNoResultsTitle
+	textSessionSearchNoResultsBody
+	textSessionClearKeyword
+	textSessionSyncingTranscript
+	textSessionEmptyTitle
+	textSessionEmptyBody
+	textSessionShellEmptyTitle
+	textSessionShellEmptyBody
+	textSessionNoTranscriptTitle
+	textSessionSwitchToTerminal
+	textSessionThinking
+	textSessionWorkingInBackground
+	textSessionLatest
+	textSessionSteerRequesting
+	textSessionQueued
+	textSessionSentToTerminal
+	textSessionDeliveryUnconfirmed
+	textSessionQueuedAfterTurn
+	textSessionQueuedUnconfirmed
+	textSessionSteerUnconfirmed
+	textSessionAwaitingConfirm
+	textSessionSteer
+	textSessionViewTerminal
+	textSessionSeeOutput
+	textSessionFromChildTerminal
+	textSessionSelectText
+	textSessionToolNoResult
+	textSessionToolFailed
+	textSessionToolDone
+	textSessionToolRunning
+	textSessionViewSubagentChat
+	textSessionFullscreenDiff
+	textSessionToolOutput
+	textSessionNoOutput
+	textSessionNoOutputYet
+	textSessionCopiedCheck
+	textSessionQuoteReply
+	textAgentErrControlChars
+	textAgentErrCodexNoState
+	textAgentErrSendModeRefused
+	textAgentErrCodexStateChanged
+	textAgentErrPiEditorNotEmpty
+	textAgentErrNoTerminalSize
+	textAgentErrNoNativeImages
+	textAgentErrBadAttachmentPath
+	textAgentErrCodexNotReady
+	textAgentErrAttachmentPathOnScreen
+	textAgentErrStateChangedNoPaste
+	textAgentErrPasteUnconfirmed
+	textAgentErrQueuedNotUnique
+	textAgentErrSteerUnconfirmed
+	textAgentActivityReplying
+	textAgentActivitySending
+	textAgentActivityDelivered
+	textAgentActivityThinking
+	textAgentActivityUsingTools
+	textAgentKindCommand
+	textAgentKindBackground
+	textAgentKindBgRead
+	textAgentKindBgStop
+	textAgentKindMonitor
+	textAgentKindSubagent
+	textAgentKindTermRun
+	textAgentKindTermSend
+	textAgentKindTermWait
+	textAgentKindTermRead
+	textAgentKindTermStop
+	textAgentKindTermList
+	textAgentKindRemoteExec
+	textAgentKindRemoteFile
+	textAgentKindRead
+	textAgentKindSearch
+	textAgentKindWeb
+	textAgentTaskStatusDone
+	textAgentTaskStatusFailed
+	textAgentTaskStatusStopped
+	textAgentTaskStatusRunning
+	textAgentTaskStatusUpdated
+	textAgentBackgroundTask
+	textAgentErrFileTooLarge
+	textAgentAttachBusy
+	textAgentAttachEmptyOrLarge
+	textAgentSendReceiptTimeout
+	textAgentOfflineDraftKept
+	textAgentSourceTerminalSnapshot
+	textAgentSourceSyncing
+	textAgentOutputClipped
+	textAgentContentOmitted
+	textAgentMarkerCompacted
+	textAgentMarkerCleared
+	textAgentThinking
+	textAgentStepSeparator
+	textAgentPromptReviewTitle
+	textAgentPromptAwaitingAnswer
+	textAgentPromptPermissionTitle
+	textAgentPromptMulti
+	textAgentPromptSingle
+	textAgentPromptReviewBadge
+	textAgentPromptPending
+	textAgentPromptSubmitting
+	textAgentPromptVerifying
+	textAgentPromptAutoVerify
+	textAgentPromptRefreshOptions
+	textAgentRefresh
+	textAgentOpenTerminal
+	textAgentPromptReadingOptions
+	textAgentPromptReadingOptionsLong
+	textAgentPromptUnparsed
+	textAgentPromptRetryRead
+	textAgentPromptHandleInTerminal
+	textAgentPromptNextQuestion
+	textAgentPromptSubmit
+	textAgentPromptEnterText
+	textAgentPromptOtherPlaceholder
+	textAgentPromptDenyPlaceholder
+	textAgentSend
+	textAgentDeny
+	textAgentErrNotConnected
+	textAgentErrSessionEnded
+	textAgentErrStateChanged
+	textAgentErrProgramChanged
+	textAgentErrScreenMoved
+	textAgentErrOptionsChanged
+	textAgentErrOptionGone
+	textAgentErrOptionTextChanged
+	textAgentErrNeedCustomText
+	textAgentErrNoSingleApproval
+	textAgentModelDefault
+	textAgentModelOpus
+	textAgentModelSonnet
+	textAgentModelHaiku
+	textAgentModelGpt54
+	textAgentModelGpt53Codex
+	textAgentModelGemini31Pro
+	textAgentModelGemini3Pro
+	textAgentModelGemini3Flash
+	textAgentModelGemini25Pro
+	textAgentModelGemini25Flash
+	textAgentEffortOff
+	textAgentEffortMinimal
+	textAgentEffortLow
+	textAgentEffortMedium
+	textAgentEffortHigh
+	textAgentEffortXhigh
+	textAgentEffortMax
+	textAgentEffortUltra
+	textAgentEffortAuto
+	textSettingsTitle
+	textSettingsAppearance
+	textSettingsThemeLight
+	textSettingsThemeDark
+	textSettingsThemeSystem
+	textSettingsTheme
+	textSettingsFonts
+	textSettingsVTDark
+	textSettingsVTDarkHint
+	textSettingsChatAndTerminal
+	textSettingsTerminalFontSize
+	textSettingsSendWhenBusy
+	textSettingsSendWhenBusyHint
+	textSettingsSendQueue
+	textSettingsSendSteer
+	textSettingsObserveDefault
+	textSettingsObserveDefaultHint
+	textSettingsNotifications
+	textSettingsNotify
+	textSettingsNotifyHint
+	textSettingsNotifyDenied
+	textSettingsNotifyNotAsked
+	textSettingsSnippets
+	textSettingsSnippetsAdd
+	textSettingsSnippetsRowHint
+	textSettingsListSeparator
+	textSettingsSecurity
+	textSettingsKey
+	textSettingsKeyHint
+	textSettingsTrustedHosts
+	textSettingsNoTrustedHosts
+	textSettingsUpdates
+	textSettingsAutoUpdate
+	textSettingsAutoUpdateHint
+	textSettingsCurrentVersion
+	textSettingsAbout
+	textSettingsDesignGallery
+	textSettingsUpdateDownloading
+	textSettingsUpdateInstalling
+	textSettingsGalleryLiveSlice
+	textSettingsGalleryPrimary
+	textSettingsGallerySecondary
+	textSettingsGalleryDanger
+	textSettingsGalleryRunning
+	textSettingsGalleryNeedsYou
+	textSettingsGalleryError
+	textSettingsGalleryIdle
+	textSettingsGallerySampleRow
+	textSettingsTokensTitle
+	textSettingsThemeTitle
+	textSettingsThemePreviewPrompt
+	textSettingsThemePresets
+	textSettingsTerminalColors
+	textSettingsGraphiteAlwaysDark
+	textSettingsTerminalDarkHint
+	textSettingsTerminalAlwaysDark
+	textSettingsSelected
+	textSettingsFontsPreviewText
+	textSettingsBodyFonts
+	textSettingsMonoFonts
+	textSettingsFontSizes
+	textSettingsChatFontSize
+	textSettingsCodeFontSize
+	textSettingsMore
+	textSettingsKeyRegenerate
+	textSettingsKeyTrustTitle
+	textSettingsKeyTrustHint
+	textSettingsKeyCopyCommand
+	textSettingsKeyCommandCopied
+	textSettingsKeyShowPublic
+	textSettingsKeyCopyPublic
+	textSettingsKeyPublicCopied
+	textSettingsKeyRegenerateConfirm
+	textSettingsKeyRegenerateWarning
+	textSettingsKeyRegenerated
+	textSettingsKeyRegenerateNote
+	textSettingsSnippetAdd
+	textSettingsSnippetEdit
+	textSettingsSnippetsEmpty
+	textSettingsSnippetsEmptyHint
+	textSettingsSnippetsNote
+	textSettingsSnippetName
+	textSettingsSnippetNamePlaceholder
+	textSettingsSnippetText
+	textSettingsSnippetAsKeys
+	textSettingsSnippetAsKeysHint
+	textSettingsSnippetTextRequired
+	textSettingsSnippetDelete
+	textSettingsHostsTapHint
+	textSettingsHostsEmptyHint
+	textSettingsHostFingerprint
+	textSettingsHostFingerprintNote
+	textSettingsHostRevokeNote
+	textSettingsHostRevoke
+	textSettingsDecrease
+	textSettingsIncrease
+	textSettingsUpdateListEmpty
+	textSettingsUpdateListIncomplete
+	textSettingsUpdateBusy
+	textSettingsUpdateChecking
+	textSettingsUpdateCheckOffline
+	textSettingsUpdateReadFailed
+	textSettingsUpdateFoundTitle
+	textSettingsUpdateNow
+	textSettingsUpdateLater
+	textSettingsUpdateFailedTitle
+	textSettingsUpdateOpenRelease
+	textSettingsUpdateVerified
+	textSettingsUpdateBadKey
+	textSettingsUpdateNoSignature
+	textSettingsUpdateBadURL
+	textSettingsUpdateHashFailed
+	textSettingsUpdateSignatureFailed
+	textSettingsPresetPaperDesc
+	textSettingsPresetNordicDesc
+	textSettingsPresetEmeraldDesc
+	textSettingsPresetStudioDesc
+	textSettingsBodyFontSerif
+	textSettingsBodyFontMono
+	textSettingsBodyFontSans
+	textSettingsBodyFontSerifDesc
+	textSettingsBodyFontMonoDesc
+	textSettingsBodyFontSansDesc
+	textSettingsMonoFontSystem
+	textSettingsMonoFontFiraCodeDesc
+	textSettingsMonoFontIBMPlexDesc
+	textSettingsMonoFontSystemDesc
+	textSettingsMonoFontJetBrainsDesc
+	textSettingsTokenSameAsLight
+	textSettingsTokenUseBg
+	textSettingsTokenUseSurface
+	textSettingsTokenUseSurfaceRaised
+	textSettingsTokenUseFill
+	textSettingsTokenUseSeparator
+	textSettingsTokenUseBorder
+	textSettingsTokenUseGlass
+	textSettingsTokenUseGlassBorder
+	textSettingsTokenUseOverlay
+	textSettingsTokenUseText
+	textSettingsTokenUseTextSecondary
+	textSettingsTokenUseTextMuted
+	textSettingsTokenUseAccent
+	textSettingsTokenUseAccentFg
+	textSettingsTokenUseAccentSoft
+	textSettingsTokenUseRunning
+	textSettingsTokenUseWarn
+	textSettingsTokenUseDanger
+	textSettingsTokenUseVTBg
+	textSettingsTokenUseVTFg
+	textSettingsTokenUseVTAccent
+	textSettingsTokenUseTypeScale
+	textSettingsTokenUseSpaceGrid
+	textSettingsTokenUseRadius
+	textSettingsTokenUseSize
+	textSettingsTokenUseMotion
+	textHomeSettings
+	textHomeRefresh
+	textHomeNewSession
+	textHomeNextPage
+	textHomePrevPage
+	textHomeModel
+	textHomeEffort
+	textHomeInstAddManual
+	textHomeInstTitle
+	textHomeInstEmptyTitle
+	textHomeInstEmptyBody
+	textHomeInstEmptyAdd
+	textHomeInstConnecting
+	textHomeInstConnectingEllipsis
+	textHomeInstOffline
+	textHomeInstKeepConnected
+	textHomeInstKeepOnSub
+	textHomeInstKeepOffSub
+	textHomeInstReconnect
+	textHomeInstDeleteMessage
+	textHomeFormFailNoTarget
+	textHomeFormFailEmptyTarget
+	textHomeFormTestingStatus
+	textHomeFormTitleAdd
+	textHomeFormTitleEdit
+	textHomeFormLabel
+	textHomeFormLabelPlaceholder
+	textHomeFormTarget
+	textHomeFormAltTargets
+	textHomeFormUser
+	textHomeFormUserPlaceholder
+	textHomeFormUseLocalKey
+	textHomeFormUseLocalKeyA11y
+	textHomeFormPassword
+	textHomeFormPasswordPlaceholder
+	textHomeFormPrivKey
+	textHomeFormFingerprint
+	textHomeFormNoFingerprint
+	textHomeFormAuthorizeTitle
+	textHomeFormAuthorize
+	textHomeFormTestingBtn
+	textHomeFormTest
+	textHomeFormSave
+	textHomeSuggestSub
+	textHomeSortUpdatedToast
+	textHomeSortBtn
+	textHomeSearchSessions
+	textHomeSearchPlaceholder
+	textHomeSearchClose
+	textHomeReconnectAll
+	textHomeSearchEmptyTitle
+	textHomeSearchEmptyBody
+	textHomeSearchClear
+	textHomeEmptyTitle
+	textHomeEmptyBody
+	textHomeCollapse
+	textHomeExpand
+	textHomeSortCurrent
+	textHomeSortSheetTitle
+	textHomeSortNewest
+	textHomeSortNewestToast
+	textHomeSortOldest
+	textHomeSortOldestToast
+	textHomeSortManual
+	textHomeSortManualToast
+	textHomeInboxTitle
+	textHomeInboxMarkAllRead
+	textHomeInboxFilterPlaceholder
+	textHomeInboxEmptyTitle
+	textHomeInboxEmptyBody
+	textHomeInboxPermissions
+	textHomeInboxWaiting
+	textHomeInboxErrors
+	textHomeOnbTitle
+	textHomeOnbBody
+	textHomeOnbAddSSH
+	textHomeOnbStepsTitle
+	textHomeOnbStep1Title
+	textHomeOnbStep1Body
+	textHomeOnbStep2Title
+	textHomeOnbStep2Body
+	textHomeOnbStep3Title
+	textHomeOnbStep3Body
+	textHomeOnbKeyCmdTitle
+	textHomeOnbCopyKeyCmd
+	textHomeOnbCopiedToast
+	textHomeOnbHideTroubleshoot
+	textHomeOnbShowTroubleshoot
+	textHomeOnbChecklistTitle
+	textHomeOnbChecklistBody
+	textHomeNewTargetInstance
+	textHomeNewMachine
+	textHomeNewLocal
+	textHomeNewMux
+	textHomeNewPickInstance
+	textHomeNewTemplate
+	textHomeNewCwd
+	textHomeNewName
+	textHomeNewNamePlaceholder
+	textHomeNewPrompt
+	textHomeNewPromptPlaceholder
+	textHomeNewCreating
+	textHomeNewStart
+	textHomeNewPickOnline
+	textHomeNewRecent
+	textHomeProjNoCwd
+	textHomeProjReadFailed
+	textHomeProjTooLarge
+	textHomeProjDiffTruncated
+	textHomeProjNoDiff
+	textHomeProjLoading
+	textHomeProjFiles
+	textHomeProjChanges
+	textHomeProjStaged
+	textHomeProjTitle
+	textHomeProjUp
+	textHomeProjEmptyDir
+	textHomePickRemoteDialog
+	textHomePickOptionsChanged
+	textHomePickItemGone
+	textHomePickNotFound
+	textHomePickOfflineSync
+	textHomePickOfflineSwitch
+	textHomePickSyncing
+	textHomePickSyncingMenu
+	textHomePickSwitching
+	textHomePickHint
+	textHomePickTerminalMenu
+	textHomePickLoadingModels
+	textHomePickNoCache
+	textHomePickClosed
+	textHomePickApply
+	textHomePickSearchPlaceholder
+	textHomePickReload
+	textHomeRelayNotConnected
+	textHomeNoPhoneKey
+	textHomeCmdFailed
+	textHomePickSessionTitle
+	textHomePickSessionBody
+	textHomeDiagOffline
+	textHomeDiagSnapshot
+	textHomeDiagNoOutput
+	textHomeHistoryLoading
+	textHomeHistoryFailed
+	textHomeHistoryAll
+	textHomeHistoryMore
+	textAppNotifyGranted
+	textAppNotifyOpenSettings
+	textAppNotifyTapToView
+	textAppRouteDirect
+	textAppRouteUnreachable
+	textAppRouteInUse
+	textAppSyncLatest
+	textAppSyncResuming
+	textAppChatSendInFlight
+	textAppInstanceNotConnectedCheck
+	textAppReconnectingAutoSend
+	textAppNotSentNotConnected
+	textAppInstanceNotConnected
+	textAppInstanceDisconnected
+	textAppChoiceRecorded
+	textAppTerminalGone
+	textAppCheckInTerminal
+	textAppPromptNotRecognized
+	textAppTerminalKilled
+	textAppTerminalRemoved
+	textAppTargetOffline
+	textAppUploadNotConnected
+	textAppDisconnectedCheck
+	textAppErrDNS
+	textAppErrRefused
+	textAppErrAuth
+	textAppErrAddrFormat
+	textAppErrNoHc
+	textAppErrHcConnect
+	textAppErrTimeout
+	textAppStateError
+	textAppStateDone
+	textAppWhyPermission
+	textAppWhyQuestion
+	textAppWhyAuth
+	textAppWhyAttention
+	textAppStateBlocked
+	textAppStateWorking
+	textAppStateLive
+	textAppStateIdle
+	textAppStateFinished
+	textAppRelay
+	textAppAllow
+	textAppDeny
+	textAppOpenTerminal
+	textAppAnswerInTerminal
+	textAppAnswerInChat
+	textAppHandleInTerminal
+	textAppSyncing
+	textAppLoadingSessions
+	textAppSyncingSessions
+	textAppDismissToast
+	textAppTaskDoneTapForDetails
+	textAppViewResult
+	textAppMarkRead
+	textAppTabSessions
+	textAppTabInbox
+	textAppTabInstances
+	textAppSettings
+	textAppMuxUnknown
+	textAppMuxNoExitStatus
+	textAppMuxListTooLarge
+	textAppMuxBadTmuxList
+	textAppMuxBadZellijList
+	textAppMuxInvalidName
+	textAppMuxTmuxNameChars
+	textAppMuxBadKeys
+	textAppMuxPrevWindow
+	textAppMuxNextWindow
+	textAppMuxNewWindow
+	textAppMuxSplitH
+	textAppMuxSplitV
+	textAppMuxNextPane
+	textAppMuxDetach
+	textAppMuxPrevTab
+	textAppMuxNextTab
+	textAppMuxNewTab
+	textAppMuxNewPane
+	textAppMuxSplitDown
+	textAppMuxLoading
+	textAppMuxNoSessions
+	textAppMuxAttaching
+	textAppMuxRefresh
+	textAppMuxSearch
+	textAppMuxResumable
+	textAppMuxNewName
+	textAppMuxNewCwd
+	textAppMuxCreate
+	textAppMuxInstanceNotConnected
+	textAppRpcNotFound
+	textAppRpcMachineUnknown
+	textAppRpcFinished
+	textAppRpcBlocked
+	textAppRpcStatusMismatch
+	textAppRpcUnavailable
+	textAppRpcConfig
+	textAppRpcNeedsTarget
+	textAppRpcNeedsFramed
+	textAppRpcNameTaken
+	textAppRpcSpawnFailed
+	textAppRpcInvalidParams
+	textAppRpcCancelled
+	textAppRpcRetry
+	textAppSortOldest
+	textAppSortManual
+	textAppSortNewest
+	textAppCoreLinkLost
+	textAppNoCredentials
+	textSessionImageMarker
+	textAppSnippetContinueLabel
+	textAppSnippetContinueText
+	textAppSnippetTestsLabel
+	textAppSnippetTestsText
+	textAppSnippetSummaryLabel
+	textAppSnippetSummaryText
+	textNSCameraUsageDescription
+	textNSMicrophoneUsageDescription
+	textNSSpeechRecognitionUsageDescription
 	numTexts
 )
 
@@ -90,18 +1068,784 @@ var keyOfText = [numTexts]string{
 	"commonSave",
 	"commonBack",
 	"commonEdit",
+	"sessionBindingEmpty",
+	"sessionVtConnectingStream",
+	"sessionVtLoadOlder",
+	"sessionVtConnecting",
+	"sessionPickHint",
+	"sessionCopyAll",
+	"sessionSendConfirmControl",
+	"sessionSubagent",
+	"sessionDesktopChanged",
+	"sessionInstanceOfflineRetry",
+	"sessionDesktopChangedOrEnded",
+	"sessionDesktopUnconfirmed",
+	"sessionDesktopResumeFailed",
+	"sessionDesktopResumeUnconfirmed",
+	"sessionDesktopLinked",
+	"sessionDesktopAlready",
+	"sessionPreviewPortInvalid",
+	"sessionInstanceOffline",
+	"sessionPreviewNoForward",
+	"sessionPreviewTitle",
+	"sessionPreviewPortPlaceholder",
+	"sessionPreviewOpen",
+	"sessionPreviewPage",
+	"sessionDictationStarting",
+	"sessionDictationListening",
+	"sessionDictationNoSpeech",
+	"sessionDictationResult",
+	"sessionVoiceInput",
+	"sessionDictationStop",
+	"sessionDictationFinishing",
+	"sessionDictationInsert",
+	"sessionSlashHelp",
+	"sessionSlashModel",
+	"sessionSlashCompact",
+	"sessionSlashStatus",
+	"sessionSlashClear",
+	"sessionContextUsage",
+	"sessionSlashResume",
+	"sessionSlashSettings",
+	"sessionEffort",
+	"sessionSlashNew",
+	"sessionSlashDiff",
+	"sessionSlashTree",
+	"sessionSlashSkills",
+	"sessionSlashPermissions",
+	"sessionSlashFork",
+	"sessionSendingAttachments",
+	"sessionRemoveAttachment",
+	"sessionSearchNoMatch",
+	"sessionSearchPrev",
+	"sessionSearchNext",
+	"sessionCtrlLocked",
+	"sessionRightClick",
+	"sessionRightClickArmed",
+	"sessionRightClickDisarmed",
+	"sessionSyncing",
+	"sessionModeChat",
+	"sessionModeTerminal",
+	"sessionComposerLabel",
+	"sessionComposerPlaceholder",
+	"sessionInterrupt",
+	"sessionSend",
+	"sessionModel",
+	"sessionMoreTools",
+	"sessionSearchSession",
+	"sessionCloseSearch",
+	"sessionBackToSession",
+	"sessionSubagentReadOnly",
+	"sessionQuotedToComposer",
+	"sessionObserve",
+	"sessionFitted",
+	"sessionSwitchedToObserve",
+	"sessionFittedToWindow",
+	"sessionTerminalText",
+	"sessionScrollBottom",
+	"sessionMoreInput",
+	"sessionUploadImage",
+	"sessionPhrases",
+	"sessionGroupNeedsYou",
+	"sessionGroupRunning",
+	"sessionGroupIdle",
+	"sessionSwitcherEmptyTitle",
+	"sessionSwitcherEmptyBody",
+	"sessionSwitcherTitle",
+	"sessionExpandEditor",
+	"sessionCollapseEditor",
+	"sessionInputTools",
+	"sessionPhotoLibrary",
+	"sessionTakePhoto",
+	"sessionClipboardImage",
+	"sessionClipboardNoImage",
+	"sessionChooseFile",
+	"sessionVoiceAndPhrases",
+	"sessionTerminalNotAttached",
+	"sessionShowOnDesktop",
+	"sessionPreviewHostPage",
+	"sessionFilesAndDiff",
+	"sessionCopyScreenText",
+	"sessionCopiedScreenText",
+	"sessionUploadToWorkdir",
+	"sessionFilePathUnreadable",
+	"sessionRemoveEnded",
+	"sessionInterruptCurrent",
+	"sessionKillTerminalMenu",
+	"sessionKillMessage",
+	"sessionKillTerminal",
+	"sessionLinksAndPaths",
+	"sessionToolsTitle",
+	"sessionExitedOk",
+	"sessionExitedEnded",
+	"sessionTerminalEnded",
+	"sessionRemove",
+	"sessionRefreshTranscript",
+	"sessionLoadingOlder",
+	"sessionSearchNoResultsTitle",
+	"sessionSearchNoResultsBody",
+	"sessionClearKeyword",
+	"sessionSyncingTranscript",
+	"sessionEmptyTitle",
+	"sessionEmptyBody",
+	"sessionShellEmptyTitle",
+	"sessionShellEmptyBody",
+	"sessionNoTranscriptTitle",
+	"sessionSwitchToTerminal",
+	"sessionThinking",
+	"sessionWorkingInBackground",
+	"sessionLatest",
+	"sessionSteerRequesting",
+	"sessionQueued",
+	"sessionSentToTerminal",
+	"sessionDeliveryUnconfirmed",
+	"sessionQueuedAfterTurn",
+	"sessionQueuedUnconfirmed",
+	"sessionSteerUnconfirmed",
+	"sessionAwaitingConfirm",
+	"sessionSteer",
+	"sessionViewTerminal",
+	"sessionSeeOutput",
+	"sessionFromChildTerminal",
+	"sessionSelectText",
+	"sessionToolNoResult",
+	"sessionToolFailed",
+	"sessionToolDone",
+	"sessionToolRunning",
+	"sessionViewSubagentChat",
+	"sessionFullscreenDiff",
+	"sessionToolOutput",
+	"sessionNoOutput",
+	"sessionNoOutputYet",
+	"sessionCopiedCheck",
+	"sessionQuoteReply",
+	"agentErrControlChars",
+	"agentErrCodexNoState",
+	"agentErrSendModeRefused",
+	"agentErrCodexStateChanged",
+	"agentErrPiEditorNotEmpty",
+	"agentErrNoTerminalSize",
+	"agentErrNoNativeImages",
+	"agentErrBadAttachmentPath",
+	"agentErrCodexNotReady",
+	"agentErrAttachmentPathOnScreen",
+	"agentErrStateChangedNoPaste",
+	"agentErrPasteUnconfirmed",
+	"agentErrQueuedNotUnique",
+	"agentErrSteerUnconfirmed",
+	"agentActivityReplying",
+	"agentActivitySending",
+	"agentActivityDelivered",
+	"agentActivityThinking",
+	"agentActivityUsingTools",
+	"agentKindCommand",
+	"agentKindBackground",
+	"agentKindBgRead",
+	"agentKindBgStop",
+	"agentKindMonitor",
+	"agentKindSubagent",
+	"agentKindTermRun",
+	"agentKindTermSend",
+	"agentKindTermWait",
+	"agentKindTermRead",
+	"agentKindTermStop",
+	"agentKindTermList",
+	"agentKindRemoteExec",
+	"agentKindRemoteFile",
+	"agentKindRead",
+	"agentKindSearch",
+	"agentKindWeb",
+	"agentTaskStatusDone",
+	"agentTaskStatusFailed",
+	"agentTaskStatusStopped",
+	"agentTaskStatusRunning",
+	"agentTaskStatusUpdated",
+	"agentBackgroundTask",
+	"agentErrFileTooLarge",
+	"agentAttachBusy",
+	"agentAttachEmptyOrLarge",
+	"agentSendReceiptTimeout",
+	"agentOfflineDraftKept",
+	"agentSourceTerminalSnapshot",
+	"agentSourceSyncing",
+	"agentOutputClipped",
+	"agentContentOmitted",
+	"agentMarkerCompacted",
+	"agentMarkerCleared",
+	"agentThinking",
+	"agentStepSeparator",
+	"agentPromptReviewTitle",
+	"agentPromptAwaitingAnswer",
+	"agentPromptPermissionTitle",
+	"agentPromptMulti",
+	"agentPromptSingle",
+	"agentPromptReviewBadge",
+	"agentPromptPending",
+	"agentPromptSubmitting",
+	"agentPromptVerifying",
+	"agentPromptAutoVerify",
+	"agentPromptRefreshOptions",
+	"agentRefresh",
+	"agentOpenTerminal",
+	"agentPromptReadingOptions",
+	"agentPromptReadingOptionsLong",
+	"agentPromptUnparsed",
+	"agentPromptRetryRead",
+	"agentPromptHandleInTerminal",
+	"agentPromptNextQuestion",
+	"agentPromptSubmit",
+	"agentPromptEnterText",
+	"agentPromptOtherPlaceholder",
+	"agentPromptDenyPlaceholder",
+	"agentSend",
+	"agentDeny",
+	"agentErrNotConnected",
+	"agentErrSessionEnded",
+	"agentErrStateChanged",
+	"agentErrProgramChanged",
+	"agentErrScreenMoved",
+	"agentErrOptionsChanged",
+	"agentErrOptionGone",
+	"agentErrOptionTextChanged",
+	"agentErrNeedCustomText",
+	"agentErrNoSingleApproval",
+	"agentModelDefault",
+	"agentModelOpus",
+	"agentModelSonnet",
+	"agentModelHaiku",
+	"agentModelGpt54",
+	"agentModelGpt53Codex",
+	"agentModelGemini31Pro",
+	"agentModelGemini3Pro",
+	"agentModelGemini3Flash",
+	"agentModelGemini25Pro",
+	"agentModelGemini25Flash",
+	"agentEffortOff",
+	"agentEffortMinimal",
+	"agentEffortLow",
+	"agentEffortMedium",
+	"agentEffortHigh",
+	"agentEffortXhigh",
+	"agentEffortMax",
+	"agentEffortUltra",
+	"agentEffortAuto",
+	"settingsTitle",
+	"settingsAppearance",
+	"settingsThemeLight",
+	"settingsThemeDark",
+	"settingsThemeSystem",
+	"settingsTheme",
+	"settingsFonts",
+	"settingsVTDark",
+	"settingsVTDarkHint",
+	"settingsChatAndTerminal",
+	"settingsTerminalFontSize",
+	"settingsSendWhenBusy",
+	"settingsSendWhenBusyHint",
+	"settingsSendQueue",
+	"settingsSendSteer",
+	"settingsObserveDefault",
+	"settingsObserveDefaultHint",
+	"settingsNotifications",
+	"settingsNotify",
+	"settingsNotifyHint",
+	"settingsNotifyDenied",
+	"settingsNotifyNotAsked",
+	"settingsSnippets",
+	"settingsSnippetsAdd",
+	"settingsSnippetsRowHint",
+	"settingsListSeparator",
+	"settingsSecurity",
+	"settingsKey",
+	"settingsKeyHint",
+	"settingsTrustedHosts",
+	"settingsNoTrustedHosts",
+	"settingsUpdates",
+	"settingsAutoUpdate",
+	"settingsAutoUpdateHint",
+	"settingsCurrentVersion",
+	"settingsAbout",
+	"settingsDesignGallery",
+	"settingsUpdateDownloading",
+	"settingsUpdateInstalling",
+	"settingsGalleryLiveSlice",
+	"settingsGalleryPrimary",
+	"settingsGallerySecondary",
+	"settingsGalleryDanger",
+	"settingsGalleryRunning",
+	"settingsGalleryNeedsYou",
+	"settingsGalleryError",
+	"settingsGalleryIdle",
+	"settingsGallerySampleRow",
+	"settingsTokensTitle",
+	"settingsThemeTitle",
+	"settingsThemePreviewPrompt",
+	"settingsThemePresets",
+	"settingsTerminalColors",
+	"settingsGraphiteAlwaysDark",
+	"settingsTerminalDarkHint",
+	"settingsTerminalAlwaysDark",
+	"settingsSelected",
+	"settingsFontsPreviewText",
+	"settingsBodyFonts",
+	"settingsMonoFonts",
+	"settingsFontSizes",
+	"settingsChatFontSize",
+	"settingsCodeFontSize",
+	"settingsMore",
+	"settingsKeyRegenerate",
+	"settingsKeyTrustTitle",
+	"settingsKeyTrustHint",
+	"settingsKeyCopyCommand",
+	"settingsKeyCommandCopied",
+	"settingsKeyShowPublic",
+	"settingsKeyCopyPublic",
+	"settingsKeyPublicCopied",
+	"settingsKeyRegenerateConfirm",
+	"settingsKeyRegenerateWarning",
+	"settingsKeyRegenerated",
+	"settingsKeyRegenerateNote",
+	"settingsSnippetAdd",
+	"settingsSnippetEdit",
+	"settingsSnippetsEmpty",
+	"settingsSnippetsEmptyHint",
+	"settingsSnippetsNote",
+	"settingsSnippetName",
+	"settingsSnippetNamePlaceholder",
+	"settingsSnippetText",
+	"settingsSnippetAsKeys",
+	"settingsSnippetAsKeysHint",
+	"settingsSnippetTextRequired",
+	"settingsSnippetDelete",
+	"settingsHostsTapHint",
+	"settingsHostsEmptyHint",
+	"settingsHostFingerprint",
+	"settingsHostFingerprintNote",
+	"settingsHostRevokeNote",
+	"settingsHostRevoke",
+	"settingsDecrease",
+	"settingsIncrease",
+	"settingsUpdateListEmpty",
+	"settingsUpdateListIncomplete",
+	"settingsUpdateBusy",
+	"settingsUpdateChecking",
+	"settingsUpdateCheckOffline",
+	"settingsUpdateReadFailed",
+	"settingsUpdateFoundTitle",
+	"settingsUpdateNow",
+	"settingsUpdateLater",
+	"settingsUpdateFailedTitle",
+	"settingsUpdateOpenRelease",
+	"settingsUpdateVerified",
+	"settingsUpdateBadKey",
+	"settingsUpdateNoSignature",
+	"settingsUpdateBadURL",
+	"settingsUpdateHashFailed",
+	"settingsUpdateSignatureFailed",
+	"settingsPresetPaperDesc",
+	"settingsPresetNordicDesc",
+	"settingsPresetEmeraldDesc",
+	"settingsPresetStudioDesc",
+	"settingsBodyFontSerif",
+	"settingsBodyFontMono",
+	"settingsBodyFontSans",
+	"settingsBodyFontSerifDesc",
+	"settingsBodyFontMonoDesc",
+	"settingsBodyFontSansDesc",
+	"settingsMonoFontSystem",
+	"settingsMonoFontFiraCodeDesc",
+	"settingsMonoFontIBMPlexDesc",
+	"settingsMonoFontSystemDesc",
+	"settingsMonoFontJetBrainsDesc",
+	"settingsTokenSameAsLight",
+	"settingsTokenUseBg",
+	"settingsTokenUseSurface",
+	"settingsTokenUseSurfaceRaised",
+	"settingsTokenUseFill",
+	"settingsTokenUseSeparator",
+	"settingsTokenUseBorder",
+	"settingsTokenUseGlass",
+	"settingsTokenUseGlassBorder",
+	"settingsTokenUseOverlay",
+	"settingsTokenUseText",
+	"settingsTokenUseTextSecondary",
+	"settingsTokenUseTextMuted",
+	"settingsTokenUseAccent",
+	"settingsTokenUseAccentFg",
+	"settingsTokenUseAccentSoft",
+	"settingsTokenUseRunning",
+	"settingsTokenUseWarn",
+	"settingsTokenUseDanger",
+	"settingsTokenUseVTBg",
+	"settingsTokenUseVTFg",
+	"settingsTokenUseVTAccent",
+	"settingsTokenUseTypeScale",
+	"settingsTokenUseSpaceGrid",
+	"settingsTokenUseRadius",
+	"settingsTokenUseSize",
+	"settingsTokenUseMotion",
+	"homeSettings",
+	"homeRefresh",
+	"homeNewSession",
+	"homeNextPage",
+	"homePrevPage",
+	"homeModel",
+	"homeEffort",
+	"homeInstAddManual",
+	"homeInstTitle",
+	"homeInstEmptyTitle",
+	"homeInstEmptyBody",
+	"homeInstEmptyAdd",
+	"homeInstConnecting",
+	"homeInstConnectingEllipsis",
+	"homeInstOffline",
+	"homeInstKeepConnected",
+	"homeInstKeepOnSub",
+	"homeInstKeepOffSub",
+	"homeInstReconnect",
+	"homeInstDeleteMessage",
+	"homeFormFailNoTarget",
+	"homeFormFailEmptyTarget",
+	"homeFormTestingStatus",
+	"homeFormTitleAdd",
+	"homeFormTitleEdit",
+	"homeFormLabel",
+	"homeFormLabelPlaceholder",
+	"homeFormTarget",
+	"homeFormAltTargets",
+	"homeFormUser",
+	"homeFormUserPlaceholder",
+	"homeFormUseLocalKey",
+	"homeFormUseLocalKeyA11y",
+	"homeFormPassword",
+	"homeFormPasswordPlaceholder",
+	"homeFormPrivKey",
+	"homeFormFingerprint",
+	"homeFormNoFingerprint",
+	"homeFormAuthorizeTitle",
+	"homeFormAuthorize",
+	"homeFormTestingBtn",
+	"homeFormTest",
+	"homeFormSave",
+	"homeSuggestSub",
+	"homeSortUpdatedToast",
+	"homeSortBtn",
+	"homeSearchSessions",
+	"homeSearchPlaceholder",
+	"homeSearchClose",
+	"homeReconnectAll",
+	"homeSearchEmptyTitle",
+	"homeSearchEmptyBody",
+	"homeSearchClear",
+	"homeEmptyTitle",
+	"homeEmptyBody",
+	"homeCollapse",
+	"homeExpand",
+	"homeSortCurrent",
+	"homeSortSheetTitle",
+	"homeSortNewest",
+	"homeSortNewestToast",
+	"homeSortOldest",
+	"homeSortOldestToast",
+	"homeSortManual",
+	"homeSortManualToast",
+	"homeInboxTitle",
+	"homeInboxMarkAllRead",
+	"homeInboxFilterPlaceholder",
+	"homeInboxEmptyTitle",
+	"homeInboxEmptyBody",
+	"homeInboxPermissions",
+	"homeInboxWaiting",
+	"homeInboxErrors",
+	"homeOnbTitle",
+	"homeOnbBody",
+	"homeOnbAddSSH",
+	"homeOnbStepsTitle",
+	"homeOnbStep1Title",
+	"homeOnbStep1Body",
+	"homeOnbStep2Title",
+	"homeOnbStep2Body",
+	"homeOnbStep3Title",
+	"homeOnbStep3Body",
+	"homeOnbKeyCmdTitle",
+	"homeOnbCopyKeyCmd",
+	"homeOnbCopiedToast",
+	"homeOnbHideTroubleshoot",
+	"homeOnbShowTroubleshoot",
+	"homeOnbChecklistTitle",
+	"homeOnbChecklistBody",
+	"homeNewTargetInstance",
+	"homeNewMachine",
+	"homeNewLocal",
+	"homeNewMux",
+	"homeNewPickInstance",
+	"homeNewTemplate",
+	"homeNewCwd",
+	"homeNewName",
+	"homeNewNamePlaceholder",
+	"homeNewPrompt",
+	"homeNewPromptPlaceholder",
+	"homeNewCreating",
+	"homeNewStart",
+	"homeNewPickOnline",
+	"homeNewRecent",
+	"homeProjNoCwd",
+	"homeProjReadFailed",
+	"homeProjTooLarge",
+	"homeProjDiffTruncated",
+	"homeProjNoDiff",
+	"homeProjLoading",
+	"homeProjFiles",
+	"homeProjChanges",
+	"homeProjStaged",
+	"homeProjTitle",
+	"homeProjUp",
+	"homeProjEmptyDir",
+	"homePickRemoteDialog",
+	"homePickOptionsChanged",
+	"homePickItemGone",
+	"homePickNotFound",
+	"homePickOfflineSync",
+	"homePickOfflineSwitch",
+	"homePickSyncing",
+	"homePickSyncingMenu",
+	"homePickSwitching",
+	"homePickHint",
+	"homePickTerminalMenu",
+	"homePickLoadingModels",
+	"homePickNoCache",
+	"homePickClosed",
+	"homePickApply",
+	"homePickSearchPlaceholder",
+	"homePickReload",
+	"homeRelayNotConnected",
+	"homeNoPhoneKey",
+	"homeCmdFailed",
+	"homePickSessionTitle",
+	"homePickSessionBody",
+	"homeDiagOffline",
+	"homeDiagSnapshot",
+	"homeDiagNoOutput",
+	"homeHistoryLoading",
+	"homeHistoryFailed",
+	"homeHistoryAll",
+	"homeHistoryMore",
+	"appNotifyGranted",
+	"appNotifyOpenSettings",
+	"appNotifyTapToView",
+	"appRouteDirect",
+	"appRouteUnreachable",
+	"appRouteInUse",
+	"appSyncLatest",
+	"appSyncResuming",
+	"appChatSendInFlight",
+	"appInstanceNotConnectedCheck",
+	"appReconnectingAutoSend",
+	"appNotSentNotConnected",
+	"appInstanceNotConnected",
+	"appInstanceDisconnected",
+	"appChoiceRecorded",
+	"appTerminalGone",
+	"appCheckInTerminal",
+	"appPromptNotRecognized",
+	"appTerminalKilled",
+	"appTerminalRemoved",
+	"appTargetOffline",
+	"appUploadNotConnected",
+	"appDisconnectedCheck",
+	"appErrDNS",
+	"appErrRefused",
+	"appErrAuth",
+	"appErrAddrFormat",
+	"appErrNoHc",
+	"appErrHcConnect",
+	"appErrTimeout",
+	"appStateError",
+	"appStateDone",
+	"appWhyPermission",
+	"appWhyQuestion",
+	"appWhyAuth",
+	"appWhyAttention",
+	"appStateBlocked",
+	"appStateWorking",
+	"appStateLive",
+	"appStateIdle",
+	"appStateFinished",
+	"appRelay",
+	"appAllow",
+	"appDeny",
+	"appOpenTerminal",
+	"appAnswerInTerminal",
+	"appAnswerInChat",
+	"appHandleInTerminal",
+	"appSyncing",
+	"appLoadingSessions",
+	"appSyncingSessions",
+	"appDismissToast",
+	"appTaskDoneTapForDetails",
+	"appViewResult",
+	"appMarkRead",
+	"appTabSessions",
+	"appTabInbox",
+	"appTabInstances",
+	"appSettings",
+	"appMuxUnknown",
+	"appMuxNoExitStatus",
+	"appMuxListTooLarge",
+	"appMuxBadTmuxList",
+	"appMuxBadZellijList",
+	"appMuxInvalidName",
+	"appMuxTmuxNameChars",
+	"appMuxBadKeys",
+	"appMuxPrevWindow",
+	"appMuxNextWindow",
+	"appMuxNewWindow",
+	"appMuxSplitH",
+	"appMuxSplitV",
+	"appMuxNextPane",
+	"appMuxDetach",
+	"appMuxPrevTab",
+	"appMuxNextTab",
+	"appMuxNewTab",
+	"appMuxNewPane",
+	"appMuxSplitDown",
+	"appMuxLoading",
+	"appMuxNoSessions",
+	"appMuxAttaching",
+	"appMuxRefresh",
+	"appMuxSearch",
+	"appMuxResumable",
+	"appMuxNewName",
+	"appMuxNewCwd",
+	"appMuxCreate",
+	"appMuxInstanceNotConnected",
+	"appRpcNotFound",
+	"appRpcMachineUnknown",
+	"appRpcFinished",
+	"appRpcBlocked",
+	"appRpcStatusMismatch",
+	"appRpcUnavailable",
+	"appRpcConfig",
+	"appRpcNeedsTarget",
+	"appRpcNeedsFramed",
+	"appRpcNameTaken",
+	"appRpcSpawnFailed",
+	"appRpcInvalidParams",
+	"appRpcCancelled",
+	"appRpcRetry",
+	"appSortOldest",
+	"appSortManual",
+	"appSortNewest",
+	"appCoreLinkLost",
+	"appNoCredentials",
+	"sessionImageMarker",
+	"appSnippetContinueLabel",
+	"appSnippetContinueText",
+	"appSnippetTestsLabel",
+	"appSnippetTestsText",
+	"appSnippetSummaryLabel",
+	"appSnippetSummaryText",
+	"NSCameraUsageDescription",
+	"NSMicrophoneUsageDescription",
+	"NSSpeechRecognitionUsageDescription",
 }
 
 // textsZhHans are the messages without arguments in zh-Hans.
-var textsZhHans = i18n.NewTexts("语言跟随系统取消确定复制已复制删除关闭重试完成保存返回编辑",
+var textsZhHans = i18n.NewTexts("语言跟随系统取消确定复制已复制删除关闭重试完成保存返回编辑请输入快捷键正在接入终端流…↑ 加载更早历史正在连接终端会话…长按文字选择需要的部分，或直接复制全部。复制全部这段文字含控制字符，会直接作用于终端；再按一次发送确认子 agent会话已变化，请刷新后重试实例未连接，请稍后重试会话已变化或结束，请刷新后重试未能确认桌面工作区，请刷新后核对已关联桌面，但未能开启会话恢复：已关联桌面，但未能确认会话恢复已开启已关联 Herdr 工作区，打开电脑端即可查看会话已在 Herdr 工作区中请输入 1 到 65535 之间的端口实例未连接当前连接不能转发端口主机网页预览HTTP 端口（如 3000）打开主机网页正在启动麦克风…正在听写…没有识别到语音识别结果语音输入结束听写正在完成识别…加入草稿查看帮助切换模型压缩上下文会话状态清空上下文上下文用量继续已有会话会话设置思考强度新建会话查看改动浏览会话分支查看技能权限设置从此处分支正在发送附件移除附件无匹配上一处匹配下一处匹配Ctrl 已双击锁定（再点一次解除）右键已武装右键：点按终端任意位置呼出 herdr 菜单已取消右键武装同步中聊天终端发消息或指令发消息或指令…中断发送模型更多工具搜索当前会话关闭搜索返回会话子 agent · 只读已引用回复到输入框观察已适配已切换为观察模式已适配窗口尺寸终端文字↓ 底部更多输入操作上传图片常用短语需要你运行中空闲与在线暂无其他活跃会话你可以在首页新建 Claude / Codex 或终端会话。快速切换会话展开长文编辑收起长文编辑输入工具相册拍照剪贴板图片剪贴板中没有图片选择文件语音与常用短语终端尚未接入在电脑端 Herdr 中显示预览主机网页会话文件与 Git 差异复制终端屏幕文字已复制终端屏幕文字上传本地文件到工作目录无法读取所选文件路径移除已结束的终端中断当前操作结束终端…终端里正在运行的程序会被关闭，这一步无法撤销。结束终端识别到的链接与路径会话工具与链接程序正常退出，不能再输入。程序已经结束，不能再输入。终端已结束移除刷新记录正在加载更早对话…没有找到匹配的消息只搜索已加载的记录。试试更短的关键词。清除关键词正在同步会话记录还没有对话在下面发一条消息开始，或切到「终端」看原始屏幕。Shell 没有对话记录Shell 不记对话，发出的命令和输出都在「终端」里。看不到对话记录切到终端视图思考中在后台工作↓ 最新正在请求插队已排队已发到终端尚未确认送达已排队 · 这一轮做完后处理排队 · 待确认插队 · 待确认等待确认插队查看终端看输出子终端发来选择文字未收到工具结果工具执行失败工具已完成工具执行中查看子 agent 对话全屏 Diff工具输出无输出尚无输出✓ 已复制引用回复消息包含终端控制字符，无法提交Codex 尚未报告工作状态，无法确认是否可以排队；草稿已保留。当前终端不接受此发送方式，请查看会话状态Codex 工作状态已变化，草稿已保留。无法确认 Pi 输入框为空，请先在终端查看尚未取得终端尺寸，请稍后再试这个 Agent 不支持原生图片附件附件路径无效Codex 尚未就绪，附件已保留，请稍后再试终端已有同名附件路径，请先核对输入框终端状态已变化，未粘贴附件粘贴后未能确认终端状态，未提交，请先查看终端无法确认唯一的排队消息，请在终端查看未确认 Pi 输入框内容，已停止插队，请查看终端回复中发送中已送达思考中使用工具命令后台命令看后台输出停后台命令监视子 agent开子终端发给子终端等子终端读子终端停子终端列出终端远程命令远程文件读取搜索网页已完成失败已停止进行中有更新后台任务文件超过 8 MiB 上传上限正在发送附件，请稍后再添加附件为空或超过 hc 的 8 MiB 上传上限发送回执超时，请先查看远端会话，确认这条消息是否已到达。实例离线，附件和文字已保留在草稿中。终端快照同步中… [输出超长已裁剪] …[超长内容已省略]对话已压缩已清空上下文思考过程，确认提交回答等待你回答请求执行权限多选单选复核待审批提交中正在核对并发送到远端…发送前自动复核远端状态刷新选项刷新进终端读取实时选项正在读取终端实时选项…终端正在等待交互，未能自动解析当前选项重试读取进入终端处理下一题提交回答请先输入内容其他：输入自定义说明…输入拒绝原因或替代指令（留空直接拒绝）…发送拒绝实例未连接会话已结束，已取消操作状态已变化，已取消操作终端程序已变化，请重新核对请求终端界面已变化，请进终端确认选项已变化，已取消操作所选项已失效，请刷新后重试选项文案已变化，已取消操作请先输入自定义回复内容未找到对应的单次审批选项，请在终端核对跟随账号默认配置最强推理 · 复杂架构与重构均衡主力 · 日常编码推荐极速轻量 · 简单修改与问答通用编码模型代码专用模型旗舰推理 · 架构与复杂代码均衡主力 · 日常工程任务高速响应 · 快速迭代修改稳定经典 · 长上下文分析轻量极速 · 简单问答关闭深度思考极简思考 · 最快响应低 · 快速省流中 · 日常均衡高 · 深度推理超高 · 复杂攻坚极限 · 最大思考预算极致 · 最高档推理自动 · 按任务动态调节设置外观亮色暗色跟随系统主题字体与字号终端始终用深色亮色主题下，终端画布也保持深色聊天与终端终端字号Agent 忙时发消息排队等这一轮做完，插队马上送到排队插队打开终端时不改远端窗口大小只看不改，桌面上的终端排版不会被打乱通知Agent 需要你时通知请求权限、出错或任务完成时系统通知已关闭 · 前往系统设置开启还没允许系统通知 · 点按允许常用短语添加常用短语在聊天输入框上方一点就发送、安全本机密钥ed25519 · 复制授权命令给新机器已信任的主机还没有信任过任何主机更新自动检查更新有新版本时提醒你当前版本关于设计系统图鉴下载中…安装中…组件实时切片主操作次操作危险操作运行中需要你异常空闲分组列表行示例设计系统 Tokens主题外观切换一下工作台主题和终端配色工作台主题（4 套亮/暗配对）终端画布配色Graphite 始终使用暗色画布亮色主题下仍保持深色终端背景终端画布始终暗色已选重构完成：收件箱已新增「汇报完成」提醒，聊天正文、代码块与终端均按所选字体实时渲染。阅读与聊天字体（UI 正文）代码与终端等宽字体字号调节聊天正文字号代码与终端字号更多重新生成密钥让其他机器信任这台手机复制下面的命令，到要连接的机器上运行一次复制授权命令已复制授权命令查看公钥复制公钥已复制公钥重新生成密钥？旧密钥会作废，所有机器都要重新授权这台手机，之前复制过的授权命令也不再有效。已生成新密钥，记得到各台机器上重新授权重新生成密钥在右上角“⋯”里，所有机器都要重新授权。添加短语编辑短语还没有常用短语点右上角的 + 添加一条。在聊天输入框上方的短语栏里点一下就发送。名称例如 跑测试发送的内容（文字、命令或按键，如 C-b）作为按键发送按 C-b、S-t 这类按键组合发给终端先填要发送的内容删除这条短语点一台主机查看它的指纹。第一次连接一台主机时，会记下它的指纹。主机指纹第一次连接时记下了这个指纹。之后如果对方的指纹变了，App 会拒绝连接并提醒你。撤销后，下次连接会直接记下对方那时的指纹，不会再问你。只在你确认对方换过密钥时撤销。撤销信任减小增大更新清单为空更新清单缺少版本或下载地址正在下载或安装更新，请稍候…正在检查新版本…检查更新失败，请检查网络连接读取更新信息失败发现新版本立即更新稍后自动更新失败打开发布页已验证签名，正在拉起安装器…更新公钥无效更新包缺少有效签名更新包地址无效更新包 SHA-256 校验失败更新包签名校验失败纸墨暖调护眼北欧蓝灰冷静翠绿极客工坊纯石墨极简衬线书卷 · Serif全站等宽 · Mono系统默认 · Sans长篇 Agent 汇报与方案阅读更舒缓护眼标题与正文全等宽对齐的极客工作台清晰锐利，贴合系统原生阅读质感系统等宽内置 · 经典编程等宽，操作符与符号辨识度高内置 · 工业几何感，紧凑行距下极清晰设备原生等宽字体，零额外开销内置 · 含 Nerd 终端图标与高辨识字符同左页面底色（纯石墨浅灰 / 深石墨）分组白卡、顶栏、抽屉主表面次级按钮、输入框、用户气泡、键帽空闲圆点、禁用态、拖拽手柄分组内 0.5px 内缩线与顶栏细线输入框、气泡与暗色卡片边界线悬浮底栏与 Chat 悬浮输入器背景悬浮底栏与输入器外描边底部抽屉遮罩层主标题、会话名、正文状态摘要、次要说明、工具参数分区标题、主机名、路径与时间主操作按钮、选中胶囊与发送/停止圆键主按钮内文字与图标激活 Tab / 列表选中行背景运行中 / 实例在线唯一翡翠绿需要你 / 权限审批 / 等待回答报错、断连告警、拒绝与终止VT 终端默认画布底色VT 终端前景文字VT 终端绿色与光标强调6 级字阶（用户气泡与 AI 回复统一 15px）严格 4px 间距网格（页边距 16，组间距 18）嵌套圆角（键帽 / 控件 / 分组卡 / 抽屉 / 胶囊）触控 / 键帽 / 顶栏 / 底栏&Rail / 侧栏 / 桌面Chat限宽按压缩放 0.97 + 120fps Spring 预设设置刷新新建会话下一页上一页模型思考强度手动添加实例实例尚未添加任何 herdr-core 实例填写 SSH 主机信息，即可同时连接多台独立运行的开发机。添加第一台机器连接中连接中…离线保持连接关闭后不再直连或经中转连它，也不经它中转打开后重新连上它重连这台设备上保存的地址、用户名、密码和私钥会一起删掉，之后要重新填写。机器上正在运行的会话不受影响。失败：请先填写主机地址。失败：主机地址不能为空。正在通过 SSH 连接并校验 herdr-core…添加 SSH 实例编辑 SSH 实例实例备注名例如 mac-mini / kr-prod主机地址（支持 Tailscale / 局域网 IP）其他地址（可选：局域网、Tailscale 等，逗号分隔；同时试，走最快的）SSH 用户名root 或当前系统用户名使用本机自动生成的 ed25519 密钥使用本机 ed25519 密钥SSH 密码（可选，存入系统加密钥匙串）留空则仅使用密钥认证自定义 OpenSSH 私钥（可选，留空用本机密钥）预置主机指纹（可选，TOFU 强校验）没查到指纹，首次连接会直接记下对方的指纹。授权这台手机？授权测试中…测试连接保存并连接加成直连：Mac 不在时也能连，并自动走更快的线路已更新手动排序排序方式搜索会话会话名、目录或地址关闭搜索全部重连没有找到匹配的会话试试更短的关键词，或切换上方的实例。清除关键词这里还没有活跃会话在已连上的实例里启动 Claude、Codex 或 Shell。收起展开当前会话排序最近活跃（新 → 旧）已按最近活跃排序最早活跃（旧 → 新）已按最早活跃排序手动拖拽排序长按任意会话行即可拖拽调整顺序待办全部已读按会话名、目录或实例筛选…一切顺利，暂无待办或未读汇报当任何实例上的 Agent 请求权限、提问、报错或汇报完成时，都会立刻显示在这里并通知你。权限审批等待回答与认证异常与限流连接你的第一台 herdr 机器在手机上直连运行 herdr-core 的电脑：看终端、批准 Agent 的权限请求、随时派任务。添加 SSH 机器1 分钟上手步骤在远端电脑运行 herdr-core确认已安装 hc 并在后台运行，且可通过 Tailscale 或局域网 SSH 登录。授权本机 ed25519 公钥（或直接填密码）点击下方一键复制命令在远端执行即可免密连接；也可以直接在表单填 SSH 密码登录。填写主机地址可以添加多台。同一台机器用不同地址添加，会话也不会重复显示，优先走直连。本机免密公钥命令复制 authorized_keys 命令已复制公钥授权命令，到远端终端粘贴执行即可。收起常见排障指南连不上？查看常见排障指南排障检查清单1) Tailscale/局域网连通：确认手机与电脑在同一 Tailnet。\n2) SSH 服务开启：macOS 开启「远程登录」，Linux 确认 sshd 在 22 端口运行。\n3) PATH 中包含 hc：非交互式 SSH 需要将 ~/.local/bin 加入 ~/.zshenv 或 ~/.bashrc，或安装到 /usr/local/bin。目标实例运行机器（可选联邦节点）本机接入 tmux 或 Zellij 会话请先选择实例启动模板工作目录（可选，默认主目录）会话名称（可选）例如 fix-auth首条指令或任务（可选）例如 帮我跑一遍测试并修复报错正在创建…启动终端请先选择一个在线实例。最近会话尚未报告工作目录主机读取失败主机输出超过传输上限（差异超过传输上限，显示部分内容）没有差异读取中…文件工作区暂存区会话文件与差异返回上一级空目录远端已有待处理的对话框，不能在此时打开设置远端选项已变化，请重新打开所选项已不在当前列表，请重新选择未能定位所选项实例离线，连接后可同步远端菜单实例离线，请待恢复连接后再切换同步中正在同步终端实时菜单…正在极速切换…点选一项即可快速切换终端菜单正在读取模型列表当前未发现本地模型缓存，可点上方「终端菜单」从远端拉取完整列表。选择器已关闭应用搜索模型名称或 ID…重新读取菜单中转的那台机器没连着这台手机还没有密钥命令没有成功退出选一个会话点左侧的会话，就能在这里看对话和终端。实例未在线（client=nil），等待重连…正在读取终端快照…已接入流（当前屏幕无输出）正在加载更早历史…加载失败，点此重试已加载全部可用历史↑ 继续加载更早历史已开启系统通知权限请在系统设置中开启通知权限点按查看最新结果直连连不上在用正在同步最新会话…正在恢复连接…上一条还在发送，发完再发这条；草稿已保留。该实例尚未连上，先检查实例连接。正在重新连接，连上后自动发送。还没连上实例，这条没有发出，草稿已保留。该实例尚未连上。该实例已断连。已记录选择该终端已不在列表中。请进入终端核对当前请求尚未识别权限请求，请在终端核对已终止终端已清理终端目标实例未在线实例未连上，无法上传文件。实例已断开，请检查连接域名解析失败。检查机器地址和 Tailscale/网络后重连。对方拒绝了连接。确认 SSH 在跑、端口对（默认 22）后重连。SSH 认证失败。检查用户名、本机公钥是否已加入远端 authorized_keys，或改用密码。地址要写「主机」或「主机:端口」。本机没有 hc。桌面端要先装 herdr-core；手机端请用 SSH 连一台装了它的机器。SSH 通了，但远端跑不起 `hc connect`：确认远端装了 herdr-core，且在登录 PATH 里。连接超时。检查 Tailscale/网络或远端负载后重连。出错已完成请求权限等待回答需要认证等你处理等你运行中在线空闲已结束中继允许拒绝进入终端去终端回答去聊天回答进入终端处理正在同步正在加载会话列表正在同步会话关闭提示任务已完成，点击查看详情查看结果已读会话待办实例设置未知的多路复用器主机未返回退出状态会话列表超过主机传输上限无法识别 tmux 会话列表无法识别 Zellij 会话列表请输入有效的会话名称tmux 会话名不能含句点或冒号无效按键序列上一窗口下一窗口新窗口左右分屏上下分屏下一窗格分离上一标签下一标签新标签新窗格下方分屏正在读取会话…主机上没有会话正在接入会话…刷新搜索会话可恢复新会话名称新会话工作目录（可选）创建或接入实例未连接这个终端已经不在了。回首页刷新列表，它可能已被删除或换了地址。那台机器没有连上。检查实例与机器列表，必要时重新添加或重连后再试。程序已经退出，不能再发送。要接着用就重新开一个终端。程序正在等一个人操作。先处理当前审批或进终端查看，或按 Ctrl+C 打断后再发。程序状态和预期不一致，操作被拒绝。刷新这一屏再决定。核心暂时不可用（多半在重启）。等几秒自动重连即可。核心的配置拒绝了这次请求。检查远端 ~/.config/herdr-core/config.toml。这条命令需要指定机器：用「机器/终端」的形式，例如 vps/t3。该操作需要二进制帧复用连接，请重连核心后再试。这个会话名已被占用，换一个名称再启动。远端启动程序失败，确认命令或模板与目录存在后重试。参数不对，这是客户端的问题；检查输入或查看诊断日志。操作被取消（可能有别人同时在操作这个终端）。重试一次。检查连接后重试。最早活跃手动排序最近活跃与核心的连接断了，正在自动重连。没有凭据：填密码，或使用本机 SSH 密钥 / 粘贴 OpenSSH 私钥[图片附件]继续完成剩余步骤继续完成剩余步骤，跑完测试后汇报结果。运行测试请运行当前项目测试并汇报失败详情。总结改动用 3 条要点总结你刚才的所有改动与风险。用于拍摄聊天附件。用于将口述内容加入会话草稿。使用系统语音识别将口述内容转为文字。",
 	[]uint16{
-		6, 12, 6, 6, 6, 9, 6, 6, 6, 6, 6, 6, 6,
+		6, 12, 6, 6, 6, 9, 6, 6, 6, 6, 6, 6, 6, 18, 24, 22,
+		27, 60, 12, 81, 9, 36, 33, 45, 48, 48, 54, 55, 31, 37, 15, 30,
+		18, 25, 6, 12, 24, 15, 21, 12, 12, 12, 21, 12, 12, 12, 15, 12,
+		15, 15, 18, 12, 12, 12, 12, 18, 12, 12, 15, 18, 12, 9, 15, 15,
+		44, 6, 61, 21, 9, 6, 6, 18, 21, 6, 6, 6, 12, 18, 12, 12,
+		19, 27, 6, 9, 24, 21, 12, 10, 18, 12, 12, 9, 9, 15, 24, 58,
+		18, 18, 18, 12, 6, 6, 15, 24, 12, 21, 18, 28, 18, 26, 24, 27,
+		33, 30, 24, 18, 15, 69, 12, 27, 21, 39, 39, 15, 6, 12, 27, 27,
+		57, 15, 24, 15, 72, 24, 69, 21, 18, 9, 15, 10, 18, 9, 15, 18,
+		37, 19, 19, 12, 6, 12, 9, 15, 12, 21, 18, 15, 15, 22, 11, 12,
+		9, 12, 13, 12, 45, 84, 60, 48, 55, 42, 40, 18, 54, 54, 39, 66,
+		54, 64, 9, 9, 9, 9, 12, 6, 12, 15, 15, 6, 9, 12, 15, 12,
+		12, 12, 12, 12, 12, 6, 6, 6, 9, 6, 9, 9, 9, 12, 31, 39,
+		47, 84, 54, 12, 9, 31, 23, 15, 18, 12, 3, 18, 15, 18, 6, 6,
+		6, 9, 9, 33, 33, 12, 6, 9, 18, 33, 57, 12, 18, 9, 12, 18,
+		33, 60, 6, 6, 15, 33, 33, 45, 42, 33, 39, 39, 33, 57, 24, 37,
+		34, 37, 18, 18, 37, 34, 34, 34, 28, 18, 28, 19, 19, 19, 22, 28,
+		25, 31, 6, 6, 6, 6, 12, 6, 15, 21, 45, 15, 12, 21, 45, 6,
+		6, 39, 54, 6, 24, 39, 49, 40, 12, 18, 39, 3, 6, 12, 41, 18,
+		30, 6, 18, 24, 12, 6, 18, 12, 12, 18, 9, 9, 12, 9, 9, 6,
+		6, 21, 19, 12, 42, 39, 18, 33, 42, 24, 6, 126, 36, 27, 12, 18,
+		21, 6, 18, 33, 60, 18, 21, 12, 12, 15, 21, 114, 57, 78, 12, 12,
+		21, 33, 60, 6, 16, 55, 18, 44, 24, 18, 36, 57, 12, 112, 126, 12,
+		6, 6, 18, 39, 42, 24, 42, 24, 15, 12, 6, 18, 15, 42, 18, 27,
+		21, 30, 27, 18, 18, 18, 15, 21, 20, 20, 49, 48, 45, 12, 61, 52,
+		42, 49, 6, 45, 39, 48, 39, 40, 42, 42, 33, 21, 30, 42, 42, 52,
+		27, 34, 39, 39, 39, 27, 21, 30, 53, 56, 63, 66, 40, 6, 6, 12,
+		9, 9, 6, 12, 18, 6, 36, 77, 21, 9, 12, 6, 12, 60, 24, 6,
+		147, 36, 36, 46, 17, 17, 15, 25, 49, 94, 13, 29, 42, 27, 52, 30,
+		60, 47, 63, 21, 6, 12, 12, 15, 67, 21, 12, 12, 27, 12, 12, 27,
+		54, 15, 27, 58, 6, 6, 6, 12, 29, 24, 29, 24, 18, 45, 6, 12,
+		39, 42, 121, 12, 21, 15, 34, 109, 17, 20, 32, 89, 51, 113, 18, 108,
+		24, 29, 66, 24, 36, 18, 295, 12, 36, 6, 29, 18, 12, 42, 24, 15,
+		33, 43, 15, 12, 33, 6, 30, 18, 30, 51, 12, 12, 6, 9, 9, 21,
+		15, 9, 63, 39, 48, 21, 45, 45, 9, 33, 21, 30, 12, 24, 96, 18,
+		6, 27, 18, 30, 27, 24, 15, 57, 49, 27, 39, 27, 27, 27, 28, 27,
+		39, 24, 6, 9, 6, 27, 21, 63, 48, 45, 60, 24, 21, 15, 30, 33,
+		45, 15, 15, 21, 39, 33, 71, 80, 107, 49, 100, 103, 65, 6, 9, 12,
+		12, 12, 12, 6, 9, 6, 6, 9, 6, 6, 6, 12, 15, 15, 18, 12,
+		24, 18, 12, 36, 12, 6, 6, 6, 6, 6, 24, 27, 36, 30, 32, 30,
+		38, 18, 12, 12, 9, 12, 12, 12, 6, 12, 12, 9, 9, 12, 21, 21,
+		21, 6, 12, 9, 15, 33, 15, 15, 93, 99, 78, 107, 78, 75, 87, 83,
+		69, 57, 75, 78, 81, 24, 12, 12, 12, 48, 77, 14, 24, 57, 12, 51,
+		12, 57, 27, 42, 54,
 	})
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("LanguageSystemCancelOKCopyCopiedDeleteCloseRetryDoneSaveBackEdit",
+var textsEn = i18n.NewTexts("LanguageSystemCancelOKCopyCopiedDeleteCloseRetryDoneSaveBackEditEnter a shortcutConnecting to terminal stream…↑ Load earlier historyConnecting to terminal session…Long-press to select part of the text, or copy it all.Copy allThis text has control characters that act on the terminal directly. Tap Send again to confirmSubagentThe session changed. Refresh and try againInstance not connected. Try again laterThe session changed or ended. Refresh and try againCouldn't confirm the desktop workspace. Refresh and checkLinked to desktop, but couldn't turn on session resume: Linked to desktop, but couldn't confirm session resume is onLinked to the Herdr workspace. Open Herdr on your computer to see itSession is already in the Herdr workspaceEnter a port from 1 to 65535Instance not connectedThis connection can't forward portsHost web previewHTTP port (e.g. 3000)OpenHost web pageStarting microphone…Listening…No speech detectedTranscriptVoice inputStopFinishing…Add to draftShow helpSwitch modelCompact contextSession statusClear contextContext usageResume a sessionSession settingsEffortNew sessionView changesBrowse session treeView skillsPermissionsFork from hereSending attachmentsRemove attachmentNo matchesPrevious matchNext matchCtrl locked (tap again to release)R-clickRight-click ready: tap anywhere in the terminal for the herdr menuRight-click offSyncingChatTerminalMessage or commandMessage or command…InterruptSendModelMore toolsSearch this sessionClose searchBack to sessionSubagent · Read-onlyQuoted in the message boxObserveFittedSwitched to observe modeFitted to window sizeTerminal text↓ BottomMore input optionsUpload imagePhrasesNeeds youRunningIdle & onlineNo other active sessionsStart a Claude, Codex or terminal session from Home.Switch sessionExpand editorCollapse editorInput toolsPhotosTake photoClipboard imageNo image on the clipboardChoose fileVoice & phrasesTerminal not connected yetShow in Herdr on desktopPreview host web pageSession files & Git diffCopy terminal screen textCopied terminal screen textUpload a file to the working directoryCan't read the selected file's pathRemove ended terminalInterrupt current taskEnd terminal…Programs running in the terminal will be closed. This can't be undone.End terminalDetected links & pathsSession tools & linksThe program exited normally. Input is closed.The program has ended. Input is closed.Terminal endedRemoveRefreshLoading earlier messages…No matching messagesOnly loaded messages are searched. Try a shorter keyword.Clear searchSyncing transcriptNo messages yetSend a message below to start, or switch to Terminal to see the raw screen.Shells have no transcriptA shell keeps no conversation. Commands and output are in Terminal.Transcript unavailableSwitch to TerminalThinkingWorking in background↓ LatestRequesting steer…QueuedSent to terminalDelivery not confirmedQueued · runs after this turnQueued · unconfirmedSteer · unconfirmedAwaiting confirmationSteerView terminalSee outputFrom child terminalSelect textNo tool resultTool failedTool finishedTool runningView subagent chatFull-screen diffTool outputNo outputNo output yet✓ CopiedQuote replyThe message has terminal control characters and can't be sentCodex hasn't reported its state, so queueing can't be confirmed. Draft kept.This terminal can't take this kind of send. Check the session.Codex's state changed. Draft kept.Can't confirm Pi's input is empty. Check the terminal first.Terminal size not known yet. Try again shortly.This agent doesn't take image attachmentsInvalid attachment pathCodex isn't ready. Attachments kept; try again shortly.The terminal already shows this attachment path. Check the input first.The terminal changed; attachments not pastedCouldn't confirm the terminal after pasting; nothing sent. Check the terminal.Can't tell which message is queued. Check the terminal.Couldn't confirm Pi's input, so steering stopped. Check the terminal.ReplyingSendingDeliveredThinkingUsing toolsCommandBackground commandBackground outputStop backgroundMonitorSubagentOpen sub-terminalSend to sub-terminalWait on sub-terminalRead sub-terminalStop sub-terminalList terminalsRemote commandRemote fileReadSearchWebDoneFailedStoppedRunningUpdatedBackground taskThe file is over the 8 MiB upload limitSending attachments; add more in a momentThe attachment is empty or over hc's 8 MiB upload limitNo receipt in time. Check the remote session to see whether the message arrived.Instance offline. Attachments and text kept in the draft.Terminal snapshotSyncing… [output too long, clipped] …[too long, omitted]Conversation compactedContext clearedThinking, Confirm answersWaiting for your answerPermission requestPick manyPick oneReviewNeeds approvalSubmittingChecking and sending to the remote…The remote is rechecked before sendingRefresh optionsRefreshTerminalReading live optionsReading the terminal's live options…The terminal is waiting for input, but its options couldn't be readRead againHandle in terminalNextSubmitType something firstOther: type your own…Reason or other instructions (blank to just deny)…SendDenyInstance not connectedThe session ended; action cancelledThe state changed; action cancelledThe terminal program changed; check the request againThe terminal screen changed; confirm in the terminalThe options changed; action cancelledThat option is gone; refresh and try againThe option's wording changed; action cancelledType your reply firstNo one-time approval option found; check in the terminalYour account's defaultStrongest reasoning · complex design and refactorsBalanced · best for everyday codingFast and light · small edits and Q&AGeneral coding modelCoding-specialized modelFlagship reasoning · design and complex codeBalanced · everyday engineeringFast responses · quick iterationProven · long-context analysisLight and fast · simple Q&ANo extended thinkingMinimal thinking · fastest repliesLow · fast and frugalMedium · everyday balanceHigh · deep reasoningExtra high · hard problemsMax · largest thinking budgetUltra · top-tier reasoningAuto · adapts to the taskSettingsAppearanceLightDarkSystemThemeFonts & SizeAlways-dark terminalKeeps the terminal dark in the light themeChat & TerminalTerminal font sizeSending while Agent is busyQueue waits for the turn to end; Steer sends nowQueueSteerKeep remote window sizeView only, so the desktop terminal layout stays intactNotificationsNotify when Agent needs youOn permission requests, errors or finished tasksNotifications are off · Turn on in SettingsNotifications not allowed yet · Tap to allowQuick phrasesAdd quick phrasesTap above the chat box to send, SecurityDevice keyed25519 · copy the authorize command to new machinesTrusted hostsNo trusted hosts yetUpdatesAuto-check for updatesGet told when a new version is outVersionAboutDesign system galleryDownloading…Installing…Live componentsPrimarySecondaryDangerRunningNeeds youErrorIdleSample list rowDesign TokensThemeSwitch the workspace theme and terminal colorsWorkspace themes (4 light/dark pairs)Terminal colorsGraphite always uses a dark canvasKeeps a dark terminal in the light themeAlways-dark terminalSelectedRefactor done: the inbox now has a \"report done\" alert, and chat text, code blocks and the terminal render live in the chosen fonts.Reading & chat font (UI text)Code & terminal monospace fontFont sizeChat text sizeCode & terminal sizeMoreRegenerate keyLet other machines trust this phoneCopy the command below and run it once on each machine you connect toCopy commandCommand copiedPublic keyCopy public keyPublic key copiedRegenerate key?The old key stops working. Every machine must authorize this phone again, and commands copied before no longer work.New key made. Authorize it again on each machine.Regenerate the key from “⋯” at the top right; every machine must then authorize it again.Add phraseEdit phraseNo quick phrases yetTap + at the top right to add one.Tap a phrase in the bar above the chat box to send it.Namee.g. Run testsWhat to send (text, a command or keys like C-b)Send as keysSends key combos like C-b or S-t to the terminalEnter what to send firstDelete phraseTap a host to see its fingerprint.A host's fingerprint is saved the first time you connect.Host fingerprintThis fingerprint was saved on first connect. If it ever changes, the app refuses to connect and warns you.After revoking, the next connection saves whatever fingerprint the host has then, without asking. Revoke only if you know the host changed its key.Revoke trustDecreaseIncreaseThe update list is emptyThe update list has no version or download URLAn update is downloading or installing…Checking for updates…Update check failed. Check your connection.Couldn't read the update infoNew versionUpdate nowLaterUpdate failedOpen ReleaseSignature verified, opening the installer…Invalid update keyThe update has no valid signatureInvalid update URLUpdate SHA-256 check failedUpdate signature check failedWarm paper, easy on the eyesCalm Nordic blue-grayEmerald hacker workshopMinimal pure graphiteBookish · SerifAll monospace · MonoSystem default · SansEasier on the eyes for long Agent reports and plansA hacker workbench with monospace titles and textCrisp and sharp, like native system textSystem monospaceBuilt in · classic coding font with clear operators and symbolsBuilt in · industrial geometry, very clear at tight line spacingThe device's own monospace font, no extra costBuilt in · with Nerd terminal icons and distinct glyphsSamePage background (light graphite gray / dark graphite)Group cards, top bar, sheet surfaceSecondary buttons, inputs, user bubbles, keycapsIdle dots, disabled state, drag handles0.5px inset lines in groups and the top bar hairlineBorders of inputs, bubbles and dark cardsFloating bottom bar and Chat composer backgroundOutline of the floating bottom bar and composerBottom sheet scrimTitles, session names, body textStatus summaries, secondary notes, tool argumentsSection titles, host names, paths and timesPrimary buttons, selected pills, send/stop buttonsText and icons on primary buttonsActive tab / selected row backgroundRunning / instance online, the one emeraldNeeds you / approvals / awaiting an answerErrors, disconnect alerts, deny and stopVT terminal default backgroundVT terminal foreground textVT terminal green and cursor accent6-step type scale (user bubbles and AI replies at 15px)Strict 4px spacing grid (page margin 16, group gap 18)Nested radii (keycap / control / group card / sheet / pill)Touch / keycap / top bar / bottom bar & rail / sidebar / desktop Chat max widthPress scale 0.97 + 120fps spring presetsSettingsRefreshNew sessionNext pagePrevious pageModelEffortAdd instanceInstancesNo herdr-core instances yetAdd SSH hosts to connect to several dev machines at once.Add your first machineConnectingConnecting…OfflineStay connectedOff: no direct or relayed link to it, no relaying through itTurn on to reconnectReconnectThe address, user name, password and private key saved on this device will be deleted and must be entered again. Sessions running on the machine are not affected.Failed: enter a host address first.Failed: the host address can't be empty.Connecting over SSH and checking herdr-core…Add SSH instanceEdit SSH instanceNamee.g. mac-mini / kr-prodHost address (Tailscale or LAN IP)Other addresses (optional: LAN, Tailscale…, comma-separated; all tried, fastest wins)SSH user nameroot or your system user nameUse this device's generated ed25519 keyUse this device's ed25519 keySSH password (optional, kept in the system keychain)Leave empty to use key auth onlyCustom OpenSSH private key (optional; empty uses this device's key)Pinned host fingerprint (optional, strict TOFU check)No fingerprint found; the first connection will record the host's fingerprint.Authorize this phone?AuthorizeTesting…TestSave & connectAdd as direct: works without the Mac and takes the faster routeManual order updatedSortSearch sessionsName, folder or addressClose searchReconnect allNo matching sessionsTry a shorter keyword, or switch instance above.Clear searchNo active sessions yetStart Claude, Codex or a shell on a connected instance.CollapseExpandCurrentSort sessionsRecently active (new → old)Sorted by most recent activityLeast recently active (old → new)Sorted by oldest activityManual (drag to reorder)Long-press a session row and drag to reorderInboxMark all readFilter by session, folder or instance…All clear: nothing waiting or unreadWhen an Agent on any instance asks for permission, asks a question, hits an error or reports done, it shows up here and you're notified.PermissionsWaiting for answer or sign-inErrors & rate limitsConnect your first herdr machineConnect your phone straight to a computer running herdr-core: watch terminals, approve Agent permission requests, send tasks anytime.Add SSH machineGet started in 1 minuteRun herdr-core on the remote computerMake sure hc is installed and running, and you can log in over SSH via Tailscale or LAN.Authorize this device's ed25519 key (or use a password)Copy the command below and run it on the remote for key login, or enter an SSH password in the form.Enter the host addressAdd as many as you like. A machine added under several addresses won't show its sessions twice, and direct links come first.Key login commandCopy authorized_keys commandCommand copied. Paste and run it in a terminal on the remote.Hide troubleshootingCan't connect? See troubleshootingTroubleshooting checklist1) Tailscale/LAN: make sure the phone and computer are on the same Tailnet.\n2) SSH on: on macOS turn on Remote Login; on Linux check sshd runs on port 22.\n3) hc on PATH: non-interactive SSH needs ~/.local/bin in ~/.zshenv or ~/.bashrc, or install it to /usr/local/bin.InstanceMachine (optional federated node)LocalAttach a tmux or Zellij sessionChoose an instance firstTemplateFolder (optional, defaults to home)Session name (optional)e.g. fix-authFirst instruction or task (optional)e.g. Run the tests and fix the failuresCreating…StartChoose an online instance first.RecentThe session hasn't reported its folder yetCouldn't read from the hostHost output exceeds the transfer limit(Diff exceeds the transfer limit; showing part of it)No changesLoading…FilesChangesStagedFiles & diffsUp one levelEmpty folderA dialog is already open on the remote; can't open settings nowThe remote options changed; reopen to try againThat option is no longer listed; choose againCouldn't find the selected optionInstance offline; connect to sync the remote menuInstance offline; switch once it reconnectsSyncingSyncing the terminal's live menu…Switching…Tap an option to switchTerminal menuLoading modelsNo cached models yet. Tap “Terminal menu” above to fetch the full list from the remote.The picker closedApplySearch model name or ID…Reload menuThe relaying machine isn't connectedThis phone has no key yetThe command didn't exit successfullyPick a sessionTap a session on the left to see its chat and terminal here.Instance offline (client=nil), waiting to reconnect…Reading terminal snapshot…Attached (screen is empty)Loading earlier history…Load failed, tap to retryAll available history loaded↑ Load earlier historyNotifications turned onTurn on notifications in system settingsTap to see the latest resultDirectUnreachableIn useSyncing latest sessions…Restoring connection…The last message is still sending; send this one after it. Draft kept.This instance isn't connected yet. Check its connection first.Reconnecting; it will send once connected.Couldn't reach the instance, so this wasn't sent. Draft kept.This instance isn't connected yet.This instance is disconnected.Choice recordedThat terminal is no longer listed.Open the terminal to check this requestPermission request not recognized yet; check in the terminalTerminal stoppedTerminal clearedTarget instance is offlineInstance not connected; can't upload the file.Instance disconnected. Check the connection.Couldn't resolve the host. Check the address and Tailscale/network, then reconnect.Connection refused. Make sure SSH is running on the right port (default 22), then reconnect.SSH authentication failed. Check the user name and that this device's public key is in the remote authorized_keys, or use a password.Write the address as “host” or “host:port”.hc isn't on this device. On desktop, install herdr-core first; on mobile, SSH into a machine that has it.SSH works, but the remote can't run `hc connect`: make sure herdr-core is installed there and on the login PATH.Connection timed out. Check Tailscale/network or the remote load, then reconnect.ErrorDonePermissionQuestionNeeds sign-inNeeds youNeeds youRunningOnlineIdleEndedRelayAllowDenyOpen terminalAnswer in terminalAnswer in chatOpen terminalSyncingLoading sessionsSyncing sessionsDismissTask done. Tap for details.View resultMark readSessionsInboxInstancesSettingsUnknown multiplexerThe host returned no exit statusThe session list exceeds the host's transfer limitCouldn't parse the tmux session listCouldn't parse the Zellij session listEnter a valid session nametmux session names can't contain periods or colonsInvalid key sequencePrevious windowNext windowNew windowSplit left/rightSplit top/bottomNext paneDetachPrevious tabNext tabNew tabNew paneSplit downLoading sessions…No sessions on the hostAttaching…RefreshSearch sessionsresumableNew session nameWorking directory (optional)Create or attachInstance not connectedThis terminal is gone. Refresh the list on Home; it may have been removed or moved.That machine isn't connected. Check the instance and machine list; re-add or reconnect if needed, then try again.The program has exited and can't take input. Open a new terminal to keep going.The program is waiting on you. Handle the pending approval or check the terminal, or press Ctrl+C to interrupt, then send.The program's state changed, so this was refused. Refresh this screen and decide again.The core is unavailable for now (probably restarting). It reconnects in a few seconds.The core's config refused this request. Check ~/.config/herdr-core/config.toml on the remote.This command needs a machine: use the “machine/terminal” form, e.g. vps/t3.This needs a framed (multiplexed) connection. Reconnect the core and try again.That session name is taken. Pick another name and start again.The remote couldn't start the program. Check that the command or template and directory exist, then retry.Invalid parameters; this is a client bug. Check the input or the diagnostic log.The operation was cancelled (someone else may be using this terminal). Try again.Check the connection and try again.Oldest activeManualRecently activeLost the link to the core; reconnecting automatically.No credentials: enter a password, or use this device's SSH key / paste an OpenSSH private key[Image]Finish the remaining stepsFinish the remaining steps, run the tests, then report the results.Run testsRun this project's tests and report any failures in detail.Summarize changesSummarize everything you just changed, and the risks, in 3 bullet points.Used to take photos to attach in chats.Used to add what you dictate to a message draft.Uses the system's speech recognition to turn what you dictate into text.",
 	[]uint16{
-		8, 6, 6, 2, 4, 6, 6, 5, 5, 4, 4, 4, 4,
+		8, 6, 6, 2, 4, 6, 6, 5, 5, 4, 4, 4, 4, 16, 32, 24,
+		33, 54, 8, 93, 8, 42, 39, 51, 57, 56, 60, 68, 41, 28, 22, 35,
+		16, 21, 4, 13, 22, 12, 18, 10, 11, 4, 12, 12, 9, 12, 15, 14,
+		13, 13, 16, 16, 6, 11, 12, 19, 11, 11, 14, 19, 17, 10, 14, 10,
+		34, 7, 66, 15, 7, 4, 8, 18, 21, 9, 4, 5, 10, 19, 12, 15,
+		21, 25, 7, 6, 24, 21, 13, 10, 18, 12, 7, 9, 7, 13, 24, 52,
+		14, 13, 15, 11, 6, 10, 15, 25, 11, 15, 26, 24, 21, 24, 25, 27,
+		38, 35, 21, 22, 15, 70, 12, 22, 21, 45, 39, 14, 6, 7, 27, 20,
+		57, 12, 18, 15, 75, 25, 67, 22, 18, 8, 21, 10, 19, 6, 16, 22,
+		30, 21, 20, 21, 5, 13, 10, 19, 11, 14, 11, 13, 12, 18, 16, 11,
+		9, 13, 10, 11, 61, 76, 62, 34, 60, 47, 41, 23, 55, 71, 44, 78,
+		55, 69, 8, 7, 9, 8, 11, 7, 18, 17, 15, 7, 8, 17, 20, 20,
+		17, 17, 14, 14, 11, 4, 6, 3, 4, 6, 7, 7, 7, 15, 39, 41,
+		55, 80, 57, 17, 7, 34, 19, 22, 15, 8, 2, 15, 23, 18, 9, 8,
+		6, 14, 10, 37, 38, 15, 7, 8, 20, 38, 67, 10, 18, 4, 6, 20,
+		23, 52, 4, 4, 22, 35, 35, 53, 52, 37, 42, 46, 21, 56, 22, 51,
+		36, 37, 20, 24, 45, 32, 33, 31, 28, 20, 35, 22, 26, 22, 27, 30,
+		27, 26, 8, 10, 5, 4, 6, 5, 12, 20, 42, 15, 18, 27, 48, 5,
+		5, 23, 54, 13, 27, 48, 44, 45, 13, 17, 30, 2, 8, 10, 53, 13,
+		20, 7, 22, 34, 7, 5, 21, 14, 13, 15, 7, 9, 6, 7, 9, 5,
+		4, 15, 13, 5, 46, 37, 15, 34, 40, 20, 8, 132, 29, 30, 9, 14,
+		20, 4, 14, 35, 69, 12, 14, 10, 15, 17, 15, 116, 49, 95, 10, 11,
+		20, 34, 54, 4, 14, 47, 12, 48, 24, 13, 34, 57, 16, 106, 147, 12,
+		8, 8, 24, 46, 41, 23, 43, 29, 11, 10, 5, 13, 12, 44, 18, 33,
+		18, 27, 29, 28, 21, 23, 21, 16, 21, 22, 51, 49, 40, 16, 64, 65,
+		46, 56, 4, 53, 35, 48, 39, 52, 41, 48, 47, 18, 32, 49, 43, 50,
+		33, 36, 42, 42, 40, 30, 27, 35, 55, 54, 59, 79, 40, 8, 7, 11,
+		9, 13, 5, 6, 12, 9, 27, 57, 22, 10, 13, 7, 14, 60, 20, 9,
+		162, 35, 40, 46, 16, 17, 4, 23, 34, 87, 13, 29, 39, 29, 52, 32,
+		67, 53, 78, 21, 9, 10, 4, 14, 63, 20, 4, 15, 23, 12, 13, 20,
+		48, 12, 22, 55, 8, 6, 7, 13, 29, 30, 35, 25, 24, 44, 5, 13,
+		40, 36, 136, 11, 29, 20, 32, 133, 15, 23, 37, 88, 55, 100, 22, 124,
+		17, 28, 61, 20, 34, 25, 268, 8, 33, 5, 31, 24, 8, 35, 23, 13,
+		36, 39, 11, 5, 32, 6, 42, 27, 38, 53, 10, 10, 5, 7, 6, 13,
+		12, 12, 63, 47, 45, 33, 49, 43, 7, 35, 12, 23, 13, 14, 91, 17,
+		5, 26, 11, 36, 25, 36, 14, 60, 54, 28, 26, 26, 25, 28, 24, 23,
+		40, 28, 6, 11, 6, 26, 23, 70, 62, 42, 61, 34, 30, 15, 34, 39,
+		60, 16, 16, 26, 46, 44, 83, 92, 133, 51, 105, 112, 81, 5, 4, 10,
+		8, 13, 9, 9, 7, 6, 4, 5, 5, 5, 4, 13, 18, 14, 13, 7,
+		16, 16, 7, 27, 11, 9, 8, 5, 9, 8, 19, 32, 50, 36, 38, 26,
+		50, 20, 15, 11, 10, 16, 16, 9, 6, 12, 8, 7, 8, 10, 19, 23,
+		12, 7, 15, 9, 16, 28, 16, 22, 83, 113, 79, 122, 87, 86, 93, 79,
+		79, 62, 106, 80, 81, 35, 13, 6, 15, 54, 93, 7, 26, 67, 9, 59,
+		17, 73, 39, 48, 72,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -167,7 +1911,462 @@ func Supply(lang string, t Translation) {
 			}
 		}
 	}
+	s := supplied[lang]
+	if t.SessionBindingInvalid != nil {
+		s.SessionBindingInvalid = t.SessionBindingInvalid
+	}
+	if t.SessionBindingUnknownModifier != nil {
+		s.SessionBindingUnknownModifier = t.SessionBindingUnknownModifier
+	}
+	if t.SessionBindingUnsupported != nil {
+		s.SessionBindingUnsupported = t.SessionBindingUnsupported
+	}
+	if t.SessionBindingInvalidCtrl != nil {
+		s.SessionBindingInvalidCtrl = t.SessionBindingInvalidCtrl
+	}
+	if t.SessionBindingUnknownKey != nil {
+		s.SessionBindingUnknownKey = t.SessionBindingUnknownKey
+	}
+	if t.SessionSendConfirmLines != nil {
+		s.SessionSendConfirmLines = t.SessionSendConfirmLines
+	}
+	if t.SessionPreviewLoadFailed != nil {
+		s.SessionPreviewLoadFailed = t.SessionPreviewLoadFailed
+	}
+	if t.SessionDictationEnded != nil {
+		s.SessionDictationEnded = t.SessionDictationEnded
+	}
+	if t.SessionRemoveAttachmentN != nil {
+		s.SessionRemoveAttachmentN = t.SessionRemoveAttachmentN
+	}
+	if t.SessionSwitcherLabel != nil {
+		s.SessionSwitcherLabel = t.SessionSwitcherLabel
+	}
+	if t.SessionContextPercent != nil {
+		s.SessionContextPercent = t.SessionContextPercent
+	}
+	if t.SessionQuotePreview != nil {
+		s.SessionQuotePreview = t.SessionQuotePreview
+	}
+	if t.SessionCameraFailed != nil {
+		s.SessionCameraFailed = t.SessionCameraFailed
+	}
+	if t.SessionReadFileFailed != nil {
+		s.SessionReadFileFailed = t.SessionReadFileFailed
+	}
+	if t.SessionKillTitle != nil {
+		s.SessionKillTitle = t.SessionKillTitle
+	}
+	if t.SessionCopiedPath != nil {
+		s.SessionCopiedPath = t.SessionCopiedPath
+	}
+	if t.SessionExitedCode != nil {
+		s.SessionExitedCode = t.SessionExitedCode
+	}
+	if t.SessionBackToParent != nil {
+		s.SessionBackToParent = t.SessionBackToParent
+	}
+	if t.SessionRelayVia != nil {
+		s.SessionRelayVia = t.SessionRelayVia
+	}
+	if t.SessionExpandOlderMatches != nil {
+		s.SessionExpandOlderMatches = t.SessionExpandOlderMatches
+	}
+	if t.SessionExpandOlderCached != nil {
+		s.SessionExpandOlderCached = t.SessionExpandOlderCached
+	}
+	if t.SessionLoadOlderRemaining != nil {
+		s.SessionLoadOlderRemaining = t.SessionLoadOlderRemaining
+	}
+	if t.SessionNewMessages != nil {
+		s.SessionNewMessages = t.SessionNewMessages
+	}
+	if t.SessionSubagentsWorking != nil {
+		s.SessionSubagentsWorking = t.SessionSubagentsWorking
+	}
+	if t.SessionChildTerminalsRunning != nil {
+		s.SessionChildTerminalsRunning = t.SessionChildTerminalsRunning
+	}
+	if t.SessionChildTerminals != nil {
+		s.SessionChildTerminals = t.SessionChildTerminals
+	}
+	if t.SessionFromChildTerminalNamed != nil {
+		s.SessionFromChildTerminalNamed = t.SessionFromChildTerminalNamed
+	}
+	if t.SessionCopiedLink != nil {
+		s.SessionCopiedLink = t.SessionCopiedLink
+	}
+	if t.AgentErrImageUnconfirmed != nil {
+		s.AgentErrImageUnconfirmed = t.AgentErrImageUnconfirmed
+	}
+	if t.AgentSteerUnconfirmed != nil {
+		s.AgentSteerUnconfirmed = t.AgentSteerUnconfirmed
+	}
+	if t.AgentTaskNamed != nil {
+		s.AgentTaskNamed = t.AgentTaskNamed
+	}
+	if t.AgentTaskUpdates != nil {
+		s.AgentTaskUpdates = t.AgentTaskUpdates
+	}
+	if t.AgentSendFailed != nil {
+		s.AgentSendFailed = t.AgentSendFailed
+	}
+	if t.AgentUploadNamePrefix != nil {
+		s.AgentUploadNamePrefix = t.AgentUploadNamePrefix
+	}
+	if t.AgentErrUploadReceipt != nil {
+		s.AgentErrUploadReceipt = t.AgentErrUploadReceipt
+	}
+	if t.AgentUploadFailed != nil {
+		s.AgentUploadFailed = t.AgentUploadFailed
+	}
+	if t.AgentMissAmbiguousMany != nil {
+		s.AgentMissAmbiguousMany = t.AgentMissAmbiguousMany
+	}
+	if t.AgentMissAmbiguous != nil {
+		s.AgentMissAmbiguous = t.AgentMissAmbiguous
+	}
+	if t.AgentMissNotStarted != nil {
+		s.AgentMissNotStarted = t.AgentMissNotStarted
+	}
+	if t.AgentOutputLinesOmitted != nil {
+		s.AgentOutputLinesOmitted = t.AgentOutputLinesOmitted
+	}
+	if t.AgentThoughtFor != nil {
+		s.AgentThoughtFor = t.AgentThoughtFor
+	}
+	if t.AgentStepCommands != nil {
+		s.AgentStepCommands = t.AgentStepCommands
+	}
+	if t.AgentStepEdits != nil {
+		s.AgentStepEdits = t.AgentStepEdits
+	}
+	if t.AgentStepReads != nil {
+		s.AgentStepReads = t.AgentStepReads
+	}
+	if t.AgentStepSearches != nil {
+		s.AgentStepSearches = t.AgentStepSearches
+	}
+	if t.AgentStepWeb != nil {
+		s.AgentStepWeb = t.AgentStepWeb
+	}
+	if t.AgentStepBackground != nil {
+		s.AgentStepBackground = t.AgentStepBackground
+	}
+	if t.AgentStepMonitor != nil {
+		s.AgentStepMonitor = t.AgentStepMonitor
+	}
+	if t.AgentStepSubagents != nil {
+		s.AgentStepSubagents = t.AgentStepSubagents
+	}
+	if t.AgentStepHerdr != nil {
+		s.AgentStepHerdr = t.AgentStepHerdr
+	}
+	if t.AgentStepBgRead != nil {
+		s.AgentStepBgRead = t.AgentStepBgRead
+	}
+	if t.AgentStepBgStop != nil {
+		s.AgentStepBgStop = t.AgentStepBgStop
+	}
+	if t.AgentStepOther != nil {
+		s.AgentStepOther = t.AgentStepOther
+	}
+	if t.AgentContextTokens != nil {
+		s.AgentContextTokens = t.AgentContextTokens
+	}
+	if t.AgentContextUsage != nil {
+		s.AgentContextUsage = t.AgentContextUsage
+	}
+	if t.AgentPromptAsks != nil {
+		s.AgentPromptAsks = t.AgentPromptAsks
+	}
+	if t.AgentPromptLiveOptions != nil {
+		s.AgentPromptLiveOptions = t.AgentPromptLiveOptions
+	}
+	if t.AgentPromptSubmitN != nil {
+		s.AgentPromptSubmitN = t.AgentPromptSubmitN
+	}
+	if t.SettingsSnippetCount != nil {
+		s.SettingsSnippetCount = t.SettingsSnippetCount
+	}
+	if t.SettingsTrustedHostsSummary != nil {
+		s.SettingsTrustedHostsSummary = t.SettingsTrustedHostsSummary
+	}
+	if t.SettingsFooter != nil {
+		s.SettingsFooter = t.SettingsFooter
+	}
+	if t.SettingsUpdateDownloadingPercent != nil {
+		s.SettingsUpdateDownloadingPercent = t.SettingsUpdateDownloadingPercent
+	}
+	if t.SettingsUpdateAvailable != nil {
+		s.SettingsUpdateAvailable = t.SettingsUpdateAvailable
+	}
+	if t.SettingsUpdateCheck != nil {
+		s.SettingsUpdateCheck = t.SettingsUpdateCheck
+	}
+	if t.SettingsTokensAll != nil {
+		s.SettingsTokensAll = t.SettingsTokensAll
+	}
+	if t.SettingsLivePreview != nil {
+		s.SettingsLivePreview = t.SettingsLivePreview
+	}
+	if t.SettingsThemePreviewReply != nil {
+		s.SettingsThemePreviewReply = t.SettingsThemePreviewReply
+	}
+	if t.SettingsKeyRegenerateFailed != nil {
+		s.SettingsKeyRegenerateFailed = t.SettingsKeyRegenerateFailed
+	}
+	if t.SettingsSnippetBadKeys != nil {
+		s.SettingsSnippetBadKeys = t.SettingsSnippetBadKeys
+	}
+	if t.SettingsHostSeenDay != nil {
+		s.SettingsHostSeenDay = t.SettingsHostSeenDay
+	}
+	if t.SettingsHostSeenDayYear != nil {
+		s.SettingsHostSeenDayYear = t.SettingsHostSeenDayYear
+	}
+	if t.SettingsHostFirstSeen != nil {
+		s.SettingsHostFirstSeen = t.SettingsHostFirstSeen
+	}
+	if t.SettingsHostRevoked != nil {
+		s.SettingsHostRevoked = t.SettingsHostRevoked
+	}
+	if t.SettingsUpdateParseFailed != nil {
+		s.SettingsUpdateParseFailed = t.SettingsUpdateParseFailed
+	}
+	if t.SettingsUpdateCheckFailed != nil {
+		s.SettingsUpdateCheckFailed = t.SettingsUpdateCheckFailed
+	}
+	if t.SettingsUpdateCheckHTTP != nil {
+		s.SettingsUpdateCheckHTTP = t.SettingsUpdateCheckHTTP
+	}
+	if t.SettingsUpdateLatest != nil {
+		s.SettingsUpdateLatest = t.SettingsUpdateLatest
+	}
+	if t.SettingsUpdateFoundMessage != nil {
+		s.SettingsUpdateFoundMessage = t.SettingsUpdateFoundMessage
+	}
+	if t.SettingsUpdateDownloadingVersion != nil {
+		s.SettingsUpdateDownloadingVersion = t.SettingsUpdateDownloadingVersion
+	}
+	if t.SettingsUpdateFailedMessage != nil {
+		s.SettingsUpdateFailedMessage = t.SettingsUpdateFailedMessage
+	}
+	if t.SettingsUpdateDownloadFailed != nil {
+		s.SettingsUpdateDownloadFailed = t.SettingsUpdateDownloadFailed
+	}
+	if t.SettingsUpdateDownloadHTTP != nil {
+		s.SettingsUpdateDownloadHTTP = t.SettingsUpdateDownloadHTTP
+	}
+	if t.SettingsUpdateDownloadInterrupted != nil {
+		s.SettingsUpdateDownloadInterrupted = t.SettingsUpdateDownloadInterrupted
+	}
+	if t.SettingsUpdateSizeMismatch != nil {
+		s.SettingsUpdateSizeMismatch = t.SettingsUpdateSizeMismatch
+	}
+	if t.HomeInstLatencySessions != nil {
+		s.HomeInstLatencySessions = t.HomeInstLatencySessions
+	}
+	if t.HomeInstOnlineSessions != nil {
+		s.HomeInstOnlineSessions = t.HomeInstOnlineSessions
+	}
+	if t.HomeInstFederation != nil {
+		s.HomeInstFederation = t.HomeInstFederation
+	}
+	if t.HomeInstDeleteTitle != nil {
+		s.HomeInstDeleteTitle = t.HomeInstDeleteTitle
+	}
+	if t.HomeInstPausedSub != nil {
+		s.HomeInstPausedSub = t.HomeInstPausedSub
+	}
+	if t.HomeFormFailed != nil {
+		s.HomeFormFailed = t.HomeFormFailed
+	}
+	if t.HomeFormSuccess != nil {
+		s.HomeFormSuccess = t.HomeFormSuccess
+	}
+	if t.HomeFormAuthorizing != nil {
+		s.HomeFormAuthorizing = t.HomeFormAuthorizing
+	}
+	if t.HomeFormAuthorizeOn != nil {
+		s.HomeFormAuthorizeOn = t.HomeFormAuthorizeOn
+	}
+	if t.HomeFormAuthorizeBody != nil {
+		s.HomeFormAuthorizeBody = t.HomeFormAuthorizeBody
+	}
+	if t.HomeFormSavedToast != nil {
+		s.HomeFormSavedToast = t.HomeFormSavedToast
+	}
+	if t.HomeSuggestTitle != nil {
+		s.HomeSuggestTitle = t.HomeSuggestTitle
+	}
+	if t.HomeSuggestLooking != nil {
+		s.HomeSuggestLooking = t.HomeSuggestLooking
+	}
+	if t.HomeSubTerminalsActive != nil {
+		s.HomeSubTerminalsActive = t.HomeSubTerminalsActive
+	}
+	if t.HomeSubTerminals != nil {
+		s.HomeSubTerminals = t.HomeSubTerminals
+	}
+	if t.HomeFilterAll != nil {
+		s.HomeFilterAll = t.HomeFilterAll
+	}
+	if t.HomeSortPill != nil {
+		s.HomeSortPill = t.HomeSortPill
+	}
+	if t.HomeInstProblem != nil {
+		s.HomeInstProblem = t.HomeInstProblem
+	}
+	if t.HomeNeedsYou != nil {
+		s.HomeNeedsYou = t.HomeNeedsYou
+	}
+	if t.HomeActiveSessions != nil {
+		s.HomeActiveSessions = t.HomeActiveSessions
+	}
+	if t.HomeRunning != nil {
+		s.HomeRunning = t.HomeRunning
+	}
+	if t.HomeReadyIdle != nil {
+		s.HomeReadyIdle = t.HomeReadyIdle
+	}
+	if t.HomeFinishedSessions != nil {
+		s.HomeFinishedSessions = t.HomeFinishedSessions
+	}
+	if t.HomeInboxTitleCount != nil {
+		s.HomeInboxTitleCount = t.HomeInboxTitleCount
+	}
+	if t.HomeInboxCompleted != nil {
+		s.HomeInboxCompleted = t.HomeInboxCompleted
+	}
+	if t.HomePickMenuReadFailed != nil {
+		s.HomePickMenuReadFailed = t.HomePickMenuReadFailed
+	}
+	if t.HomeModelSubmitted != nil {
+		s.HomeModelSubmitted = t.HomeModelSubmitted
+	}
+	if t.HomeEffortSubmitted != nil {
+		s.HomeEffortSubmitted = t.HomeEffortSubmitted
+	}
+	if t.HomeModelSwitchedToast != nil {
+		s.HomeModelSwitchedToast = t.HomeModelSwitchedToast
+	}
+	if t.HomeEffortSwitchedToast != nil {
+		s.HomeEffortSwitchedToast = t.HomeEffortSwitchedToast
+	}
+	if t.HomeModelSwitchedAnnounce != nil {
+		s.HomeModelSwitchedAnnounce = t.HomeModelSwitchedAnnounce
+	}
+	if t.HomeEffortSwitchedAnnounce != nil {
+		s.HomeEffortSwitchedAnnounce = t.HomeEffortSwitchedAnnounce
+	}
+	if t.HomePickSwitchFailed != nil {
+		s.HomePickSwitchFailed = t.HomePickSwitchFailed
+	}
+	if t.HomePickPending != nil {
+		s.HomePickPending = t.HomePickPending
+	}
+	if t.HomePickCurrent != nil {
+		s.HomePickCurrent = t.HomePickCurrent
+	}
+	if t.HomePickApplyLabel != nil {
+		s.HomePickApplyLabel = t.HomePickApplyLabel
+	}
+	if t.HomeDiscoverFailed != nil {
+		s.HomeDiscoverFailed = t.HomeDiscoverFailed
+	}
+	if t.HomeDiscoverNoAddr != nil {
+		s.HomeDiscoverNoAddr = t.HomeDiscoverNoAddr
+	}
+	if t.HomeAuthorizeFailed != nil {
+		s.HomeAuthorizeFailed = t.HomeAuthorizeFailed
+	}
+	if t.HomeHostKeyChanged != nil {
+		s.HomeHostKeyChanged = t.HomeHostKeyChanged
+	}
+	if t.HomeRelayFailover != nil {
+		s.HomeRelayFailover = t.HomeRelayFailover
+	}
+	if t.HomeDiagConnecting != nil {
+		s.HomeDiagConnecting = t.HomeDiagConnecting
+	}
+	if t.HomeDiagNotFound != nil {
+		s.HomeDiagNotFound = t.HomeDiagNotFound
+	}
+	if t.HomeDiagAttachFailed != nil {
+		s.HomeDiagAttachFailed = t.HomeDiagAttachFailed
+	}
+	if t.HomeDiagSnapshotFailed != nil {
+		s.HomeDiagSnapshotFailed = t.HomeDiagSnapshotFailed
+	}
+	if t.AppRouteVia != nil {
+		s.AppRouteVia = t.AppRouteVia
+	}
+	if t.AppSyncConnectingOne != nil {
+		s.AppSyncConnectingOne = t.AppSyncConnectingOne
+	}
+	if t.AppSyncConnectingMany != nil {
+		s.AppSyncConnectingMany = t.AppSyncConnectingMany
+	}
+	if t.AppChoiceSelected != nil {
+		s.AppChoiceSelected = t.AppChoiceSelected
+	}
+	if t.AppUploading != nil {
+		s.AppUploading = t.AppUploading
+	}
+	if t.AppUploaded != nil {
+		s.AppUploaded = t.AppUploaded
+	}
+	if t.AppErrFallback != nil {
+		s.AppErrFallback = t.AppErrFallback
+	}
+	if t.AppCollapseAll != nil {
+		s.AppCollapseAll = t.AppCollapseAll
+	}
+	if t.AppExpandAll != nil {
+		s.AppExpandAll = t.AppExpandAll
+	}
+	if t.AppMuxNotFound != nil {
+		s.AppMuxNotFound = t.AppMuxNotFound
+	}
+	if t.AppMuxListFailed != nil {
+		s.AppMuxListFailed = t.AppMuxListFailed
+	}
+	if t.AppMuxTerminalPrefix != nil {
+		s.AppMuxTerminalPrefix = t.AppMuxTerminalPrefix
+	}
+	if t.AppMuxNotListed != nil {
+		s.AppMuxNotListed = t.AppMuxNotListed
+	}
+	if t.AppMuxTab != nil {
+		s.AppMuxTab = t.AppMuxTab
+	}
+	if t.AppMuxSessionCount != nil {
+		s.AppMuxSessionCount = t.AppMuxSessionCount
+	}
+	if t.AppMuxPickerTitle != nil {
+		s.AppMuxPickerTitle = t.AppMuxPickerTitle
+	}
+	if t.AppMuxControlsTitle != nil {
+		s.AppMuxControlsTitle = t.AppMuxControlsTitle
+	}
+	if t.AppRpcGeneric != nil {
+		s.AppRpcGeneric = t.AppRpcGeneric
+	}
+	if t.AppKeyUnreadable != nil {
+		s.AppKeyUnreadable = t.AppKeyUnreadable
+	}
+	supplied[lang] = s
 	Catalog.Add(lang)
+}
+
+// arg is what an argument wrote, marked in the source's message for a
+// pseudo locale.
+func (msgs Messages) arg(s string) string {
+	if msgs.mark {
+		return i18n.Arg(s)
+	}
+	return s
 }
 
 // SettingsLanguage says "语言"
@@ -262,3 +2461,9351 @@ func CommonEdit(cx *core.Scope) string { return textFor(cx, textCommonEdit) }
 
 // CommonEdit is the package's CommonEdit in the language of msgs.
 func (msgs Messages) CommonEdit() string { return msgs.text(textCommonEdit) }
+
+// SessionBindingInvalid says "无效快捷键 {key}"
+// in the language the app shows under cx.
+func SessionBindingInvalid(cx *core.Scope, key string) string {
+	return For(cx).SessionBindingInvalid(key)
+}
+
+// SessionBindingInvalid is the package's SessionBindingInvalid in the language of msgs.
+func (msgs Messages) SessionBindingInvalid(key string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionBindingInvalid(key))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionBindingInvalid; f != nil {
+			return f(key)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "无效快捷键 " + msgs.arg(key)
+		case "en":
+			return "Invalid shortcut " + key
+		}
+	}
+}
+
+// SessionBindingUnknownModifier says "未知修饰键 {key}"
+// in the language the app shows under cx.
+func SessionBindingUnknownModifier(cx *core.Scope, key string) string {
+	return For(cx).SessionBindingUnknownModifier(key)
+}
+
+// SessionBindingUnknownModifier is the package's SessionBindingUnknownModifier in the language of msgs.
+func (msgs Messages) SessionBindingUnknownModifier(key string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionBindingUnknownModifier(key))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionBindingUnknownModifier; f != nil {
+			return f(key)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "未知修饰键 " + msgs.arg(key)
+		case "en":
+			return "Unknown modifier " + key
+		}
+	}
+}
+
+// SessionBindingUnsupported says "暂不支持 {key}"
+// in the language the app shows under cx.
+func SessionBindingUnsupported(cx *core.Scope, key string) string {
+	return For(cx).SessionBindingUnsupported(key)
+}
+
+// SessionBindingUnsupported is the package's SessionBindingUnsupported in the language of msgs.
+func (msgs Messages) SessionBindingUnsupported(key string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionBindingUnsupported(key))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionBindingUnsupported; f != nil {
+			return f(key)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "暂不支持 " + msgs.arg(key)
+		case "en":
+			return "Not supported yet: " + key
+		}
+	}
+}
+
+// SessionBindingInvalidCtrl says "无效 Ctrl 组合 {key}"
+// in the language the app shows under cx.
+func SessionBindingInvalidCtrl(cx *core.Scope, key string) string {
+	return For(cx).SessionBindingInvalidCtrl(key)
+}
+
+// SessionBindingInvalidCtrl is the package's SessionBindingInvalidCtrl in the language of msgs.
+func (msgs Messages) SessionBindingInvalidCtrl(key string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionBindingInvalidCtrl(key))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionBindingInvalidCtrl; f != nil {
+			return f(key)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "无效 Ctrl 组合 " + msgs.arg(key)
+		case "en":
+			return "Invalid Ctrl combo " + key
+		}
+	}
+}
+
+// SessionBindingUnknownKey says "未知按键 {key}"
+// in the language the app shows under cx.
+func SessionBindingUnknownKey(cx *core.Scope, key string) string {
+	return For(cx).SessionBindingUnknownKey(key)
+}
+
+// SessionBindingUnknownKey is the package's SessionBindingUnknownKey in the language of msgs.
+func (msgs Messages) SessionBindingUnknownKey(key string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionBindingUnknownKey(key))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionBindingUnknownKey; f != nil {
+			return f(key)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "未知按键 " + msgs.arg(key)
+		case "en":
+			return "Unknown key " + key
+		}
+	}
+}
+
+// SessionBindingEmpty says "请输入快捷键"
+// in the language the app shows under cx.
+func SessionBindingEmpty(cx *core.Scope) string { return textFor(cx, textSessionBindingEmpty) }
+
+// SessionBindingEmpty is the package's SessionBindingEmpty in the language of msgs.
+func (msgs Messages) SessionBindingEmpty() string { return msgs.text(textSessionBindingEmpty) }
+
+// SessionVtConnectingStream says "正在接入终端流…"
+// in the language the app shows under cx.
+func SessionVtConnectingStream(cx *core.Scope) string {
+	return textFor(cx, textSessionVtConnectingStream)
+}
+
+// SessionVtConnectingStream is the package's SessionVtConnectingStream in the language of msgs.
+func (msgs Messages) SessionVtConnectingStream() string {
+	return msgs.text(textSessionVtConnectingStream)
+}
+
+// SessionVtLoadOlder says "↑ 加载更早历史"
+// in the language the app shows under cx.
+func SessionVtLoadOlder(cx *core.Scope) string { return textFor(cx, textSessionVtLoadOlder) }
+
+// SessionVtLoadOlder is the package's SessionVtLoadOlder in the language of msgs.
+func (msgs Messages) SessionVtLoadOlder() string { return msgs.text(textSessionVtLoadOlder) }
+
+// SessionVtConnecting says "正在连接终端会话…"
+// in the language the app shows under cx.
+func SessionVtConnecting(cx *core.Scope) string { return textFor(cx, textSessionVtConnecting) }
+
+// SessionVtConnecting is the package's SessionVtConnecting in the language of msgs.
+func (msgs Messages) SessionVtConnecting() string { return msgs.text(textSessionVtConnecting) }
+
+// SessionPickHint says "长按文字选择需要的部分，或直接复制全部。"
+// in the language the app shows under cx.
+func SessionPickHint(cx *core.Scope) string { return textFor(cx, textSessionPickHint) }
+
+// SessionPickHint is the package's SessionPickHint in the language of msgs.
+func (msgs Messages) SessionPickHint() string { return msgs.text(textSessionPickHint) }
+
+// SessionCopyAll says "复制全部"
+// in the language the app shows under cx.
+func SessionCopyAll(cx *core.Scope) string { return textFor(cx, textSessionCopyAll) }
+
+// SessionCopyAll is the package's SessionCopyAll in the language of msgs.
+func (msgs Messages) SessionCopyAll() string { return msgs.text(textSessionCopyAll) }
+
+// SessionSendConfirmLines says "{n, plural, other {这段文字有 # 行，发送后会逐行执行；再按一次发送确认}}"
+// in the language the app shows under cx.
+func SessionSendConfirmLines(cx *core.Scope, n int) string { return For(cx).SessionSendConfirmLines(n) }
+
+// SessionSendConfirmLines is the package's SessionSendConfirmLines in the language of msgs.
+func (msgs Messages) SessionSendConfirmLines(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionSendConfirmLines(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionSendConfirmLines; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("这段文字有 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 行，发送后会逐行执行；再按一次发送确认")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("This text has ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" line and runs line by line. Tap Send again to confirm")
+			default:
+				b.WriteString("This text has ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" lines and runs line by line. Tap Send again to confirm")
+			}
+			return b.String()
+		}
+	}
+}
+
+// SessionSendConfirmControl says "这段文字含控制字符，会直接作用于终端；再按一次发送确认"
+// in the language the app shows under cx.
+func SessionSendConfirmControl(cx *core.Scope) string {
+	return textFor(cx, textSessionSendConfirmControl)
+}
+
+// SessionSendConfirmControl is the package's SessionSendConfirmControl in the language of msgs.
+func (msgs Messages) SessionSendConfirmControl() string {
+	return msgs.text(textSessionSendConfirmControl)
+}
+
+// SessionSubagent says "子 agent"
+// in the language the app shows under cx.
+func SessionSubagent(cx *core.Scope) string { return textFor(cx, textSessionSubagent) }
+
+// SessionSubagent is the package's SessionSubagent in the language of msgs.
+func (msgs Messages) SessionSubagent() string { return msgs.text(textSessionSubagent) }
+
+// SessionDesktopChanged says "会话已变化，请刷新后重试"
+// in the language the app shows under cx.
+func SessionDesktopChanged(cx *core.Scope) string { return textFor(cx, textSessionDesktopChanged) }
+
+// SessionDesktopChanged is the package's SessionDesktopChanged in the language of msgs.
+func (msgs Messages) SessionDesktopChanged() string { return msgs.text(textSessionDesktopChanged) }
+
+// SessionInstanceOfflineRetry says "实例未连接，请稍后重试"
+// in the language the app shows under cx.
+func SessionInstanceOfflineRetry(cx *core.Scope) string {
+	return textFor(cx, textSessionInstanceOfflineRetry)
+}
+
+// SessionInstanceOfflineRetry is the package's SessionInstanceOfflineRetry in the language of msgs.
+func (msgs Messages) SessionInstanceOfflineRetry() string {
+	return msgs.text(textSessionInstanceOfflineRetry)
+}
+
+// SessionDesktopChangedOrEnded says "会话已变化或结束，请刷新后重试"
+// in the language the app shows under cx.
+func SessionDesktopChangedOrEnded(cx *core.Scope) string {
+	return textFor(cx, textSessionDesktopChangedOrEnded)
+}
+
+// SessionDesktopChangedOrEnded is the package's SessionDesktopChangedOrEnded in the language of msgs.
+func (msgs Messages) SessionDesktopChangedOrEnded() string {
+	return msgs.text(textSessionDesktopChangedOrEnded)
+}
+
+// SessionDesktopUnconfirmed says "未能确认桌面工作区，请刷新后核对"
+// in the language the app shows under cx.
+func SessionDesktopUnconfirmed(cx *core.Scope) string {
+	return textFor(cx, textSessionDesktopUnconfirmed)
+}
+
+// SessionDesktopUnconfirmed is the package's SessionDesktopUnconfirmed in the language of msgs.
+func (msgs Messages) SessionDesktopUnconfirmed() string {
+	return msgs.text(textSessionDesktopUnconfirmed)
+}
+
+// SessionDesktopResumeFailed says "已关联桌面，但未能开启会话恢复："
+// in the language the app shows under cx.
+//
+// Followed directly by the error text.
+func SessionDesktopResumeFailed(cx *core.Scope) string {
+	return textFor(cx, textSessionDesktopResumeFailed)
+}
+
+// SessionDesktopResumeFailed is the package's SessionDesktopResumeFailed in the language of msgs.
+func (msgs Messages) SessionDesktopResumeFailed() string {
+	return msgs.text(textSessionDesktopResumeFailed)
+}
+
+// SessionDesktopResumeUnconfirmed says "已关联桌面，但未能确认会话恢复已开启"
+// in the language the app shows under cx.
+func SessionDesktopResumeUnconfirmed(cx *core.Scope) string {
+	return textFor(cx, textSessionDesktopResumeUnconfirmed)
+}
+
+// SessionDesktopResumeUnconfirmed is the package's SessionDesktopResumeUnconfirmed in the language of msgs.
+func (msgs Messages) SessionDesktopResumeUnconfirmed() string {
+	return msgs.text(textSessionDesktopResumeUnconfirmed)
+}
+
+// SessionDesktopLinked says "已关联 Herdr 工作区，打开电脑端即可查看"
+// in the language the app shows under cx.
+func SessionDesktopLinked(cx *core.Scope) string { return textFor(cx, textSessionDesktopLinked) }
+
+// SessionDesktopLinked is the package's SessionDesktopLinked in the language of msgs.
+func (msgs Messages) SessionDesktopLinked() string { return msgs.text(textSessionDesktopLinked) }
+
+// SessionDesktopAlready says "会话已在 Herdr 工作区中"
+// in the language the app shows under cx.
+func SessionDesktopAlready(cx *core.Scope) string { return textFor(cx, textSessionDesktopAlready) }
+
+// SessionDesktopAlready is the package's SessionDesktopAlready in the language of msgs.
+func (msgs Messages) SessionDesktopAlready() string { return msgs.text(textSessionDesktopAlready) }
+
+// SessionPreviewPortInvalid says "请输入 1 到 65535 之间的端口"
+// in the language the app shows under cx.
+func SessionPreviewPortInvalid(cx *core.Scope) string {
+	return textFor(cx, textSessionPreviewPortInvalid)
+}
+
+// SessionPreviewPortInvalid is the package's SessionPreviewPortInvalid in the language of msgs.
+func (msgs Messages) SessionPreviewPortInvalid() string {
+	return msgs.text(textSessionPreviewPortInvalid)
+}
+
+// SessionInstanceOffline says "实例未连接"
+// in the language the app shows under cx.
+func SessionInstanceOffline(cx *core.Scope) string { return textFor(cx, textSessionInstanceOffline) }
+
+// SessionInstanceOffline is the package's SessionInstanceOffline in the language of msgs.
+func (msgs Messages) SessionInstanceOffline() string { return msgs.text(textSessionInstanceOffline) }
+
+// SessionPreviewNoForward says "当前连接不能转发端口"
+// in the language the app shows under cx.
+func SessionPreviewNoForward(cx *core.Scope) string { return textFor(cx, textSessionPreviewNoForward) }
+
+// SessionPreviewNoForward is the package's SessionPreviewNoForward in the language of msgs.
+func (msgs Messages) SessionPreviewNoForward() string { return msgs.text(textSessionPreviewNoForward) }
+
+// SessionPreviewTitle says "主机网页预览"
+// in the language the app shows under cx.
+func SessionPreviewTitle(cx *core.Scope) string { return textFor(cx, textSessionPreviewTitle) }
+
+// SessionPreviewTitle is the package's SessionPreviewTitle in the language of msgs.
+func (msgs Messages) SessionPreviewTitle() string { return msgs.text(textSessionPreviewTitle) }
+
+// SessionPreviewPortPlaceholder says "HTTP 端口（如 3000）"
+// in the language the app shows under cx.
+func SessionPreviewPortPlaceholder(cx *core.Scope) string {
+	return textFor(cx, textSessionPreviewPortPlaceholder)
+}
+
+// SessionPreviewPortPlaceholder is the package's SessionPreviewPortPlaceholder in the language of msgs.
+func (msgs Messages) SessionPreviewPortPlaceholder() string {
+	return msgs.text(textSessionPreviewPortPlaceholder)
+}
+
+// SessionPreviewOpen says "打开"
+// in the language the app shows under cx.
+func SessionPreviewOpen(cx *core.Scope) string { return textFor(cx, textSessionPreviewOpen) }
+
+// SessionPreviewOpen is the package's SessionPreviewOpen in the language of msgs.
+func (msgs Messages) SessionPreviewOpen() string { return msgs.text(textSessionPreviewOpen) }
+
+// SessionPreviewPage says "主机网页"
+// in the language the app shows under cx.
+func SessionPreviewPage(cx *core.Scope) string { return textFor(cx, textSessionPreviewPage) }
+
+// SessionPreviewPage is the package's SessionPreviewPage in the language of msgs.
+func (msgs Messages) SessionPreviewPage() string { return msgs.text(textSessionPreviewPage) }
+
+// SessionPreviewLoadFailed says "网页加载失败：{error}"
+// in the language the app shows under cx.
+func SessionPreviewLoadFailed(cx *core.Scope, error_ string) string {
+	return For(cx).SessionPreviewLoadFailed(error_)
+}
+
+// SessionPreviewLoadFailed is the package's SessionPreviewLoadFailed in the language of msgs.
+func (msgs Messages) SessionPreviewLoadFailed(error_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionPreviewLoadFailed(error_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionPreviewLoadFailed; f != nil {
+			return f(error_)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "网页加载失败：" + msgs.arg(error_)
+		case "en":
+			return "Page failed to load: " + error_
+		}
+	}
+}
+
+// SessionDictationStarting says "正在启动麦克风…"
+// in the language the app shows under cx.
+func SessionDictationStarting(cx *core.Scope) string {
+	return textFor(cx, textSessionDictationStarting)
+}
+
+// SessionDictationStarting is the package's SessionDictationStarting in the language of msgs.
+func (msgs Messages) SessionDictationStarting() string {
+	return msgs.text(textSessionDictationStarting)
+}
+
+// SessionDictationListening says "正在听写…"
+// in the language the app shows under cx.
+func SessionDictationListening(cx *core.Scope) string {
+	return textFor(cx, textSessionDictationListening)
+}
+
+// SessionDictationListening is the package's SessionDictationListening in the language of msgs.
+func (msgs Messages) SessionDictationListening() string {
+	return msgs.text(textSessionDictationListening)
+}
+
+// SessionDictationEnded says "听写结束：{error}"
+// in the language the app shows under cx.
+func SessionDictationEnded(cx *core.Scope, error_ string) string {
+	return For(cx).SessionDictationEnded(error_)
+}
+
+// SessionDictationEnded is the package's SessionDictationEnded in the language of msgs.
+func (msgs Messages) SessionDictationEnded(error_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionDictationEnded(error_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionDictationEnded; f != nil {
+			return f(error_)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "听写结束：" + msgs.arg(error_)
+		case "en":
+			return "Dictation ended: " + error_
+		}
+	}
+}
+
+// SessionDictationNoSpeech says "没有识别到语音"
+// in the language the app shows under cx.
+func SessionDictationNoSpeech(cx *core.Scope) string {
+	return textFor(cx, textSessionDictationNoSpeech)
+}
+
+// SessionDictationNoSpeech is the package's SessionDictationNoSpeech in the language of msgs.
+func (msgs Messages) SessionDictationNoSpeech() string {
+	return msgs.text(textSessionDictationNoSpeech)
+}
+
+// SessionDictationResult says "识别结果"
+// in the language the app shows under cx.
+//
+// Heading over the text recognised from speech.
+func SessionDictationResult(cx *core.Scope) string { return textFor(cx, textSessionDictationResult) }
+
+// SessionDictationResult is the package's SessionDictationResult in the language of msgs.
+func (msgs Messages) SessionDictationResult() string { return msgs.text(textSessionDictationResult) }
+
+// SessionVoiceInput says "语音输入"
+// in the language the app shows under cx.
+func SessionVoiceInput(cx *core.Scope) string { return textFor(cx, textSessionVoiceInput) }
+
+// SessionVoiceInput is the package's SessionVoiceInput in the language of msgs.
+func (msgs Messages) SessionVoiceInput() string { return msgs.text(textSessionVoiceInput) }
+
+// SessionDictationStop says "结束听写"
+// in the language the app shows under cx.
+//
+// Button that stops dictation.
+func SessionDictationStop(cx *core.Scope) string { return textFor(cx, textSessionDictationStop) }
+
+// SessionDictationStop is the package's SessionDictationStop in the language of msgs.
+func (msgs Messages) SessionDictationStop() string { return msgs.text(textSessionDictationStop) }
+
+// SessionDictationFinishing says "正在完成识别…"
+// in the language the app shows under cx.
+func SessionDictationFinishing(cx *core.Scope) string {
+	return textFor(cx, textSessionDictationFinishing)
+}
+
+// SessionDictationFinishing is the package's SessionDictationFinishing in the language of msgs.
+func (msgs Messages) SessionDictationFinishing() string {
+	return msgs.text(textSessionDictationFinishing)
+}
+
+// SessionDictationInsert says "加入草稿"
+// in the language the app shows under cx.
+func SessionDictationInsert(cx *core.Scope) string { return textFor(cx, textSessionDictationInsert) }
+
+// SessionDictationInsert is the package's SessionDictationInsert in the language of msgs.
+func (msgs Messages) SessionDictationInsert() string { return msgs.text(textSessionDictationInsert) }
+
+// SessionSlashHelp says "查看帮助"
+// in the language the app shows under cx.
+func SessionSlashHelp(cx *core.Scope) string { return textFor(cx, textSessionSlashHelp) }
+
+// SessionSlashHelp is the package's SessionSlashHelp in the language of msgs.
+func (msgs Messages) SessionSlashHelp() string { return msgs.text(textSessionSlashHelp) }
+
+// SessionSlashModel says "切换模型"
+// in the language the app shows under cx.
+func SessionSlashModel(cx *core.Scope) string { return textFor(cx, textSessionSlashModel) }
+
+// SessionSlashModel is the package's SessionSlashModel in the language of msgs.
+func (msgs Messages) SessionSlashModel() string { return msgs.text(textSessionSlashModel) }
+
+// SessionSlashCompact says "压缩上下文"
+// in the language the app shows under cx.
+func SessionSlashCompact(cx *core.Scope) string { return textFor(cx, textSessionSlashCompact) }
+
+// SessionSlashCompact is the package's SessionSlashCompact in the language of msgs.
+func (msgs Messages) SessionSlashCompact() string { return msgs.text(textSessionSlashCompact) }
+
+// SessionSlashStatus says "会话状态"
+// in the language the app shows under cx.
+func SessionSlashStatus(cx *core.Scope) string { return textFor(cx, textSessionSlashStatus) }
+
+// SessionSlashStatus is the package's SessionSlashStatus in the language of msgs.
+func (msgs Messages) SessionSlashStatus() string { return msgs.text(textSessionSlashStatus) }
+
+// SessionSlashClear says "清空上下文"
+// in the language the app shows under cx.
+func SessionSlashClear(cx *core.Scope) string { return textFor(cx, textSessionSlashClear) }
+
+// SessionSlashClear is the package's SessionSlashClear in the language of msgs.
+func (msgs Messages) SessionSlashClear() string { return msgs.text(textSessionSlashClear) }
+
+// SessionContextUsage says "上下文用量"
+// in the language the app shows under cx.
+func SessionContextUsage(cx *core.Scope) string { return textFor(cx, textSessionContextUsage) }
+
+// SessionContextUsage is the package's SessionContextUsage in the language of msgs.
+func (msgs Messages) SessionContextUsage() string { return msgs.text(textSessionContextUsage) }
+
+// SessionSlashResume says "继续已有会话"
+// in the language the app shows under cx.
+func SessionSlashResume(cx *core.Scope) string { return textFor(cx, textSessionSlashResume) }
+
+// SessionSlashResume is the package's SessionSlashResume in the language of msgs.
+func (msgs Messages) SessionSlashResume() string { return msgs.text(textSessionSlashResume) }
+
+// SessionSlashSettings says "会话设置"
+// in the language the app shows under cx.
+func SessionSlashSettings(cx *core.Scope) string { return textFor(cx, textSessionSlashSettings) }
+
+// SessionSlashSettings is the package's SessionSlashSettings in the language of msgs.
+func (msgs Messages) SessionSlashSettings() string { return msgs.text(textSessionSlashSettings) }
+
+// SessionEffort says "思考强度"
+// in the language the app shows under cx.
+//
+// How hard the model thinks (reasoning effort).
+func SessionEffort(cx *core.Scope) string { return textFor(cx, textSessionEffort) }
+
+// SessionEffort is the package's SessionEffort in the language of msgs.
+func (msgs Messages) SessionEffort() string { return msgs.text(textSessionEffort) }
+
+// SessionSlashNew says "新建会话"
+// in the language the app shows under cx.
+func SessionSlashNew(cx *core.Scope) string { return textFor(cx, textSessionSlashNew) }
+
+// SessionSlashNew is the package's SessionSlashNew in the language of msgs.
+func (msgs Messages) SessionSlashNew() string { return msgs.text(textSessionSlashNew) }
+
+// SessionSlashDiff says "查看改动"
+// in the language the app shows under cx.
+func SessionSlashDiff(cx *core.Scope) string { return textFor(cx, textSessionSlashDiff) }
+
+// SessionSlashDiff is the package's SessionSlashDiff in the language of msgs.
+func (msgs Messages) SessionSlashDiff() string { return msgs.text(textSessionSlashDiff) }
+
+// SessionSlashTree says "浏览会话分支"
+// in the language the app shows under cx.
+func SessionSlashTree(cx *core.Scope) string { return textFor(cx, textSessionSlashTree) }
+
+// SessionSlashTree is the package's SessionSlashTree in the language of msgs.
+func (msgs Messages) SessionSlashTree() string { return msgs.text(textSessionSlashTree) }
+
+// SessionSlashSkills says "查看技能"
+// in the language the app shows under cx.
+func SessionSlashSkills(cx *core.Scope) string { return textFor(cx, textSessionSlashSkills) }
+
+// SessionSlashSkills is the package's SessionSlashSkills in the language of msgs.
+func (msgs Messages) SessionSlashSkills() string { return msgs.text(textSessionSlashSkills) }
+
+// SessionSlashPermissions says "权限设置"
+// in the language the app shows under cx.
+func SessionSlashPermissions(cx *core.Scope) string { return textFor(cx, textSessionSlashPermissions) }
+
+// SessionSlashPermissions is the package's SessionSlashPermissions in the language of msgs.
+func (msgs Messages) SessionSlashPermissions() string { return msgs.text(textSessionSlashPermissions) }
+
+// SessionSlashFork says "从此处分支"
+// in the language the app shows under cx.
+func SessionSlashFork(cx *core.Scope) string { return textFor(cx, textSessionSlashFork) }
+
+// SessionSlashFork is the package's SessionSlashFork in the language of msgs.
+func (msgs Messages) SessionSlashFork() string { return msgs.text(textSessionSlashFork) }
+
+// SessionSendingAttachments says "正在发送附件"
+// in the language the app shows under cx.
+func SessionSendingAttachments(cx *core.Scope) string {
+	return textFor(cx, textSessionSendingAttachments)
+}
+
+// SessionSendingAttachments is the package's SessionSendingAttachments in the language of msgs.
+func (msgs Messages) SessionSendingAttachments() string {
+	return msgs.text(textSessionSendingAttachments)
+}
+
+// SessionRemoveAttachment says "移除附件"
+// in the language the app shows under cx.
+func SessionRemoveAttachment(cx *core.Scope) string { return textFor(cx, textSessionRemoveAttachment) }
+
+// SessionRemoveAttachment is the package's SessionRemoveAttachment in the language of msgs.
+func (msgs Messages) SessionRemoveAttachment() string { return msgs.text(textSessionRemoveAttachment) }
+
+// SessionRemoveAttachmentN says "移除附件 {n} {name}"
+// in the language the app shows under cx.
+//
+// n is the attachment's position, name its file name.
+func SessionRemoveAttachmentN(cx *core.Scope, n int, name string) string {
+	return For(cx).SessionRemoveAttachmentN(n, name)
+}
+
+// SessionRemoveAttachmentN is the package's SessionRemoveAttachmentN in the language of msgs.
+func (msgs Messages) SessionRemoveAttachmentN(n int, name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionRemoveAttachmentN(n, name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionRemoveAttachmentN; f != nil {
+			return f(n, name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "移除附件 " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))) + " " + msgs.arg(name)
+		case "en":
+			return "Remove attachment " + i18n.FormatNumber("en", float64(n)) + " " + name
+		}
+	}
+}
+
+// SessionSearchNoMatch says "无匹配"
+// in the language the app shows under cx.
+func SessionSearchNoMatch(cx *core.Scope) string { return textFor(cx, textSessionSearchNoMatch) }
+
+// SessionSearchNoMatch is the package's SessionSearchNoMatch in the language of msgs.
+func (msgs Messages) SessionSearchNoMatch() string { return msgs.text(textSessionSearchNoMatch) }
+
+// SessionSearchPrev says "上一处匹配"
+// in the language the app shows under cx.
+func SessionSearchPrev(cx *core.Scope) string { return textFor(cx, textSessionSearchPrev) }
+
+// SessionSearchPrev is the package's SessionSearchPrev in the language of msgs.
+func (msgs Messages) SessionSearchPrev() string { return msgs.text(textSessionSearchPrev) }
+
+// SessionSearchNext says "下一处匹配"
+// in the language the app shows under cx.
+func SessionSearchNext(cx *core.Scope) string { return textFor(cx, textSessionSearchNext) }
+
+// SessionSearchNext is the package's SessionSearchNext in the language of msgs.
+func (msgs Messages) SessionSearchNext() string { return msgs.text(textSessionSearchNext) }
+
+// SessionCtrlLocked says "Ctrl 已双击锁定（再点一次解除）"
+// in the language the app shows under cx.
+func SessionCtrlLocked(cx *core.Scope) string { return textFor(cx, textSessionCtrlLocked) }
+
+// SessionCtrlLocked is the package's SessionCtrlLocked in the language of msgs.
+func (msgs Messages) SessionCtrlLocked() string { return msgs.text(textSessionCtrlLocked) }
+
+// SessionRightClick says "右键"
+// in the language the app shows under cx.
+//
+// Short key-cap label for a right mouse click.
+func SessionRightClick(cx *core.Scope) string { return textFor(cx, textSessionRightClick) }
+
+// SessionRightClick is the package's SessionRightClick in the language of msgs.
+func (msgs Messages) SessionRightClick() string { return msgs.text(textSessionRightClick) }
+
+// SessionRightClickArmed says "已武装右键：点按终端任意位置呼出 herdr 菜单"
+// in the language the app shows under cx.
+func SessionRightClickArmed(cx *core.Scope) string { return textFor(cx, textSessionRightClickArmed) }
+
+// SessionRightClickArmed is the package's SessionRightClickArmed in the language of msgs.
+func (msgs Messages) SessionRightClickArmed() string { return msgs.text(textSessionRightClickArmed) }
+
+// SessionRightClickDisarmed says "已取消右键武装"
+// in the language the app shows under cx.
+func SessionRightClickDisarmed(cx *core.Scope) string {
+	return textFor(cx, textSessionRightClickDisarmed)
+}
+
+// SessionRightClickDisarmed is the package's SessionRightClickDisarmed in the language of msgs.
+func (msgs Messages) SessionRightClickDisarmed() string {
+	return msgs.text(textSessionRightClickDisarmed)
+}
+
+// SessionSwitcherLabel says "切换会话 · {name} · {detail}"
+// in the language the app shows under cx.
+func SessionSwitcherLabel(cx *core.Scope, name string, detail string) string {
+	return For(cx).SessionSwitcherLabel(name, detail)
+}
+
+// SessionSwitcherLabel is the package's SessionSwitcherLabel in the language of msgs.
+func (msgs Messages) SessionSwitcherLabel(name string, detail string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionSwitcherLabel(name, detail))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionSwitcherLabel; f != nil {
+			return f(name, detail)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "切换会话 · " + msgs.arg(name) + " · " + msgs.arg(detail)
+		case "en":
+			return "Switch session · " + name + " · " + detail
+		}
+	}
+}
+
+// SessionSyncing says "同步中"
+// in the language the app shows under cx.
+func SessionSyncing(cx *core.Scope) string { return textFor(cx, textSessionSyncing) }
+
+// SessionSyncing is the package's SessionSyncing in the language of msgs.
+func (msgs Messages) SessionSyncing() string { return msgs.text(textSessionSyncing) }
+
+// SessionModeChat says "聊天"
+// in the language the app shows under cx.
+func SessionModeChat(cx *core.Scope) string { return textFor(cx, textSessionModeChat) }
+
+// SessionModeChat is the package's SessionModeChat in the language of msgs.
+func (msgs Messages) SessionModeChat() string { return msgs.text(textSessionModeChat) }
+
+// SessionModeTerminal says "终端"
+// in the language the app shows under cx.
+func SessionModeTerminal(cx *core.Scope) string { return textFor(cx, textSessionModeTerminal) }
+
+// SessionModeTerminal is the package's SessionModeTerminal in the language of msgs.
+func (msgs Messages) SessionModeTerminal() string { return msgs.text(textSessionModeTerminal) }
+
+// SessionComposerLabel says "发消息或指令"
+// in the language the app shows under cx.
+func SessionComposerLabel(cx *core.Scope) string { return textFor(cx, textSessionComposerLabel) }
+
+// SessionComposerLabel is the package's SessionComposerLabel in the language of msgs.
+func (msgs Messages) SessionComposerLabel() string { return msgs.text(textSessionComposerLabel) }
+
+// SessionComposerPlaceholder says "发消息或指令…"
+// in the language the app shows under cx.
+func SessionComposerPlaceholder(cx *core.Scope) string {
+	return textFor(cx, textSessionComposerPlaceholder)
+}
+
+// SessionComposerPlaceholder is the package's SessionComposerPlaceholder in the language of msgs.
+func (msgs Messages) SessionComposerPlaceholder() string {
+	return msgs.text(textSessionComposerPlaceholder)
+}
+
+// SessionInterrupt says "中断"
+// in the language the app shows under cx.
+func SessionInterrupt(cx *core.Scope) string { return textFor(cx, textSessionInterrupt) }
+
+// SessionInterrupt is the package's SessionInterrupt in the language of msgs.
+func (msgs Messages) SessionInterrupt() string { return msgs.text(textSessionInterrupt) }
+
+// SessionSend says "发送"
+// in the language the app shows under cx.
+func SessionSend(cx *core.Scope) string { return textFor(cx, textSessionSend) }
+
+// SessionSend is the package's SessionSend in the language of msgs.
+func (msgs Messages) SessionSend() string { return msgs.text(textSessionSend) }
+
+// SessionModel says "模型"
+// in the language the app shows under cx.
+func SessionModel(cx *core.Scope) string { return textFor(cx, textSessionModel) }
+
+// SessionModel is the package's SessionModel in the language of msgs.
+func (msgs Messages) SessionModel() string { return msgs.text(textSessionModel) }
+
+// SessionContextPercent says "上下文 {percent}%"
+// in the language the app shows under cx.
+func SessionContextPercent(cx *core.Scope, percent int) string {
+	return For(cx).SessionContextPercent(percent)
+}
+
+// SessionContextPercent is the package's SessionContextPercent in the language of msgs.
+func (msgs Messages) SessionContextPercent(percent int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionContextPercent(percent))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionContextPercent; f != nil {
+			return f(percent)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "上下文 " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(percent))) + "%"
+		case "en":
+			return "Context " + i18n.FormatNumber("en", float64(percent)) + "%"
+		}
+	}
+}
+
+// SessionMoreTools says "更多工具"
+// in the language the app shows under cx.
+func SessionMoreTools(cx *core.Scope) string { return textFor(cx, textSessionMoreTools) }
+
+// SessionMoreTools is the package's SessionMoreTools in the language of msgs.
+func (msgs Messages) SessionMoreTools() string { return msgs.text(textSessionMoreTools) }
+
+// SessionSearchSession says "搜索当前会话"
+// in the language the app shows under cx.
+func SessionSearchSession(cx *core.Scope) string { return textFor(cx, textSessionSearchSession) }
+
+// SessionSearchSession is the package's SessionSearchSession in the language of msgs.
+func (msgs Messages) SessionSearchSession() string { return msgs.text(textSessionSearchSession) }
+
+// SessionCloseSearch says "关闭搜索"
+// in the language the app shows under cx.
+func SessionCloseSearch(cx *core.Scope) string { return textFor(cx, textSessionCloseSearch) }
+
+// SessionCloseSearch is the package's SessionCloseSearch in the language of msgs.
+func (msgs Messages) SessionCloseSearch() string { return msgs.text(textSessionCloseSearch) }
+
+// SessionBackToSession says "返回会话"
+// in the language the app shows under cx.
+func SessionBackToSession(cx *core.Scope) string { return textFor(cx, textSessionBackToSession) }
+
+// SessionBackToSession is the package's SessionBackToSession in the language of msgs.
+func (msgs Messages) SessionBackToSession() string { return msgs.text(textSessionBackToSession) }
+
+// SessionSubagentReadOnly says "子 agent · 只读"
+// in the language the app shows under cx.
+func SessionSubagentReadOnly(cx *core.Scope) string { return textFor(cx, textSessionSubagentReadOnly) }
+
+// SessionSubagentReadOnly is the package's SessionSubagentReadOnly in the language of msgs.
+func (msgs Messages) SessionSubagentReadOnly() string { return msgs.text(textSessionSubagentReadOnly) }
+
+// SessionQuotedToComposer says "已引用回复到输入框"
+// in the language the app shows under cx.
+func SessionQuotedToComposer(cx *core.Scope) string { return textFor(cx, textSessionQuotedToComposer) }
+
+// SessionQuotedToComposer is the package's SessionQuotedToComposer in the language of msgs.
+func (msgs Messages) SessionQuotedToComposer() string { return msgs.text(textSessionQuotedToComposer) }
+
+// SessionObserve says "观察"
+// in the language the app shows under cx.
+//
+// The terminal keeps its own size; the phone only watches.
+func SessionObserve(cx *core.Scope) string { return textFor(cx, textSessionObserve) }
+
+// SessionObserve is the package's SessionObserve in the language of msgs.
+func (msgs Messages) SessionObserve() string { return msgs.text(textSessionObserve) }
+
+// SessionFitted says "已适配"
+// in the language the app shows under cx.
+//
+// The terminal is resized to fit the phone.
+func SessionFitted(cx *core.Scope) string { return textFor(cx, textSessionFitted) }
+
+// SessionFitted is the package's SessionFitted in the language of msgs.
+func (msgs Messages) SessionFitted() string { return msgs.text(textSessionFitted) }
+
+// SessionSwitchedToObserve says "已切换为观察模式"
+// in the language the app shows under cx.
+func SessionSwitchedToObserve(cx *core.Scope) string {
+	return textFor(cx, textSessionSwitchedToObserve)
+}
+
+// SessionSwitchedToObserve is the package's SessionSwitchedToObserve in the language of msgs.
+func (msgs Messages) SessionSwitchedToObserve() string {
+	return msgs.text(textSessionSwitchedToObserve)
+}
+
+// SessionFittedToWindow says "已适配窗口尺寸"
+// in the language the app shows under cx.
+func SessionFittedToWindow(cx *core.Scope) string { return textFor(cx, textSessionFittedToWindow) }
+
+// SessionFittedToWindow is the package's SessionFittedToWindow in the language of msgs.
+func (msgs Messages) SessionFittedToWindow() string { return msgs.text(textSessionFittedToWindow) }
+
+// SessionTerminalText says "终端文字"
+// in the language the app shows under cx.
+func SessionTerminalText(cx *core.Scope) string { return textFor(cx, textSessionTerminalText) }
+
+// SessionTerminalText is the package's SessionTerminalText in the language of msgs.
+func (msgs Messages) SessionTerminalText() string { return msgs.text(textSessionTerminalText) }
+
+// SessionScrollBottom says "↓ 底部"
+// in the language the app shows under cx.
+func SessionScrollBottom(cx *core.Scope) string { return textFor(cx, textSessionScrollBottom) }
+
+// SessionScrollBottom is the package's SessionScrollBottom in the language of msgs.
+func (msgs Messages) SessionScrollBottom() string { return msgs.text(textSessionScrollBottom) }
+
+// SessionQuotePreview says "引用: {text}"
+// in the language the app shows under cx.
+func SessionQuotePreview(cx *core.Scope, text string) string {
+	return For(cx).SessionQuotePreview(text)
+}
+
+// SessionQuotePreview is the package's SessionQuotePreview in the language of msgs.
+func (msgs Messages) SessionQuotePreview(text string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionQuotePreview(text))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionQuotePreview; f != nil {
+			return f(text)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "引用: " + msgs.arg(text)
+		case "en":
+			return "Quote: " + text
+		}
+	}
+}
+
+// SessionMoreInput says "更多输入操作"
+// in the language the app shows under cx.
+func SessionMoreInput(cx *core.Scope) string { return textFor(cx, textSessionMoreInput) }
+
+// SessionMoreInput is the package's SessionMoreInput in the language of msgs.
+func (msgs Messages) SessionMoreInput() string { return msgs.text(textSessionMoreInput) }
+
+// SessionUploadImage says "上传图片"
+// in the language the app shows under cx.
+func SessionUploadImage(cx *core.Scope) string { return textFor(cx, textSessionUploadImage) }
+
+// SessionUploadImage is the package's SessionUploadImage in the language of msgs.
+func (msgs Messages) SessionUploadImage() string { return msgs.text(textSessionUploadImage) }
+
+// SessionPhrases says "常用短语"
+// in the language the app shows under cx.
+func SessionPhrases(cx *core.Scope) string { return textFor(cx, textSessionPhrases) }
+
+// SessionPhrases is the package's SessionPhrases in the language of msgs.
+func (msgs Messages) SessionPhrases() string { return msgs.text(textSessionPhrases) }
+
+// SessionGroupNeedsYou says "需要你"
+// in the language the app shows under cx.
+func SessionGroupNeedsYou(cx *core.Scope) string { return textFor(cx, textSessionGroupNeedsYou) }
+
+// SessionGroupNeedsYou is the package's SessionGroupNeedsYou in the language of msgs.
+func (msgs Messages) SessionGroupNeedsYou() string { return msgs.text(textSessionGroupNeedsYou) }
+
+// SessionGroupRunning says "运行中"
+// in the language the app shows under cx.
+func SessionGroupRunning(cx *core.Scope) string { return textFor(cx, textSessionGroupRunning) }
+
+// SessionGroupRunning is the package's SessionGroupRunning in the language of msgs.
+func (msgs Messages) SessionGroupRunning() string { return msgs.text(textSessionGroupRunning) }
+
+// SessionGroupIdle says "空闲与在线"
+// in the language the app shows under cx.
+func SessionGroupIdle(cx *core.Scope) string { return textFor(cx, textSessionGroupIdle) }
+
+// SessionGroupIdle is the package's SessionGroupIdle in the language of msgs.
+func (msgs Messages) SessionGroupIdle() string { return msgs.text(textSessionGroupIdle) }
+
+// SessionSwitcherEmptyTitle says "暂无其他活跃会话"
+// in the language the app shows under cx.
+func SessionSwitcherEmptyTitle(cx *core.Scope) string {
+	return textFor(cx, textSessionSwitcherEmptyTitle)
+}
+
+// SessionSwitcherEmptyTitle is the package's SessionSwitcherEmptyTitle in the language of msgs.
+func (msgs Messages) SessionSwitcherEmptyTitle() string {
+	return msgs.text(textSessionSwitcherEmptyTitle)
+}
+
+// SessionSwitcherEmptyBody says "你可以在首页新建 Claude / Codex 或终端会话。"
+// in the language the app shows under cx.
+func SessionSwitcherEmptyBody(cx *core.Scope) string {
+	return textFor(cx, textSessionSwitcherEmptyBody)
+}
+
+// SessionSwitcherEmptyBody is the package's SessionSwitcherEmptyBody in the language of msgs.
+func (msgs Messages) SessionSwitcherEmptyBody() string {
+	return msgs.text(textSessionSwitcherEmptyBody)
+}
+
+// SessionSwitcherTitle says "快速切换会话"
+// in the language the app shows under cx.
+func SessionSwitcherTitle(cx *core.Scope) string { return textFor(cx, textSessionSwitcherTitle) }
+
+// SessionSwitcherTitle is the package's SessionSwitcherTitle in the language of msgs.
+func (msgs Messages) SessionSwitcherTitle() string { return msgs.text(textSessionSwitcherTitle) }
+
+// SessionExpandEditor says "展开长文编辑"
+// in the language the app shows under cx.
+func SessionExpandEditor(cx *core.Scope) string { return textFor(cx, textSessionExpandEditor) }
+
+// SessionExpandEditor is the package's SessionExpandEditor in the language of msgs.
+func (msgs Messages) SessionExpandEditor() string { return msgs.text(textSessionExpandEditor) }
+
+// SessionCollapseEditor says "收起长文编辑"
+// in the language the app shows under cx.
+func SessionCollapseEditor(cx *core.Scope) string { return textFor(cx, textSessionCollapseEditor) }
+
+// SessionCollapseEditor is the package's SessionCollapseEditor in the language of msgs.
+func (msgs Messages) SessionCollapseEditor() string { return msgs.text(textSessionCollapseEditor) }
+
+// SessionInputTools says "输入工具"
+// in the language the app shows under cx.
+func SessionInputTools(cx *core.Scope) string { return textFor(cx, textSessionInputTools) }
+
+// SessionInputTools is the package's SessionInputTools in the language of msgs.
+func (msgs Messages) SessionInputTools() string { return msgs.text(textSessionInputTools) }
+
+// SessionPhotoLibrary says "相册"
+// in the language the app shows under cx.
+func SessionPhotoLibrary(cx *core.Scope) string { return textFor(cx, textSessionPhotoLibrary) }
+
+// SessionPhotoLibrary is the package's SessionPhotoLibrary in the language of msgs.
+func (msgs Messages) SessionPhotoLibrary() string { return msgs.text(textSessionPhotoLibrary) }
+
+// SessionTakePhoto says "拍照"
+// in the language the app shows under cx.
+func SessionTakePhoto(cx *core.Scope) string { return textFor(cx, textSessionTakePhoto) }
+
+// SessionTakePhoto is the package's SessionTakePhoto in the language of msgs.
+func (msgs Messages) SessionTakePhoto() string { return msgs.text(textSessionTakePhoto) }
+
+// SessionCameraFailed says "无法拍照：{error}"
+// in the language the app shows under cx.
+func SessionCameraFailed(cx *core.Scope, error_ string) string {
+	return For(cx).SessionCameraFailed(error_)
+}
+
+// SessionCameraFailed is the package's SessionCameraFailed in the language of msgs.
+func (msgs Messages) SessionCameraFailed(error_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionCameraFailed(error_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionCameraFailed; f != nil {
+			return f(error_)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "无法拍照：" + msgs.arg(error_)
+		case "en":
+			return "Can't take photo: " + error_
+		}
+	}
+}
+
+// SessionClipboardImage says "剪贴板图片"
+// in the language the app shows under cx.
+func SessionClipboardImage(cx *core.Scope) string { return textFor(cx, textSessionClipboardImage) }
+
+// SessionClipboardImage is the package's SessionClipboardImage in the language of msgs.
+func (msgs Messages) SessionClipboardImage() string { return msgs.text(textSessionClipboardImage) }
+
+// SessionClipboardNoImage says "剪贴板中没有图片"
+// in the language the app shows under cx.
+func SessionClipboardNoImage(cx *core.Scope) string { return textFor(cx, textSessionClipboardNoImage) }
+
+// SessionClipboardNoImage is the package's SessionClipboardNoImage in the language of msgs.
+func (msgs Messages) SessionClipboardNoImage() string { return msgs.text(textSessionClipboardNoImage) }
+
+// SessionChooseFile says "选择文件"
+// in the language the app shows under cx.
+func SessionChooseFile(cx *core.Scope) string { return textFor(cx, textSessionChooseFile) }
+
+// SessionChooseFile is the package's SessionChooseFile in the language of msgs.
+func (msgs Messages) SessionChooseFile() string { return msgs.text(textSessionChooseFile) }
+
+// SessionVoiceAndPhrases says "语音与常用短语"
+// in the language the app shows under cx.
+func SessionVoiceAndPhrases(cx *core.Scope) string { return textFor(cx, textSessionVoiceAndPhrases) }
+
+// SessionVoiceAndPhrases is the package's SessionVoiceAndPhrases in the language of msgs.
+func (msgs Messages) SessionVoiceAndPhrases() string { return msgs.text(textSessionVoiceAndPhrases) }
+
+// SessionTerminalNotAttached says "终端尚未接入"
+// in the language the app shows under cx.
+func SessionTerminalNotAttached(cx *core.Scope) string {
+	return textFor(cx, textSessionTerminalNotAttached)
+}
+
+// SessionTerminalNotAttached is the package's SessionTerminalNotAttached in the language of msgs.
+func (msgs Messages) SessionTerminalNotAttached() string {
+	return msgs.text(textSessionTerminalNotAttached)
+}
+
+// SessionShowOnDesktop says "在电脑端 Herdr 中显示"
+// in the language the app shows under cx.
+func SessionShowOnDesktop(cx *core.Scope) string { return textFor(cx, textSessionShowOnDesktop) }
+
+// SessionShowOnDesktop is the package's SessionShowOnDesktop in the language of msgs.
+func (msgs Messages) SessionShowOnDesktop() string { return msgs.text(textSessionShowOnDesktop) }
+
+// SessionPreviewHostPage says "预览主机网页"
+// in the language the app shows under cx.
+func SessionPreviewHostPage(cx *core.Scope) string { return textFor(cx, textSessionPreviewHostPage) }
+
+// SessionPreviewHostPage is the package's SessionPreviewHostPage in the language of msgs.
+func (msgs Messages) SessionPreviewHostPage() string { return msgs.text(textSessionPreviewHostPage) }
+
+// SessionFilesAndDiff says "会话文件与 Git 差异"
+// in the language the app shows under cx.
+func SessionFilesAndDiff(cx *core.Scope) string { return textFor(cx, textSessionFilesAndDiff) }
+
+// SessionFilesAndDiff is the package's SessionFilesAndDiff in the language of msgs.
+func (msgs Messages) SessionFilesAndDiff() string { return msgs.text(textSessionFilesAndDiff) }
+
+// SessionCopyScreenText says "复制终端屏幕文字"
+// in the language the app shows under cx.
+func SessionCopyScreenText(cx *core.Scope) string { return textFor(cx, textSessionCopyScreenText) }
+
+// SessionCopyScreenText is the package's SessionCopyScreenText in the language of msgs.
+func (msgs Messages) SessionCopyScreenText() string { return msgs.text(textSessionCopyScreenText) }
+
+// SessionCopiedScreenText says "已复制终端屏幕文字"
+// in the language the app shows under cx.
+func SessionCopiedScreenText(cx *core.Scope) string { return textFor(cx, textSessionCopiedScreenText) }
+
+// SessionCopiedScreenText is the package's SessionCopiedScreenText in the language of msgs.
+func (msgs Messages) SessionCopiedScreenText() string { return msgs.text(textSessionCopiedScreenText) }
+
+// SessionUploadToWorkdir says "上传本地文件到工作目录"
+// in the language the app shows under cx.
+func SessionUploadToWorkdir(cx *core.Scope) string { return textFor(cx, textSessionUploadToWorkdir) }
+
+// SessionUploadToWorkdir is the package's SessionUploadToWorkdir in the language of msgs.
+func (msgs Messages) SessionUploadToWorkdir() string { return msgs.text(textSessionUploadToWorkdir) }
+
+// SessionFilePathUnreadable says "无法读取所选文件路径"
+// in the language the app shows under cx.
+func SessionFilePathUnreadable(cx *core.Scope) string {
+	return textFor(cx, textSessionFilePathUnreadable)
+}
+
+// SessionFilePathUnreadable is the package's SessionFilePathUnreadable in the language of msgs.
+func (msgs Messages) SessionFilePathUnreadable() string {
+	return msgs.text(textSessionFilePathUnreadable)
+}
+
+// SessionReadFileFailed says "读取文件失败：{error}"
+// in the language the app shows under cx.
+func SessionReadFileFailed(cx *core.Scope, error_ string) string {
+	return For(cx).SessionReadFileFailed(error_)
+}
+
+// SessionReadFileFailed is the package's SessionReadFileFailed in the language of msgs.
+func (msgs Messages) SessionReadFileFailed(error_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionReadFileFailed(error_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionReadFileFailed; f != nil {
+			return f(error_)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "读取文件失败：" + msgs.arg(error_)
+		case "en":
+			return "Couldn't read file: " + error_
+		}
+	}
+}
+
+// SessionRemoveEnded says "移除已结束的终端"
+// in the language the app shows under cx.
+func SessionRemoveEnded(cx *core.Scope) string { return textFor(cx, textSessionRemoveEnded) }
+
+// SessionRemoveEnded is the package's SessionRemoveEnded in the language of msgs.
+func (msgs Messages) SessionRemoveEnded() string { return msgs.text(textSessionRemoveEnded) }
+
+// SessionInterruptCurrent says "中断当前操作"
+// in the language the app shows under cx.
+func SessionInterruptCurrent(cx *core.Scope) string { return textFor(cx, textSessionInterruptCurrent) }
+
+// SessionInterruptCurrent is the package's SessionInterruptCurrent in the language of msgs.
+func (msgs Messages) SessionInterruptCurrent() string { return msgs.text(textSessionInterruptCurrent) }
+
+// SessionKillTerminalMenu says "结束终端…"
+// in the language the app shows under cx.
+func SessionKillTerminalMenu(cx *core.Scope) string { return textFor(cx, textSessionKillTerminalMenu) }
+
+// SessionKillTerminalMenu is the package's SessionKillTerminalMenu in the language of msgs.
+func (msgs Messages) SessionKillTerminalMenu() string { return msgs.text(textSessionKillTerminalMenu) }
+
+// SessionKillTitle says "结束「{name}」？"
+// in the language the app shows under cx.
+func SessionKillTitle(cx *core.Scope, name string) string { return For(cx).SessionKillTitle(name) }
+
+// SessionKillTitle is the package's SessionKillTitle in the language of msgs.
+func (msgs Messages) SessionKillTitle(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionKillTitle(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionKillTitle; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "结束「" + msgs.arg(name) + "」？"
+		case "en":
+			return "End “" + name + "”?"
+		}
+	}
+}
+
+// SessionKillMessage says "终端里正在运行的程序会被关闭，这一步无法撤销。"
+// in the language the app shows under cx.
+func SessionKillMessage(cx *core.Scope) string { return textFor(cx, textSessionKillMessage) }
+
+// SessionKillMessage is the package's SessionKillMessage in the language of msgs.
+func (msgs Messages) SessionKillMessage() string { return msgs.text(textSessionKillMessage) }
+
+// SessionKillTerminal says "结束终端"
+// in the language the app shows under cx.
+func SessionKillTerminal(cx *core.Scope) string { return textFor(cx, textSessionKillTerminal) }
+
+// SessionKillTerminal is the package's SessionKillTerminal in the language of msgs.
+func (msgs Messages) SessionKillTerminal() string { return msgs.text(textSessionKillTerminal) }
+
+// SessionLinksAndPaths says "识别到的链接与路径"
+// in the language the app shows under cx.
+func SessionLinksAndPaths(cx *core.Scope) string { return textFor(cx, textSessionLinksAndPaths) }
+
+// SessionLinksAndPaths is the package's SessionLinksAndPaths in the language of msgs.
+func (msgs Messages) SessionLinksAndPaths() string { return msgs.text(textSessionLinksAndPaths) }
+
+// SessionCopiedPath says "已复制路径：{path}"
+// in the language the app shows under cx.
+func SessionCopiedPath(cx *core.Scope, path string) string { return For(cx).SessionCopiedPath(path) }
+
+// SessionCopiedPath is the package's SessionCopiedPath in the language of msgs.
+func (msgs Messages) SessionCopiedPath(path string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionCopiedPath(path))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionCopiedPath; f != nil {
+			return f(path)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "已复制路径：" + msgs.arg(path)
+		case "en":
+			return "Copied path: " + path
+		}
+	}
+}
+
+// SessionToolsTitle says "会话工具与链接"
+// in the language the app shows under cx.
+func SessionToolsTitle(cx *core.Scope) string { return textFor(cx, textSessionToolsTitle) }
+
+// SessionToolsTitle is the package's SessionToolsTitle in the language of msgs.
+func (msgs Messages) SessionToolsTitle() string { return msgs.text(textSessionToolsTitle) }
+
+// SessionExitedOk says "程序正常退出，不能再输入。"
+// in the language the app shows under cx.
+func SessionExitedOk(cx *core.Scope) string { return textFor(cx, textSessionExitedOk) }
+
+// SessionExitedOk is the package's SessionExitedOk in the language of msgs.
+func (msgs Messages) SessionExitedOk() string { return msgs.text(textSessionExitedOk) }
+
+// SessionExitedCode says "程序退出，退出码 {code}，不能再输入。"
+// in the language the app shows under cx.
+func SessionExitedCode(cx *core.Scope, code string) string { return For(cx).SessionExitedCode(code) }
+
+// SessionExitedCode is the package's SessionExitedCode in the language of msgs.
+func (msgs Messages) SessionExitedCode(code string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionExitedCode(code))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionExitedCode; f != nil {
+			return f(code)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "程序退出，退出码 " + msgs.arg(code) + "，不能再输入。"
+		case "en":
+			return "The program exited with code " + code + ". Input is closed."
+		}
+	}
+}
+
+// SessionExitedEnded says "程序已经结束，不能再输入。"
+// in the language the app shows under cx.
+func SessionExitedEnded(cx *core.Scope) string { return textFor(cx, textSessionExitedEnded) }
+
+// SessionExitedEnded is the package's SessionExitedEnded in the language of msgs.
+func (msgs Messages) SessionExitedEnded() string { return msgs.text(textSessionExitedEnded) }
+
+// SessionTerminalEnded says "终端已结束"
+// in the language the app shows under cx.
+func SessionTerminalEnded(cx *core.Scope) string { return textFor(cx, textSessionTerminalEnded) }
+
+// SessionTerminalEnded is the package's SessionTerminalEnded in the language of msgs.
+func (msgs Messages) SessionTerminalEnded() string { return msgs.text(textSessionTerminalEnded) }
+
+// SessionRemove says "移除"
+// in the language the app shows under cx.
+func SessionRemove(cx *core.Scope) string { return textFor(cx, textSessionRemove) }
+
+// SessionRemove is the package's SessionRemove in the language of msgs.
+func (msgs Messages) SessionRemove() string { return msgs.text(textSessionRemove) }
+
+// SessionBackToParent says "← 返回父会话 · {name}"
+// in the language the app shows under cx.
+func SessionBackToParent(cx *core.Scope, name string) string {
+	return For(cx).SessionBackToParent(name)
+}
+
+// SessionBackToParent is the package's SessionBackToParent in the language of msgs.
+func (msgs Messages) SessionBackToParent(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionBackToParent(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionBackToParent; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "← 返回父会话 · " + msgs.arg(name)
+		case "en":
+			return "← Parent session · " + name
+		}
+	}
+}
+
+// SessionRelayVia says "中继 {via}"
+// in the language the app shows under cx.
+//
+// Shown before the host the connection is relayed through.
+func SessionRelayVia(cx *core.Scope, via string) string { return For(cx).SessionRelayVia(via) }
+
+// SessionRelayVia is the package's SessionRelayVia in the language of msgs.
+func (msgs Messages) SessionRelayVia(via string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionRelayVia(via))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionRelayVia; f != nil {
+			return f(via)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "中继 " + msgs.arg(via)
+		case "en":
+			return "Relay " + via
+		}
+	}
+}
+
+// SessionRefreshTranscript says "刷新记录"
+// in the language the app shows under cx.
+func SessionRefreshTranscript(cx *core.Scope) string {
+	return textFor(cx, textSessionRefreshTranscript)
+}
+
+// SessionRefreshTranscript is the package's SessionRefreshTranscript in the language of msgs.
+func (msgs Messages) SessionRefreshTranscript() string {
+	return msgs.text(textSessionRefreshTranscript)
+}
+
+// SessionExpandOlderMatches says "{n, plural, other {展开更早的匹配结果（还有 # 条）}}"
+// in the language the app shows under cx.
+func SessionExpandOlderMatches(cx *core.Scope, n int) string {
+	return For(cx).SessionExpandOlderMatches(n)
+}
+
+// SessionExpandOlderMatches is the package's SessionExpandOlderMatches in the language of msgs.
+func (msgs Messages) SessionExpandOlderMatches(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionExpandOlderMatches(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionExpandOlderMatches; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("展开更早的匹配结果（还有 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 条）")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("Show earlier match (")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" more)")
+			default:
+				b.WriteString("Show earlier matches (")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" more)")
+			}
+			return b.String()
+		}
+	}
+}
+
+// SessionExpandOlderCached says "{n, plural, other {↑ 展开更早消息（已缓存 # 条）}}"
+// in the language the app shows under cx.
+func SessionExpandOlderCached(cx *core.Scope, n int) string {
+	return For(cx).SessionExpandOlderCached(n)
+}
+
+// SessionExpandOlderCached is the package's SessionExpandOlderCached in the language of msgs.
+func (msgs Messages) SessionExpandOlderCached(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionExpandOlderCached(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionExpandOlderCached; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("↑ 展开更早消息（已缓存 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 条）")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("↑ Show earlier messages (")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" cached)")
+			default:
+				b.WriteString("↑ Show earlier messages (")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" cached)")
+			}
+			return b.String()
+		}
+	}
+}
+
+// SessionLoadingOlder says "正在加载更早对话…"
+// in the language the app shows under cx.
+func SessionLoadingOlder(cx *core.Scope) string { return textFor(cx, textSessionLoadingOlder) }
+
+// SessionLoadingOlder is the package's SessionLoadingOlder in the language of msgs.
+func (msgs Messages) SessionLoadingOlder() string { return msgs.text(textSessionLoadingOlder) }
+
+// SessionLoadOlderRemaining says "{n, plural, other {↑ 加载更早对话（剩余 # 行）}}"
+// in the language the app shows under cx.
+func SessionLoadOlderRemaining(cx *core.Scope, n int) string {
+	return For(cx).SessionLoadOlderRemaining(n)
+}
+
+// SessionLoadOlderRemaining is the package's SessionLoadOlderRemaining in the language of msgs.
+func (msgs Messages) SessionLoadOlderRemaining(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionLoadOlderRemaining(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionLoadOlderRemaining; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("↑ 加载更早对话（剩余 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 行）")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("↑ Load earlier messages (")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" line left)")
+			default:
+				b.WriteString("↑ Load earlier messages (")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" lines left)")
+			}
+			return b.String()
+		}
+	}
+}
+
+// SessionSearchNoResultsTitle says "没有找到匹配的消息"
+// in the language the app shows under cx.
+func SessionSearchNoResultsTitle(cx *core.Scope) string {
+	return textFor(cx, textSessionSearchNoResultsTitle)
+}
+
+// SessionSearchNoResultsTitle is the package's SessionSearchNoResultsTitle in the language of msgs.
+func (msgs Messages) SessionSearchNoResultsTitle() string {
+	return msgs.text(textSessionSearchNoResultsTitle)
+}
+
+// SessionSearchNoResultsBody says "只搜索已加载的记录。试试更短的关键词。"
+// in the language the app shows under cx.
+func SessionSearchNoResultsBody(cx *core.Scope) string {
+	return textFor(cx, textSessionSearchNoResultsBody)
+}
+
+// SessionSearchNoResultsBody is the package's SessionSearchNoResultsBody in the language of msgs.
+func (msgs Messages) SessionSearchNoResultsBody() string {
+	return msgs.text(textSessionSearchNoResultsBody)
+}
+
+// SessionClearKeyword says "清除关键词"
+// in the language the app shows under cx.
+func SessionClearKeyword(cx *core.Scope) string { return textFor(cx, textSessionClearKeyword) }
+
+// SessionClearKeyword is the package's SessionClearKeyword in the language of msgs.
+func (msgs Messages) SessionClearKeyword() string { return msgs.text(textSessionClearKeyword) }
+
+// SessionSyncingTranscript says "正在同步会话记录"
+// in the language the app shows under cx.
+func SessionSyncingTranscript(cx *core.Scope) string {
+	return textFor(cx, textSessionSyncingTranscript)
+}
+
+// SessionSyncingTranscript is the package's SessionSyncingTranscript in the language of msgs.
+func (msgs Messages) SessionSyncingTranscript() string {
+	return msgs.text(textSessionSyncingTranscript)
+}
+
+// SessionEmptyTitle says "还没有对话"
+// in the language the app shows under cx.
+func SessionEmptyTitle(cx *core.Scope) string { return textFor(cx, textSessionEmptyTitle) }
+
+// SessionEmptyTitle is the package's SessionEmptyTitle in the language of msgs.
+func (msgs Messages) SessionEmptyTitle() string { return msgs.text(textSessionEmptyTitle) }
+
+// SessionEmptyBody says "在下面发一条消息开始，或切到「终端」看原始屏幕。"
+// in the language the app shows under cx.
+func SessionEmptyBody(cx *core.Scope) string { return textFor(cx, textSessionEmptyBody) }
+
+// SessionEmptyBody is the package's SessionEmptyBody in the language of msgs.
+func (msgs Messages) SessionEmptyBody() string { return msgs.text(textSessionEmptyBody) }
+
+// SessionShellEmptyTitle says "Shell 没有对话记录"
+// in the language the app shows under cx.
+func SessionShellEmptyTitle(cx *core.Scope) string { return textFor(cx, textSessionShellEmptyTitle) }
+
+// SessionShellEmptyTitle is the package's SessionShellEmptyTitle in the language of msgs.
+func (msgs Messages) SessionShellEmptyTitle() string { return msgs.text(textSessionShellEmptyTitle) }
+
+// SessionShellEmptyBody says "Shell 不记对话，发出的命令和输出都在「终端」里。"
+// in the language the app shows under cx.
+func SessionShellEmptyBody(cx *core.Scope) string { return textFor(cx, textSessionShellEmptyBody) }
+
+// SessionShellEmptyBody is the package's SessionShellEmptyBody in the language of msgs.
+func (msgs Messages) SessionShellEmptyBody() string { return msgs.text(textSessionShellEmptyBody) }
+
+// SessionNoTranscriptTitle says "看不到对话记录"
+// in the language the app shows under cx.
+func SessionNoTranscriptTitle(cx *core.Scope) string {
+	return textFor(cx, textSessionNoTranscriptTitle)
+}
+
+// SessionNoTranscriptTitle is the package's SessionNoTranscriptTitle in the language of msgs.
+func (msgs Messages) SessionNoTranscriptTitle() string {
+	return msgs.text(textSessionNoTranscriptTitle)
+}
+
+// SessionSwitchToTerminal says "切到终端视图"
+// in the language the app shows under cx.
+func SessionSwitchToTerminal(cx *core.Scope) string { return textFor(cx, textSessionSwitchToTerminal) }
+
+// SessionSwitchToTerminal is the package's SessionSwitchToTerminal in the language of msgs.
+func (msgs Messages) SessionSwitchToTerminal() string { return msgs.text(textSessionSwitchToTerminal) }
+
+// SessionThinking says "思考中"
+// in the language the app shows under cx.
+func SessionThinking(cx *core.Scope) string { return textFor(cx, textSessionThinking) }
+
+// SessionThinking is the package's SessionThinking in the language of msgs.
+func (msgs Messages) SessionThinking() string { return msgs.text(textSessionThinking) }
+
+// SessionWorkingInBackground says "在后台工作"
+// in the language the app shows under cx.
+func SessionWorkingInBackground(cx *core.Scope) string {
+	return textFor(cx, textSessionWorkingInBackground)
+}
+
+// SessionWorkingInBackground is the package's SessionWorkingInBackground in the language of msgs.
+func (msgs Messages) SessionWorkingInBackground() string {
+	return msgs.text(textSessionWorkingInBackground)
+}
+
+// SessionNewMessages says "{n, plural, other {↓ # 条新消息}}"
+// in the language the app shows under cx.
+func SessionNewMessages(cx *core.Scope, n int) string { return For(cx).SessionNewMessages(n) }
+
+// SessionNewMessages is the package's SessionNewMessages in the language of msgs.
+func (msgs Messages) SessionNewMessages(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionNewMessages(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionNewMessages; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("↓ ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 条新消息")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("↓ ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" new message")
+			default:
+				b.WriteString("↓ ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" new messages")
+			}
+			return b.String()
+		}
+	}
+}
+
+// SessionLatest says "↓ 最新"
+// in the language the app shows under cx.
+func SessionLatest(cx *core.Scope) string { return textFor(cx, textSessionLatest) }
+
+// SessionLatest is the package's SessionLatest in the language of msgs.
+func (msgs Messages) SessionLatest() string { return msgs.text(textSessionLatest) }
+
+// SessionSubagentsWorking says "{n, plural, other {# 个子 agent 在工作}}"
+// in the language the app shows under cx.
+func SessionSubagentsWorking(cx *core.Scope, n int) string { return For(cx).SessionSubagentsWorking(n) }
+
+// SessionSubagentsWorking is the package's SessionSubagentsWorking in the language of msgs.
+func (msgs Messages) SessionSubagentsWorking(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionSubagentsWorking(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionSubagentsWorking; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 个子 agent 在工作")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" subagent working")
+			default:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" subagents working")
+			}
+			return b.String()
+		}
+	}
+}
+
+// SessionChildTerminalsRunning says "它开的子终端 · {running}/{total} 在运行（点按切换）"
+// in the language the app shows under cx.
+func SessionChildTerminalsRunning(cx *core.Scope, running int, total int) string {
+	return For(cx).SessionChildTerminalsRunning(running, total)
+}
+
+// SessionChildTerminalsRunning is the package's SessionChildTerminalsRunning in the language of msgs.
+func (msgs Messages) SessionChildTerminalsRunning(running int, total int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionChildTerminalsRunning(running, total))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionChildTerminalsRunning; f != nil {
+			return f(running, total)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "它开的子终端 · " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(running))) + "/" + msgs.arg(i18n.FormatNumber("zh-Hans", float64(total))) + " 在运行（点按切换）"
+		case "en":
+			return "Child terminals · " + i18n.FormatNumber("en", float64(running)) + "/" + i18n.FormatNumber("en", float64(total)) + " running (tap to switch)"
+		}
+	}
+}
+
+// SessionChildTerminals says "{n, plural, other {它开的子终端 · # 个（点按切换）}}"
+// in the language the app shows under cx.
+func SessionChildTerminals(cx *core.Scope, n int) string { return For(cx).SessionChildTerminals(n) }
+
+// SessionChildTerminals is the package's SessionChildTerminals in the language of msgs.
+func (msgs Messages) SessionChildTerminals(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionChildTerminals(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionChildTerminals; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("它开的子终端 · ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 个（点按切换）")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" child terminal (tap to switch)")
+			default:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" child terminals (tap to switch)")
+			}
+			return b.String()
+		}
+	}
+}
+
+// SessionSteerRequesting says "正在请求插队"
+// in the language the app shows under cx.
+//
+// Steer: deliver a queued message to the agent mid-turn instead of after it.
+func SessionSteerRequesting(cx *core.Scope) string { return textFor(cx, textSessionSteerRequesting) }
+
+// SessionSteerRequesting is the package's SessionSteerRequesting in the language of msgs.
+func (msgs Messages) SessionSteerRequesting() string { return msgs.text(textSessionSteerRequesting) }
+
+// SessionQueued says "已排队"
+// in the language the app shows under cx.
+func SessionQueued(cx *core.Scope) string { return textFor(cx, textSessionQueued) }
+
+// SessionQueued is the package's SessionQueued in the language of msgs.
+func (msgs Messages) SessionQueued() string { return msgs.text(textSessionQueued) }
+
+// SessionSentToTerminal says "已发到终端"
+// in the language the app shows under cx.
+func SessionSentToTerminal(cx *core.Scope) string { return textFor(cx, textSessionSentToTerminal) }
+
+// SessionSentToTerminal is the package's SessionSentToTerminal in the language of msgs.
+func (msgs Messages) SessionSentToTerminal() string { return msgs.text(textSessionSentToTerminal) }
+
+// SessionDeliveryUnconfirmed says "尚未确认送达"
+// in the language the app shows under cx.
+func SessionDeliveryUnconfirmed(cx *core.Scope) string {
+	return textFor(cx, textSessionDeliveryUnconfirmed)
+}
+
+// SessionDeliveryUnconfirmed is the package's SessionDeliveryUnconfirmed in the language of msgs.
+func (msgs Messages) SessionDeliveryUnconfirmed() string {
+	return msgs.text(textSessionDeliveryUnconfirmed)
+}
+
+// SessionQueuedAfterTurn says "已排队 · 这一轮做完后处理"
+// in the language the app shows under cx.
+func SessionQueuedAfterTurn(cx *core.Scope) string { return textFor(cx, textSessionQueuedAfterTurn) }
+
+// SessionQueuedAfterTurn is the package's SessionQueuedAfterTurn in the language of msgs.
+func (msgs Messages) SessionQueuedAfterTurn() string { return msgs.text(textSessionQueuedAfterTurn) }
+
+// SessionQueuedUnconfirmed says "排队 · 待确认"
+// in the language the app shows under cx.
+func SessionQueuedUnconfirmed(cx *core.Scope) string {
+	return textFor(cx, textSessionQueuedUnconfirmed)
+}
+
+// SessionQueuedUnconfirmed is the package's SessionQueuedUnconfirmed in the language of msgs.
+func (msgs Messages) SessionQueuedUnconfirmed() string {
+	return msgs.text(textSessionQueuedUnconfirmed)
+}
+
+// SessionSteerUnconfirmed says "插队 · 待确认"
+// in the language the app shows under cx.
+func SessionSteerUnconfirmed(cx *core.Scope) string { return textFor(cx, textSessionSteerUnconfirmed) }
+
+// SessionSteerUnconfirmed is the package's SessionSteerUnconfirmed in the language of msgs.
+func (msgs Messages) SessionSteerUnconfirmed() string { return msgs.text(textSessionSteerUnconfirmed) }
+
+// SessionAwaitingConfirm says "等待确认"
+// in the language the app shows under cx.
+func SessionAwaitingConfirm(cx *core.Scope) string { return textFor(cx, textSessionAwaitingConfirm) }
+
+// SessionAwaitingConfirm is the package's SessionAwaitingConfirm in the language of msgs.
+func (msgs Messages) SessionAwaitingConfirm() string { return msgs.text(textSessionAwaitingConfirm) }
+
+// SessionSteer says "插队"
+// in the language the app shows under cx.
+//
+// Button: deliver this queued message to the agent now, mid-turn.
+func SessionSteer(cx *core.Scope) string { return textFor(cx, textSessionSteer) }
+
+// SessionSteer is the package's SessionSteer in the language of msgs.
+func (msgs Messages) SessionSteer() string { return msgs.text(textSessionSteer) }
+
+// SessionViewTerminal says "查看终端"
+// in the language the app shows under cx.
+func SessionViewTerminal(cx *core.Scope) string { return textFor(cx, textSessionViewTerminal) }
+
+// SessionViewTerminal is the package's SessionViewTerminal in the language of msgs.
+func (msgs Messages) SessionViewTerminal() string { return msgs.text(textSessionViewTerminal) }
+
+// SessionSeeOutput says "看输出"
+// in the language the app shows under cx.
+func SessionSeeOutput(cx *core.Scope) string { return textFor(cx, textSessionSeeOutput) }
+
+// SessionSeeOutput is the package's SessionSeeOutput in the language of msgs.
+func (msgs Messages) SessionSeeOutput() string { return msgs.text(textSessionSeeOutput) }
+
+// SessionFromChildTerminal says "子终端发来"
+// in the language the app shows under cx.
+func SessionFromChildTerminal(cx *core.Scope) string {
+	return textFor(cx, textSessionFromChildTerminal)
+}
+
+// SessionFromChildTerminal is the package's SessionFromChildTerminal in the language of msgs.
+func (msgs Messages) SessionFromChildTerminal() string {
+	return msgs.text(textSessionFromChildTerminal)
+}
+
+// SessionFromChildTerminalNamed says "子终端 {name} 发来"
+// in the language the app shows under cx.
+func SessionFromChildTerminalNamed(cx *core.Scope, name string) string {
+	return For(cx).SessionFromChildTerminalNamed(name)
+}
+
+// SessionFromChildTerminalNamed is the package's SessionFromChildTerminalNamed in the language of msgs.
+func (msgs Messages) SessionFromChildTerminalNamed(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionFromChildTerminalNamed(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionFromChildTerminalNamed; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "子终端 " + msgs.arg(name) + " 发来"
+		case "en":
+			return "From child terminal " + name
+		}
+	}
+}
+
+// SessionSelectText says "选择文字"
+// in the language the app shows under cx.
+func SessionSelectText(cx *core.Scope) string { return textFor(cx, textSessionSelectText) }
+
+// SessionSelectText is the package's SessionSelectText in the language of msgs.
+func (msgs Messages) SessionSelectText() string { return msgs.text(textSessionSelectText) }
+
+// SessionToolNoResult says "未收到工具结果"
+// in the language the app shows under cx.
+func SessionToolNoResult(cx *core.Scope) string { return textFor(cx, textSessionToolNoResult) }
+
+// SessionToolNoResult is the package's SessionToolNoResult in the language of msgs.
+func (msgs Messages) SessionToolNoResult() string { return msgs.text(textSessionToolNoResult) }
+
+// SessionToolFailed says "工具执行失败"
+// in the language the app shows under cx.
+func SessionToolFailed(cx *core.Scope) string { return textFor(cx, textSessionToolFailed) }
+
+// SessionToolFailed is the package's SessionToolFailed in the language of msgs.
+func (msgs Messages) SessionToolFailed() string { return msgs.text(textSessionToolFailed) }
+
+// SessionToolDone says "工具已完成"
+// in the language the app shows under cx.
+func SessionToolDone(cx *core.Scope) string { return textFor(cx, textSessionToolDone) }
+
+// SessionToolDone is the package's SessionToolDone in the language of msgs.
+func (msgs Messages) SessionToolDone() string { return msgs.text(textSessionToolDone) }
+
+// SessionToolRunning says "工具执行中"
+// in the language the app shows under cx.
+func SessionToolRunning(cx *core.Scope) string { return textFor(cx, textSessionToolRunning) }
+
+// SessionToolRunning is the package's SessionToolRunning in the language of msgs.
+func (msgs Messages) SessionToolRunning() string { return msgs.text(textSessionToolRunning) }
+
+// SessionViewSubagentChat says "查看子 agent 对话"
+// in the language the app shows under cx.
+func SessionViewSubagentChat(cx *core.Scope) string { return textFor(cx, textSessionViewSubagentChat) }
+
+// SessionViewSubagentChat is the package's SessionViewSubagentChat in the language of msgs.
+func (msgs Messages) SessionViewSubagentChat() string { return msgs.text(textSessionViewSubagentChat) }
+
+// SessionFullscreenDiff says "全屏 Diff"
+// in the language the app shows under cx.
+func SessionFullscreenDiff(cx *core.Scope) string { return textFor(cx, textSessionFullscreenDiff) }
+
+// SessionFullscreenDiff is the package's SessionFullscreenDiff in the language of msgs.
+func (msgs Messages) SessionFullscreenDiff() string { return msgs.text(textSessionFullscreenDiff) }
+
+// SessionToolOutput says "工具输出"
+// in the language the app shows under cx.
+func SessionToolOutput(cx *core.Scope) string { return textFor(cx, textSessionToolOutput) }
+
+// SessionToolOutput is the package's SessionToolOutput in the language of msgs.
+func (msgs Messages) SessionToolOutput() string { return msgs.text(textSessionToolOutput) }
+
+// SessionNoOutput says "无输出"
+// in the language the app shows under cx.
+func SessionNoOutput(cx *core.Scope) string { return textFor(cx, textSessionNoOutput) }
+
+// SessionNoOutput is the package's SessionNoOutput in the language of msgs.
+func (msgs Messages) SessionNoOutput() string { return msgs.text(textSessionNoOutput) }
+
+// SessionNoOutputYet says "尚无输出"
+// in the language the app shows under cx.
+func SessionNoOutputYet(cx *core.Scope) string { return textFor(cx, textSessionNoOutputYet) }
+
+// SessionNoOutputYet is the package's SessionNoOutputYet in the language of msgs.
+func (msgs Messages) SessionNoOutputYet() string { return msgs.text(textSessionNoOutputYet) }
+
+// SessionCopiedCheck says "✓ 已复制"
+// in the language the app shows under cx.
+func SessionCopiedCheck(cx *core.Scope) string { return textFor(cx, textSessionCopiedCheck) }
+
+// SessionCopiedCheck is the package's SessionCopiedCheck in the language of msgs.
+func (msgs Messages) SessionCopiedCheck() string { return msgs.text(textSessionCopiedCheck) }
+
+// SessionCopiedLink says "已复制链接：{url}"
+// in the language the app shows under cx.
+func SessionCopiedLink(cx *core.Scope, url string) string { return For(cx).SessionCopiedLink(url) }
+
+// SessionCopiedLink is the package's SessionCopiedLink in the language of msgs.
+func (msgs Messages) SessionCopiedLink(url string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionCopiedLink(url))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionCopiedLink; f != nil {
+			return f(url)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "已复制链接：" + msgs.arg(url)
+		case "en":
+			return "Copied link: " + url
+		}
+	}
+}
+
+// SessionQuoteReply says "引用回复"
+// in the language the app shows under cx.
+func SessionQuoteReply(cx *core.Scope) string { return textFor(cx, textSessionQuoteReply) }
+
+// SessionQuoteReply is the package's SessionQuoteReply in the language of msgs.
+func (msgs Messages) SessionQuoteReply() string { return msgs.text(textSessionQuoteReply) }
+
+// AgentErrControlChars says "消息包含终端控制字符，无法提交"
+// in the language the app shows under cx.
+func AgentErrControlChars(cx *core.Scope) string { return textFor(cx, textAgentErrControlChars) }
+
+// AgentErrControlChars is the package's AgentErrControlChars in the language of msgs.
+func (msgs Messages) AgentErrControlChars() string { return msgs.text(textAgentErrControlChars) }
+
+// AgentErrCodexNoState says "Codex 尚未报告工作状态，无法确认是否可以排队；草稿已保留。"
+// in the language the app shows under cx.
+func AgentErrCodexNoState(cx *core.Scope) string { return textFor(cx, textAgentErrCodexNoState) }
+
+// AgentErrCodexNoState is the package's AgentErrCodexNoState in the language of msgs.
+func (msgs Messages) AgentErrCodexNoState() string { return msgs.text(textAgentErrCodexNoState) }
+
+// AgentErrSendModeRefused says "当前终端不接受此发送方式，请查看会话状态"
+// in the language the app shows under cx.
+func AgentErrSendModeRefused(cx *core.Scope) string { return textFor(cx, textAgentErrSendModeRefused) }
+
+// AgentErrSendModeRefused is the package's AgentErrSendModeRefused in the language of msgs.
+func (msgs Messages) AgentErrSendModeRefused() string { return msgs.text(textAgentErrSendModeRefused) }
+
+// AgentErrCodexStateChanged says "Codex 工作状态已变化，草稿已保留。"
+// in the language the app shows under cx.
+func AgentErrCodexStateChanged(cx *core.Scope) string {
+	return textFor(cx, textAgentErrCodexStateChanged)
+}
+
+// AgentErrCodexStateChanged is the package's AgentErrCodexStateChanged in the language of msgs.
+func (msgs Messages) AgentErrCodexStateChanged() string {
+	return msgs.text(textAgentErrCodexStateChanged)
+}
+
+// AgentErrPiEditorNotEmpty says "无法确认 Pi 输入框为空，请先在终端查看"
+// in the language the app shows under cx.
+func AgentErrPiEditorNotEmpty(cx *core.Scope) string {
+	return textFor(cx, textAgentErrPiEditorNotEmpty)
+}
+
+// AgentErrPiEditorNotEmpty is the package's AgentErrPiEditorNotEmpty in the language of msgs.
+func (msgs Messages) AgentErrPiEditorNotEmpty() string {
+	return msgs.text(textAgentErrPiEditorNotEmpty)
+}
+
+// AgentErrNoTerminalSize says "尚未取得终端尺寸，请稍后再试"
+// in the language the app shows under cx.
+func AgentErrNoTerminalSize(cx *core.Scope) string { return textFor(cx, textAgentErrNoTerminalSize) }
+
+// AgentErrNoTerminalSize is the package's AgentErrNoTerminalSize in the language of msgs.
+func (msgs Messages) AgentErrNoTerminalSize() string { return msgs.text(textAgentErrNoTerminalSize) }
+
+// AgentErrNoNativeImages says "这个 Agent 不支持原生图片附件"
+// in the language the app shows under cx.
+func AgentErrNoNativeImages(cx *core.Scope) string { return textFor(cx, textAgentErrNoNativeImages) }
+
+// AgentErrNoNativeImages is the package's AgentErrNoNativeImages in the language of msgs.
+func (msgs Messages) AgentErrNoNativeImages() string { return msgs.text(textAgentErrNoNativeImages) }
+
+// AgentErrBadAttachmentPath says "附件路径无效"
+// in the language the app shows under cx.
+func AgentErrBadAttachmentPath(cx *core.Scope) string {
+	return textFor(cx, textAgentErrBadAttachmentPath)
+}
+
+// AgentErrBadAttachmentPath is the package's AgentErrBadAttachmentPath in the language of msgs.
+func (msgs Messages) AgentErrBadAttachmentPath() string {
+	return msgs.text(textAgentErrBadAttachmentPath)
+}
+
+// AgentErrCodexNotReady says "Codex 尚未就绪，附件已保留，请稍后再试"
+// in the language the app shows under cx.
+func AgentErrCodexNotReady(cx *core.Scope) string { return textFor(cx, textAgentErrCodexNotReady) }
+
+// AgentErrCodexNotReady is the package's AgentErrCodexNotReady in the language of msgs.
+func (msgs Messages) AgentErrCodexNotReady() string { return msgs.text(textAgentErrCodexNotReady) }
+
+// AgentErrAttachmentPathOnScreen says "终端已有同名附件路径，请先核对输入框"
+// in the language the app shows under cx.
+func AgentErrAttachmentPathOnScreen(cx *core.Scope) string {
+	return textFor(cx, textAgentErrAttachmentPathOnScreen)
+}
+
+// AgentErrAttachmentPathOnScreen is the package's AgentErrAttachmentPathOnScreen in the language of msgs.
+func (msgs Messages) AgentErrAttachmentPathOnScreen() string {
+	return msgs.text(textAgentErrAttachmentPathOnScreen)
+}
+
+// AgentErrStateChangedNoPaste says "终端状态已变化，未粘贴附件"
+// in the language the app shows under cx.
+func AgentErrStateChangedNoPaste(cx *core.Scope) string {
+	return textFor(cx, textAgentErrStateChangedNoPaste)
+}
+
+// AgentErrStateChangedNoPaste is the package's AgentErrStateChangedNoPaste in the language of msgs.
+func (msgs Messages) AgentErrStateChangedNoPaste() string {
+	return msgs.text(textAgentErrStateChangedNoPaste)
+}
+
+// AgentErrImageUnconfirmed says "未能确认第 {n} 张图片，未提交。请先检查终端中的附件。"
+// in the language the app shows under cx.
+func AgentErrImageUnconfirmed(cx *core.Scope, n int) string {
+	return For(cx).AgentErrImageUnconfirmed(n)
+}
+
+// AgentErrImageUnconfirmed is the package's AgentErrImageUnconfirmed in the language of msgs.
+func (msgs Messages) AgentErrImageUnconfirmed(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentErrImageUnconfirmed(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentErrImageUnconfirmed; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "未能确认第 " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))) + " 张图片，未提交。请先检查终端中的附件。"
+		case "en":
+			return "Couldn't confirm image " + i18n.FormatNumber("en", float64(n)) + "; nothing sent. Check the attachments in the terminal."
+		}
+	}
+}
+
+// AgentErrPasteUnconfirmed says "粘贴后未能确认终端状态，未提交，请先查看终端"
+// in the language the app shows under cx.
+func AgentErrPasteUnconfirmed(cx *core.Scope) string {
+	return textFor(cx, textAgentErrPasteUnconfirmed)
+}
+
+// AgentErrPasteUnconfirmed is the package's AgentErrPasteUnconfirmed in the language of msgs.
+func (msgs Messages) AgentErrPasteUnconfirmed() string {
+	return msgs.text(textAgentErrPasteUnconfirmed)
+}
+
+// AgentErrQueuedNotUnique says "无法确认唯一的排队消息，请在终端查看"
+// in the language the app shows under cx.
+func AgentErrQueuedNotUnique(cx *core.Scope) string { return textFor(cx, textAgentErrQueuedNotUnique) }
+
+// AgentErrQueuedNotUnique is the package's AgentErrQueuedNotUnique in the language of msgs.
+func (msgs Messages) AgentErrQueuedNotUnique() string { return msgs.text(textAgentErrQueuedNotUnique) }
+
+// AgentErrSteerUnconfirmed says "未确认 Pi 输入框内容，已停止插队，请查看终端"
+// in the language the app shows under cx.
+func AgentErrSteerUnconfirmed(cx *core.Scope) string {
+	return textFor(cx, textAgentErrSteerUnconfirmed)
+}
+
+// AgentErrSteerUnconfirmed is the package's AgentErrSteerUnconfirmed in the language of msgs.
+func (msgs Messages) AgentErrSteerUnconfirmed() string {
+	return msgs.text(textAgentErrSteerUnconfirmed)
+}
+
+// AgentSteerUnconfirmed says "插队未确认：{reason}"
+// in the language the app shows under cx.
+func AgentSteerUnconfirmed(cx *core.Scope, reason string) string {
+	return For(cx).AgentSteerUnconfirmed(reason)
+}
+
+// AgentSteerUnconfirmed is the package's AgentSteerUnconfirmed in the language of msgs.
+func (msgs Messages) AgentSteerUnconfirmed(reason string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentSteerUnconfirmed(reason))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentSteerUnconfirmed; f != nil {
+			return f(reason)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "插队未确认：" + msgs.arg(reason)
+		case "en":
+			return "Steer not confirmed: " + reason
+		}
+	}
+}
+
+// AgentActivityReplying says "回复中"
+// in the language the app shows under cx.
+func AgentActivityReplying(cx *core.Scope) string { return textFor(cx, textAgentActivityReplying) }
+
+// AgentActivityReplying is the package's AgentActivityReplying in the language of msgs.
+func (msgs Messages) AgentActivityReplying() string { return msgs.text(textAgentActivityReplying) }
+
+// AgentActivitySending says "发送中"
+// in the language the app shows under cx.
+func AgentActivitySending(cx *core.Scope) string { return textFor(cx, textAgentActivitySending) }
+
+// AgentActivitySending is the package's AgentActivitySending in the language of msgs.
+func (msgs Messages) AgentActivitySending() string { return msgs.text(textAgentActivitySending) }
+
+// AgentActivityDelivered says "已送达"
+// in the language the app shows under cx.
+func AgentActivityDelivered(cx *core.Scope) string { return textFor(cx, textAgentActivityDelivered) }
+
+// AgentActivityDelivered is the package's AgentActivityDelivered in the language of msgs.
+func (msgs Messages) AgentActivityDelivered() string { return msgs.text(textAgentActivityDelivered) }
+
+// AgentActivityThinking says "思考中"
+// in the language the app shows under cx.
+func AgentActivityThinking(cx *core.Scope) string { return textFor(cx, textAgentActivityThinking) }
+
+// AgentActivityThinking is the package's AgentActivityThinking in the language of msgs.
+func (msgs Messages) AgentActivityThinking() string { return msgs.text(textAgentActivityThinking) }
+
+// AgentActivityUsingTools says "使用工具"
+// in the language the app shows under cx.
+func AgentActivityUsingTools(cx *core.Scope) string { return textFor(cx, textAgentActivityUsingTools) }
+
+// AgentActivityUsingTools is the package's AgentActivityUsingTools in the language of msgs.
+func (msgs Messages) AgentActivityUsingTools() string { return msgs.text(textAgentActivityUsingTools) }
+
+// AgentKindCommand says "命令"
+// in the language the app shows under cx.
+func AgentKindCommand(cx *core.Scope) string { return textFor(cx, textAgentKindCommand) }
+
+// AgentKindCommand is the package's AgentKindCommand in the language of msgs.
+func (msgs Messages) AgentKindCommand() string { return msgs.text(textAgentKindCommand) }
+
+// AgentKindBackground says "后台命令"
+// in the language the app shows under cx.
+func AgentKindBackground(cx *core.Scope) string { return textFor(cx, textAgentKindBackground) }
+
+// AgentKindBackground is the package's AgentKindBackground in the language of msgs.
+func (msgs Messages) AgentKindBackground() string { return msgs.text(textAgentKindBackground) }
+
+// AgentKindBgRead says "看后台输出"
+// in the language the app shows under cx.
+func AgentKindBgRead(cx *core.Scope) string { return textFor(cx, textAgentKindBgRead) }
+
+// AgentKindBgRead is the package's AgentKindBgRead in the language of msgs.
+func (msgs Messages) AgentKindBgRead() string { return msgs.text(textAgentKindBgRead) }
+
+// AgentKindBgStop says "停后台命令"
+// in the language the app shows under cx.
+func AgentKindBgStop(cx *core.Scope) string { return textFor(cx, textAgentKindBgStop) }
+
+// AgentKindBgStop is the package's AgentKindBgStop in the language of msgs.
+func (msgs Messages) AgentKindBgStop() string { return msgs.text(textAgentKindBgStop) }
+
+// AgentKindMonitor says "监视"
+// in the language the app shows under cx.
+func AgentKindMonitor(cx *core.Scope) string { return textFor(cx, textAgentKindMonitor) }
+
+// AgentKindMonitor is the package's AgentKindMonitor in the language of msgs.
+func (msgs Messages) AgentKindMonitor() string { return msgs.text(textAgentKindMonitor) }
+
+// AgentKindSubagent says "子 agent"
+// in the language the app shows under cx.
+func AgentKindSubagent(cx *core.Scope) string { return textFor(cx, textAgentKindSubagent) }
+
+// AgentKindSubagent is the package's AgentKindSubagent in the language of msgs.
+func (msgs Messages) AgentKindSubagent() string { return msgs.text(textAgentKindSubagent) }
+
+// AgentKindTermRun says "开子终端"
+// in the language the app shows under cx.
+func AgentKindTermRun(cx *core.Scope) string { return textFor(cx, textAgentKindTermRun) }
+
+// AgentKindTermRun is the package's AgentKindTermRun in the language of msgs.
+func (msgs Messages) AgentKindTermRun() string { return msgs.text(textAgentKindTermRun) }
+
+// AgentKindTermSend says "发给子终端"
+// in the language the app shows under cx.
+func AgentKindTermSend(cx *core.Scope) string { return textFor(cx, textAgentKindTermSend) }
+
+// AgentKindTermSend is the package's AgentKindTermSend in the language of msgs.
+func (msgs Messages) AgentKindTermSend() string { return msgs.text(textAgentKindTermSend) }
+
+// AgentKindTermWait says "等子终端"
+// in the language the app shows under cx.
+func AgentKindTermWait(cx *core.Scope) string { return textFor(cx, textAgentKindTermWait) }
+
+// AgentKindTermWait is the package's AgentKindTermWait in the language of msgs.
+func (msgs Messages) AgentKindTermWait() string { return msgs.text(textAgentKindTermWait) }
+
+// AgentKindTermRead says "读子终端"
+// in the language the app shows under cx.
+func AgentKindTermRead(cx *core.Scope) string { return textFor(cx, textAgentKindTermRead) }
+
+// AgentKindTermRead is the package's AgentKindTermRead in the language of msgs.
+func (msgs Messages) AgentKindTermRead() string { return msgs.text(textAgentKindTermRead) }
+
+// AgentKindTermStop says "停子终端"
+// in the language the app shows under cx.
+func AgentKindTermStop(cx *core.Scope) string { return textFor(cx, textAgentKindTermStop) }
+
+// AgentKindTermStop is the package's AgentKindTermStop in the language of msgs.
+func (msgs Messages) AgentKindTermStop() string { return msgs.text(textAgentKindTermStop) }
+
+// AgentKindTermList says "列出终端"
+// in the language the app shows under cx.
+func AgentKindTermList(cx *core.Scope) string { return textFor(cx, textAgentKindTermList) }
+
+// AgentKindTermList is the package's AgentKindTermList in the language of msgs.
+func (msgs Messages) AgentKindTermList() string { return msgs.text(textAgentKindTermList) }
+
+// AgentKindRemoteExec says "远程命令"
+// in the language the app shows under cx.
+func AgentKindRemoteExec(cx *core.Scope) string { return textFor(cx, textAgentKindRemoteExec) }
+
+// AgentKindRemoteExec is the package's AgentKindRemoteExec in the language of msgs.
+func (msgs Messages) AgentKindRemoteExec() string { return msgs.text(textAgentKindRemoteExec) }
+
+// AgentKindRemoteFile says "远程文件"
+// in the language the app shows under cx.
+func AgentKindRemoteFile(cx *core.Scope) string { return textFor(cx, textAgentKindRemoteFile) }
+
+// AgentKindRemoteFile is the package's AgentKindRemoteFile in the language of msgs.
+func (msgs Messages) AgentKindRemoteFile() string { return msgs.text(textAgentKindRemoteFile) }
+
+// AgentKindRead says "读取"
+// in the language the app shows under cx.
+func AgentKindRead(cx *core.Scope) string { return textFor(cx, textAgentKindRead) }
+
+// AgentKindRead is the package's AgentKindRead in the language of msgs.
+func (msgs Messages) AgentKindRead() string { return msgs.text(textAgentKindRead) }
+
+// AgentKindSearch says "搜索"
+// in the language the app shows under cx.
+func AgentKindSearch(cx *core.Scope) string { return textFor(cx, textAgentKindSearch) }
+
+// AgentKindSearch is the package's AgentKindSearch in the language of msgs.
+func (msgs Messages) AgentKindSearch() string { return msgs.text(textAgentKindSearch) }
+
+// AgentKindWeb says "网页"
+// in the language the app shows under cx.
+func AgentKindWeb(cx *core.Scope) string { return textFor(cx, textAgentKindWeb) }
+
+// AgentKindWeb is the package's AgentKindWeb in the language of msgs.
+func (msgs Messages) AgentKindWeb() string { return msgs.text(textAgentKindWeb) }
+
+// AgentTaskStatusDone says "已完成"
+// in the language the app shows under cx.
+func AgentTaskStatusDone(cx *core.Scope) string { return textFor(cx, textAgentTaskStatusDone) }
+
+// AgentTaskStatusDone is the package's AgentTaskStatusDone in the language of msgs.
+func (msgs Messages) AgentTaskStatusDone() string { return msgs.text(textAgentTaskStatusDone) }
+
+// AgentTaskStatusFailed says "失败"
+// in the language the app shows under cx.
+func AgentTaskStatusFailed(cx *core.Scope) string { return textFor(cx, textAgentTaskStatusFailed) }
+
+// AgentTaskStatusFailed is the package's AgentTaskStatusFailed in the language of msgs.
+func (msgs Messages) AgentTaskStatusFailed() string { return msgs.text(textAgentTaskStatusFailed) }
+
+// AgentTaskStatusStopped says "已停止"
+// in the language the app shows under cx.
+func AgentTaskStatusStopped(cx *core.Scope) string { return textFor(cx, textAgentTaskStatusStopped) }
+
+// AgentTaskStatusStopped is the package's AgentTaskStatusStopped in the language of msgs.
+func (msgs Messages) AgentTaskStatusStopped() string { return msgs.text(textAgentTaskStatusStopped) }
+
+// AgentTaskStatusRunning says "进行中"
+// in the language the app shows under cx.
+func AgentTaskStatusRunning(cx *core.Scope) string { return textFor(cx, textAgentTaskStatusRunning) }
+
+// AgentTaskStatusRunning is the package's AgentTaskStatusRunning in the language of msgs.
+func (msgs Messages) AgentTaskStatusRunning() string { return msgs.text(textAgentTaskStatusRunning) }
+
+// AgentTaskStatusUpdated says "有更新"
+// in the language the app shows under cx.
+func AgentTaskStatusUpdated(cx *core.Scope) string { return textFor(cx, textAgentTaskStatusUpdated) }
+
+// AgentTaskStatusUpdated is the package's AgentTaskStatusUpdated in the language of msgs.
+func (msgs Messages) AgentTaskStatusUpdated() string { return msgs.text(textAgentTaskStatusUpdated) }
+
+// AgentTaskNamed says "任务 {id}"
+// in the language the app shows under cx.
+func AgentTaskNamed(cx *core.Scope, id string) string { return For(cx).AgentTaskNamed(id) }
+
+// AgentTaskNamed is the package's AgentTaskNamed in the language of msgs.
+func (msgs Messages) AgentTaskNamed(id string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentTaskNamed(id))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentTaskNamed; f != nil {
+			return f(id)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "任务 " + msgs.arg(id)
+		case "en":
+			return "Task " + id
+		}
+	}
+}
+
+// AgentBackgroundTask says "后台任务"
+// in the language the app shows under cx.
+func AgentBackgroundTask(cx *core.Scope) string { return textFor(cx, textAgentBackgroundTask) }
+
+// AgentBackgroundTask is the package's AgentBackgroundTask in the language of msgs.
+func (msgs Messages) AgentBackgroundTask() string { return msgs.text(textAgentBackgroundTask) }
+
+// AgentTaskUpdates says "{n, plural, other {# 个后台任务有更新}}"
+// in the language the app shows under cx.
+func AgentTaskUpdates(cx *core.Scope, n int) string { return For(cx).AgentTaskUpdates(n) }
+
+// AgentTaskUpdates is the package's AgentTaskUpdates in the language of msgs.
+func (msgs Messages) AgentTaskUpdates(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentTaskUpdates(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentTaskUpdates; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 个后台任务有更新")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" background task updated")
+			default:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" background tasks updated")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentErrFileTooLarge says "文件超过 8 MiB 上传上限"
+// in the language the app shows under cx.
+func AgentErrFileTooLarge(cx *core.Scope) string { return textFor(cx, textAgentErrFileTooLarge) }
+
+// AgentErrFileTooLarge is the package's AgentErrFileTooLarge in the language of msgs.
+func (msgs Messages) AgentErrFileTooLarge() string { return msgs.text(textAgentErrFileTooLarge) }
+
+// AgentAttachBusy says "正在发送附件，请稍后再添加"
+// in the language the app shows under cx.
+func AgentAttachBusy(cx *core.Scope) string { return textFor(cx, textAgentAttachBusy) }
+
+// AgentAttachBusy is the package's AgentAttachBusy in the language of msgs.
+func (msgs Messages) AgentAttachBusy() string { return msgs.text(textAgentAttachBusy) }
+
+// AgentAttachEmptyOrLarge says "附件为空或超过 hc 的 8 MiB 上传上限"
+// in the language the app shows under cx.
+func AgentAttachEmptyOrLarge(cx *core.Scope) string { return textFor(cx, textAgentAttachEmptyOrLarge) }
+
+// AgentAttachEmptyOrLarge is the package's AgentAttachEmptyOrLarge in the language of msgs.
+func (msgs Messages) AgentAttachEmptyOrLarge() string { return msgs.text(textAgentAttachEmptyOrLarge) }
+
+// AgentSendReceiptTimeout says "发送回执超时，请先查看远端会话，确认这条消息是否已到达。"
+// in the language the app shows under cx.
+func AgentSendReceiptTimeout(cx *core.Scope) string { return textFor(cx, textAgentSendReceiptTimeout) }
+
+// AgentSendReceiptTimeout is the package's AgentSendReceiptTimeout in the language of msgs.
+func (msgs Messages) AgentSendReceiptTimeout() string { return msgs.text(textAgentSendReceiptTimeout) }
+
+// AgentSendFailed says "发送消息：{reason}"
+// in the language the app shows under cx.
+func AgentSendFailed(cx *core.Scope, reason string) string { return For(cx).AgentSendFailed(reason) }
+
+// AgentSendFailed is the package's AgentSendFailed in the language of msgs.
+func (msgs Messages) AgentSendFailed(reason string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentSendFailed(reason))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentSendFailed; f != nil {
+			return f(reason)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "发送消息：" + msgs.arg(reason)
+		case "en":
+			return "Send failed: " + reason
+		}
+	}
+}
+
+// AgentUploadNamePrefix says "{name}："
+// in the language the app shows under cx.
+//
+// Put before the reason a file's upload failed; name is the file's name.
+func AgentUploadNamePrefix(cx *core.Scope, name string) string {
+	return For(cx).AgentUploadNamePrefix(name)
+}
+
+// AgentUploadNamePrefix is the package's AgentUploadNamePrefix in the language of msgs.
+func (msgs Messages) AgentUploadNamePrefix(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentUploadNamePrefix(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentUploadNamePrefix; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return msgs.arg(name) + "："
+		case "en":
+			return name + ": "
+		}
+	}
+}
+
+// AgentErrUploadReceipt says "{name}：上传回执缺少路径或文件大小不符"
+// in the language the app shows under cx.
+func AgentErrUploadReceipt(cx *core.Scope, name string) string {
+	return For(cx).AgentErrUploadReceipt(name)
+}
+
+// AgentErrUploadReceipt is the package's AgentErrUploadReceipt in the language of msgs.
+func (msgs Messages) AgentErrUploadReceipt(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentErrUploadReceipt(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentErrUploadReceipt; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return msgs.arg(name) + "：上传回执缺少路径或文件大小不符"
+		case "en":
+			return name + ": the upload receipt has no path or the wrong size"
+		}
+	}
+}
+
+// AgentOfflineDraftKept says "实例离线，附件和文字已保留在草稿中。"
+// in the language the app shows under cx.
+func AgentOfflineDraftKept(cx *core.Scope) string { return textFor(cx, textAgentOfflineDraftKept) }
+
+// AgentOfflineDraftKept is the package's AgentOfflineDraftKept in the language of msgs.
+func (msgs Messages) AgentOfflineDraftKept() string { return msgs.text(textAgentOfflineDraftKept) }
+
+// AgentUploadFailed says "上传附件失败：{reason}"
+// in the language the app shows under cx.
+func AgentUploadFailed(cx *core.Scope, reason string) string {
+	return For(cx).AgentUploadFailed(reason)
+}
+
+// AgentUploadFailed is the package's AgentUploadFailed in the language of msgs.
+func (msgs Messages) AgentUploadFailed(reason string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentUploadFailed(reason))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentUploadFailed; f != nil {
+			return f(reason)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "上传附件失败：" + msgs.arg(reason)
+		case "en":
+			return "Upload failed: " + reason
+		}
+	}
+}
+
+// AgentSourceTerminalSnapshot says "终端快照"
+// in the language the app shows under cx.
+func AgentSourceTerminalSnapshot(cx *core.Scope) string {
+	return textFor(cx, textAgentSourceTerminalSnapshot)
+}
+
+// AgentSourceTerminalSnapshot is the package's AgentSourceTerminalSnapshot in the language of msgs.
+func (msgs Messages) AgentSourceTerminalSnapshot() string {
+	return msgs.text(textAgentSourceTerminalSnapshot)
+}
+
+// AgentSourceSyncing says "同步中"
+// in the language the app shows under cx.
+func AgentSourceSyncing(cx *core.Scope) string { return textFor(cx, textAgentSourceSyncing) }
+
+// AgentSourceSyncing is the package's AgentSourceSyncing in the language of msgs.
+func (msgs Messages) AgentSourceSyncing() string { return msgs.text(textAgentSourceSyncing) }
+
+// AgentMissAmbiguousMany says "这个目录里有 {n} 个 {name} 会话，认不出是哪一个，先显示终端；在这个窗格发一条消息后就能认出来"
+// in the language the app shows under cx.
+func AgentMissAmbiguousMany(cx *core.Scope, n int, name string) string {
+	return For(cx).AgentMissAmbiguousMany(n, name)
+}
+
+// AgentMissAmbiguousMany is the package's AgentMissAmbiguousMany in the language of msgs.
+func (msgs Messages) AgentMissAmbiguousMany(n int, name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentMissAmbiguousMany(n, name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentMissAmbiguousMany; f != nil {
+			return f(n, name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "这个目录里有 " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))) + " 个 " + msgs.arg(name) + " 会话，认不出是哪一个，先显示终端；在这个窗格发一条消息后就能认出来"
+		case "en":
+			return "This folder has " + i18n.FormatNumber("en", float64(n)) + " " + name + " sessions and it's unclear which one this is, so the terminal is shown. Send a message in this pane to identify it."
+		}
+	}
+}
+
+// AgentMissAmbiguous says "认不出这个窗格是哪个 {name} 会话，先显示终端"
+// in the language the app shows under cx.
+func AgentMissAmbiguous(cx *core.Scope, name string) string { return For(cx).AgentMissAmbiguous(name) }
+
+// AgentMissAmbiguous is the package's AgentMissAmbiguous in the language of msgs.
+func (msgs Messages) AgentMissAmbiguous(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentMissAmbiguous(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentMissAmbiguous; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "认不出这个窗格是哪个 " + msgs.arg(name) + " 会话，先显示终端"
+		case "en":
+			return "Can't tell which " + name + " session this pane is, so the terminal is shown"
+		}
+	}
+}
+
+// AgentMissNotStarted says "还没找到这个窗格的 {name} 对话记录，先显示终端"
+// in the language the app shows under cx.
+func AgentMissNotStarted(cx *core.Scope, name string) string {
+	return For(cx).AgentMissNotStarted(name)
+}
+
+// AgentMissNotStarted is the package's AgentMissNotStarted in the language of msgs.
+func (msgs Messages) AgentMissNotStarted(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentMissNotStarted(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentMissNotStarted; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "还没找到这个窗格的 " + msgs.arg(name) + " 对话记录，先显示终端"
+		case "en":
+			return "No " + name + " transcript found for this pane yet, so the terminal is shown"
+		}
+	}
+}
+
+// AgentOutputClipped says "… [输出超长已裁剪] …"
+// in the language the app shows under cx.
+func AgentOutputClipped(cx *core.Scope) string { return textFor(cx, textAgentOutputClipped) }
+
+// AgentOutputClipped is the package's AgentOutputClipped in the language of msgs.
+func (msgs Messages) AgentOutputClipped() string { return msgs.text(textAgentOutputClipped) }
+
+// AgentOutputLinesOmitted says "{n, plural, other {…（省略中间 # 行）…}}"
+// in the language the app shows under cx.
+func AgentOutputLinesOmitted(cx *core.Scope, n int) string { return For(cx).AgentOutputLinesOmitted(n) }
+
+// AgentOutputLinesOmitted is the package's AgentOutputLinesOmitted in the language of msgs.
+func (msgs Messages) AgentOutputLinesOmitted(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentOutputLinesOmitted(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentOutputLinesOmitted; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("…（省略中间 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 行）…")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("… (")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" line omitted) …")
+			default:
+				b.WriteString("… (")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" lines omitted) …")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentContentOmitted says "[超长内容已省略]"
+// in the language the app shows under cx.
+func AgentContentOmitted(cx *core.Scope) string { return textFor(cx, textAgentContentOmitted) }
+
+// AgentContentOmitted is the package's AgentContentOmitted in the language of msgs.
+func (msgs Messages) AgentContentOmitted() string { return msgs.text(textAgentContentOmitted) }
+
+// AgentMarkerCompacted says "对话已压缩"
+// in the language the app shows under cx.
+func AgentMarkerCompacted(cx *core.Scope) string { return textFor(cx, textAgentMarkerCompacted) }
+
+// AgentMarkerCompacted is the package's AgentMarkerCompacted in the language of msgs.
+func (msgs Messages) AgentMarkerCompacted() string { return msgs.text(textAgentMarkerCompacted) }
+
+// AgentMarkerCleared says "已清空上下文"
+// in the language the app shows under cx.
+func AgentMarkerCleared(cx *core.Scope) string { return textFor(cx, textAgentMarkerCleared) }
+
+// AgentMarkerCleared is the package's AgentMarkerCleared in the language of msgs.
+func (msgs Messages) AgentMarkerCleared() string { return msgs.text(textAgentMarkerCleared) }
+
+// AgentThoughtFor says "{n, plural, other {思考了 # 秒}}"
+// in the language the app shows under cx.
+func AgentThoughtFor(cx *core.Scope, n int) string { return For(cx).AgentThoughtFor(n) }
+
+// AgentThoughtFor is the package's AgentThoughtFor in the language of msgs.
+func (msgs Messages) AgentThoughtFor(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentThoughtFor(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentThoughtFor; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("思考了 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 秒")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("Thought for ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" second")
+			default:
+				b.WriteString("Thought for ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" seconds")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentThinking says "思考过程"
+// in the language the app shows under cx.
+func AgentThinking(cx *core.Scope) string { return textFor(cx, textAgentThinking) }
+
+// AgentThinking is the package's AgentThinking in the language of msgs.
+func (msgs Messages) AgentThinking() string { return msgs.text(textAgentThinking) }
+
+// AgentStepCommands says "{n, plural, other {执行了 # 条命令}}"
+// in the language the app shows under cx.
+func AgentStepCommands(cx *core.Scope, n int) string { return For(cx).AgentStepCommands(n) }
+
+// AgentStepCommands is the package's AgentStepCommands in the language of msgs.
+func (msgs Messages) AgentStepCommands(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepCommands(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentStepCommands; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("执行了 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 条命令")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("ran ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" command")
+			default:
+				b.WriteString("ran ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" commands")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentStepEdits says "{n, plural, other {编辑了 # 个文件}}"
+// in the language the app shows under cx.
+func AgentStepEdits(cx *core.Scope, n int) string { return For(cx).AgentStepEdits(n) }
+
+// AgentStepEdits is the package's AgentStepEdits in the language of msgs.
+func (msgs Messages) AgentStepEdits(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepEdits(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentStepEdits; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("编辑了 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 个文件")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("edited ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" file")
+			default:
+				b.WriteString("edited ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" files")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentStepReads says "{n, plural, other {读取了 # 个文件}}"
+// in the language the app shows under cx.
+func AgentStepReads(cx *core.Scope, n int) string { return For(cx).AgentStepReads(n) }
+
+// AgentStepReads is the package's AgentStepReads in the language of msgs.
+func (msgs Messages) AgentStepReads(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepReads(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentStepReads; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("读取了 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 个文件")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("read ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" file")
+			default:
+				b.WriteString("read ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" files")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentStepSearches says "{n, plural, other {搜索了 # 次}}"
+// in the language the app shows under cx.
+func AgentStepSearches(cx *core.Scope, n int) string { return For(cx).AgentStepSearches(n) }
+
+// AgentStepSearches is the package's AgentStepSearches in the language of msgs.
+func (msgs Messages) AgentStepSearches(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepSearches(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentStepSearches; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("搜索了 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 次")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("searched once")
+			default:
+				b.WriteString("searched ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" times")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentStepWeb says "{n, plural, other {查阅了 # 个网页}}"
+// in the language the app shows under cx.
+func AgentStepWeb(cx *core.Scope, n int) string { return For(cx).AgentStepWeb(n) }
+
+// AgentStepWeb is the package's AgentStepWeb in the language of msgs.
+func (msgs Messages) AgentStepWeb(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepWeb(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentStepWeb; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("查阅了 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 个网页")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("viewed ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" web page")
+			default:
+				b.WriteString("viewed ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" web pages")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentStepBackground says "{n, plural, other {开了 # 个后台命令}}"
+// in the language the app shows under cx.
+func AgentStepBackground(cx *core.Scope, n int) string { return For(cx).AgentStepBackground(n) }
+
+// AgentStepBackground is the package's AgentStepBackground in the language of msgs.
+func (msgs Messages) AgentStepBackground(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepBackground(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentStepBackground; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("开了 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 个后台命令")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("started ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" background command")
+			default:
+				b.WriteString("started ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" background commands")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentStepMonitor says "{n, plural, other {监视了 # 处输出}}"
+// in the language the app shows under cx.
+func AgentStepMonitor(cx *core.Scope, n int) string { return For(cx).AgentStepMonitor(n) }
+
+// AgentStepMonitor is the package's AgentStepMonitor in the language of msgs.
+func (msgs Messages) AgentStepMonitor(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepMonitor(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentStepMonitor; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("监视了 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 处输出")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("monitored ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" output")
+			default:
+				b.WriteString("monitored ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" outputs")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentStepSubagents says "{n, plural, other {运行了 # 个子 agent}}"
+// in the language the app shows under cx.
+func AgentStepSubagents(cx *core.Scope, n int) string { return For(cx).AgentStepSubagents(n) }
+
+// AgentStepSubagents is the package's AgentStepSubagents in the language of msgs.
+func (msgs Messages) AgentStepSubagents(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepSubagents(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentStepSubagents; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("运行了 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 个子 agent")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("ran ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" subagent")
+			default:
+				b.WriteString("ran ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" subagents")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentStepHerdr says "{n, plural, other {操作了 # 次子终端}}"
+// in the language the app shows under cx.
+func AgentStepHerdr(cx *core.Scope, n int) string { return For(cx).AgentStepHerdr(n) }
+
+// AgentStepHerdr is the package's AgentStepHerdr in the language of msgs.
+func (msgs Messages) AgentStepHerdr(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepHerdr(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentStepHerdr; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("操作了 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 次子终端")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("used a sub-terminal once")
+			default:
+				b.WriteString("used sub-terminals ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" times")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentStepBgRead says "{n, plural, other {看了 # 次后台输出}}"
+// in the language the app shows under cx.
+func AgentStepBgRead(cx *core.Scope, n int) string { return For(cx).AgentStepBgRead(n) }
+
+// AgentStepBgRead is the package's AgentStepBgRead in the language of msgs.
+func (msgs Messages) AgentStepBgRead(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepBgRead(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentStepBgRead; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("看了 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 次后台输出")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("checked background output once")
+			default:
+				b.WriteString("checked background output ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" times")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentStepBgStop says "{n, plural, other {停了 # 个后台命令}}"
+// in the language the app shows under cx.
+func AgentStepBgStop(cx *core.Scope, n int) string { return For(cx).AgentStepBgStop(n) }
+
+// AgentStepBgStop is the package's AgentStepBgStop in the language of msgs.
+func (msgs Messages) AgentStepBgStop(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepBgStop(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentStepBgStop; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("停了 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 个后台命令")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("stopped ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" background command")
+			default:
+				b.WriteString("stopped ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" background commands")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentStepOther says "{n, plural, other {其他 # 步}}"
+// in the language the app shows under cx.
+func AgentStepOther(cx *core.Scope, n int) string { return For(cx).AgentStepOther(n) }
+
+// AgentStepOther is the package's AgentStepOther in the language of msgs.
+func (msgs Messages) AgentStepOther(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepOther(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentStepOther; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("其他 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 步")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" other step")
+			default:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" other steps")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentStepSeparator says "，"
+// in the language the app shows under cx.
+//
+// Joins the parts of a tool-step summary, as in "ran 3 commands, edited 2 files".
+func AgentStepSeparator(cx *core.Scope) string { return textFor(cx, textAgentStepSeparator) }
+
+// AgentStepSeparator is the package's AgentStepSeparator in the language of msgs.
+func (msgs Messages) AgentStepSeparator() string { return msgs.text(textAgentStepSeparator) }
+
+// AgentContextTokens says "上下文 {tokens}"
+// in the language the app shows under cx.
+func AgentContextTokens(cx *core.Scope, tokens string) string {
+	return For(cx).AgentContextTokens(tokens)
+}
+
+// AgentContextTokens is the package's AgentContextTokens in the language of msgs.
+func (msgs Messages) AgentContextTokens(tokens string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentContextTokens(tokens))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentContextTokens; f != nil {
+			return f(tokens)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "上下文 " + msgs.arg(tokens)
+		case "en":
+			return "Context " + tokens
+		}
+	}
+}
+
+// AgentContextUsage says "上下文 {tokens} / {window} · {pct}%"
+// in the language the app shows under cx.
+func AgentContextUsage(cx *core.Scope, pct int, tokens string, window string) string {
+	return For(cx).AgentContextUsage(pct, tokens, window)
+}
+
+// AgentContextUsage is the package's AgentContextUsage in the language of msgs.
+func (msgs Messages) AgentContextUsage(pct int, tokens string, window string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentContextUsage(pct, tokens, window))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentContextUsage; f != nil {
+			return f(pct, tokens, window)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "上下文 " + msgs.arg(tokens) + " / " + msgs.arg(window) + " · " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(pct))) + "%"
+		case "en":
+			return "Context " + tokens + " / " + window + " · " + i18n.FormatNumber("en", float64(pct)) + "%"
+		}
+	}
+}
+
+// AgentPromptReviewTitle says "确认提交回答"
+// in the language the app shows under cx.
+func AgentPromptReviewTitle(cx *core.Scope) string { return textFor(cx, textAgentPromptReviewTitle) }
+
+// AgentPromptReviewTitle is the package's AgentPromptReviewTitle in the language of msgs.
+func (msgs Messages) AgentPromptReviewTitle() string { return msgs.text(textAgentPromptReviewTitle) }
+
+// AgentPromptAsks says "{harness} 向你提问"
+// in the language the app shows under cx.
+func AgentPromptAsks(cx *core.Scope, harness string) string { return For(cx).AgentPromptAsks(harness) }
+
+// AgentPromptAsks is the package's AgentPromptAsks in the language of msgs.
+func (msgs Messages) AgentPromptAsks(harness string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentPromptAsks(harness))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentPromptAsks; f != nil {
+			return f(harness)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return msgs.arg(harness) + " 向你提问"
+		case "en":
+			return harness + " has a question"
+		}
+	}
+}
+
+// AgentPromptAwaitingAnswer says "等待你回答"
+// in the language the app shows under cx.
+func AgentPromptAwaitingAnswer(cx *core.Scope) string {
+	return textFor(cx, textAgentPromptAwaitingAnswer)
+}
+
+// AgentPromptAwaitingAnswer is the package's AgentPromptAwaitingAnswer in the language of msgs.
+func (msgs Messages) AgentPromptAwaitingAnswer() string {
+	return msgs.text(textAgentPromptAwaitingAnswer)
+}
+
+// AgentPromptPermissionTitle says "请求执行权限"
+// in the language the app shows under cx.
+func AgentPromptPermissionTitle(cx *core.Scope) string {
+	return textFor(cx, textAgentPromptPermissionTitle)
+}
+
+// AgentPromptPermissionTitle is the package's AgentPromptPermissionTitle in the language of msgs.
+func (msgs Messages) AgentPromptPermissionTitle() string {
+	return msgs.text(textAgentPromptPermissionTitle)
+}
+
+// AgentPromptMulti says "多选"
+// in the language the app shows under cx.
+func AgentPromptMulti(cx *core.Scope) string { return textFor(cx, textAgentPromptMulti) }
+
+// AgentPromptMulti is the package's AgentPromptMulti in the language of msgs.
+func (msgs Messages) AgentPromptMulti() string { return msgs.text(textAgentPromptMulti) }
+
+// AgentPromptSingle says "单选"
+// in the language the app shows under cx.
+func AgentPromptSingle(cx *core.Scope) string { return textFor(cx, textAgentPromptSingle) }
+
+// AgentPromptSingle is the package's AgentPromptSingle in the language of msgs.
+func (msgs Messages) AgentPromptSingle() string { return msgs.text(textAgentPromptSingle) }
+
+// AgentPromptReviewBadge says "复核"
+// in the language the app shows under cx.
+func AgentPromptReviewBadge(cx *core.Scope) string { return textFor(cx, textAgentPromptReviewBadge) }
+
+// AgentPromptReviewBadge is the package's AgentPromptReviewBadge in the language of msgs.
+func (msgs Messages) AgentPromptReviewBadge() string { return msgs.text(textAgentPromptReviewBadge) }
+
+// AgentPromptLiveOptions says "{n, plural, other {实时 # 项}}"
+// in the language the app shows under cx.
+func AgentPromptLiveOptions(cx *core.Scope, n int) string { return For(cx).AgentPromptLiveOptions(n) }
+
+// AgentPromptLiveOptions is the package's AgentPromptLiveOptions in the language of msgs.
+func (msgs Messages) AgentPromptLiveOptions(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentPromptLiveOptions(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentPromptLiveOptions; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("实时 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 项")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" live option")
+			default:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" live options")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentPromptPending says "待审批"
+// in the language the app shows under cx.
+func AgentPromptPending(cx *core.Scope) string { return textFor(cx, textAgentPromptPending) }
+
+// AgentPromptPending is the package's AgentPromptPending in the language of msgs.
+func (msgs Messages) AgentPromptPending() string { return msgs.text(textAgentPromptPending) }
+
+// AgentPromptSubmitting says "提交中"
+// in the language the app shows under cx.
+func AgentPromptSubmitting(cx *core.Scope) string { return textFor(cx, textAgentPromptSubmitting) }
+
+// AgentPromptSubmitting is the package's AgentPromptSubmitting in the language of msgs.
+func (msgs Messages) AgentPromptSubmitting() string { return msgs.text(textAgentPromptSubmitting) }
+
+// AgentPromptVerifying says "正在核对并发送到远端…"
+// in the language the app shows under cx.
+func AgentPromptVerifying(cx *core.Scope) string { return textFor(cx, textAgentPromptVerifying) }
+
+// AgentPromptVerifying is the package's AgentPromptVerifying in the language of msgs.
+func (msgs Messages) AgentPromptVerifying() string { return msgs.text(textAgentPromptVerifying) }
+
+// AgentPromptAutoVerify says "发送前自动复核远端状态"
+// in the language the app shows under cx.
+func AgentPromptAutoVerify(cx *core.Scope) string { return textFor(cx, textAgentPromptAutoVerify) }
+
+// AgentPromptAutoVerify is the package's AgentPromptAutoVerify in the language of msgs.
+func (msgs Messages) AgentPromptAutoVerify() string { return msgs.text(textAgentPromptAutoVerify) }
+
+// AgentPromptRefreshOptions says "刷新选项"
+// in the language the app shows under cx.
+func AgentPromptRefreshOptions(cx *core.Scope) string {
+	return textFor(cx, textAgentPromptRefreshOptions)
+}
+
+// AgentPromptRefreshOptions is the package's AgentPromptRefreshOptions in the language of msgs.
+func (msgs Messages) AgentPromptRefreshOptions() string {
+	return msgs.text(textAgentPromptRefreshOptions)
+}
+
+// AgentRefresh says "刷新"
+// in the language the app shows under cx.
+func AgentRefresh(cx *core.Scope) string { return textFor(cx, textAgentRefresh) }
+
+// AgentRefresh is the package's AgentRefresh in the language of msgs.
+func (msgs Messages) AgentRefresh() string { return msgs.text(textAgentRefresh) }
+
+// AgentOpenTerminal says "进终端"
+// in the language the app shows under cx.
+func AgentOpenTerminal(cx *core.Scope) string { return textFor(cx, textAgentOpenTerminal) }
+
+// AgentOpenTerminal is the package's AgentOpenTerminal in the language of msgs.
+func (msgs Messages) AgentOpenTerminal() string { return msgs.text(textAgentOpenTerminal) }
+
+// AgentPromptReadingOptions says "读取实时选项"
+// in the language the app shows under cx.
+func AgentPromptReadingOptions(cx *core.Scope) string {
+	return textFor(cx, textAgentPromptReadingOptions)
+}
+
+// AgentPromptReadingOptions is the package's AgentPromptReadingOptions in the language of msgs.
+func (msgs Messages) AgentPromptReadingOptions() string {
+	return msgs.text(textAgentPromptReadingOptions)
+}
+
+// AgentPromptReadingOptionsLong says "正在读取终端实时选项…"
+// in the language the app shows under cx.
+func AgentPromptReadingOptionsLong(cx *core.Scope) string {
+	return textFor(cx, textAgentPromptReadingOptionsLong)
+}
+
+// AgentPromptReadingOptionsLong is the package's AgentPromptReadingOptionsLong in the language of msgs.
+func (msgs Messages) AgentPromptReadingOptionsLong() string {
+	return msgs.text(textAgentPromptReadingOptionsLong)
+}
+
+// AgentPromptUnparsed says "终端正在等待交互，未能自动解析当前选项"
+// in the language the app shows under cx.
+func AgentPromptUnparsed(cx *core.Scope) string { return textFor(cx, textAgentPromptUnparsed) }
+
+// AgentPromptUnparsed is the package's AgentPromptUnparsed in the language of msgs.
+func (msgs Messages) AgentPromptUnparsed() string { return msgs.text(textAgentPromptUnparsed) }
+
+// AgentPromptRetryRead says "重试读取"
+// in the language the app shows under cx.
+func AgentPromptRetryRead(cx *core.Scope) string { return textFor(cx, textAgentPromptRetryRead) }
+
+// AgentPromptRetryRead is the package's AgentPromptRetryRead in the language of msgs.
+func (msgs Messages) AgentPromptRetryRead() string { return msgs.text(textAgentPromptRetryRead) }
+
+// AgentPromptHandleInTerminal says "进入终端处理"
+// in the language the app shows under cx.
+func AgentPromptHandleInTerminal(cx *core.Scope) string {
+	return textFor(cx, textAgentPromptHandleInTerminal)
+}
+
+// AgentPromptHandleInTerminal is the package's AgentPromptHandleInTerminal in the language of msgs.
+func (msgs Messages) AgentPromptHandleInTerminal() string {
+	return msgs.text(textAgentPromptHandleInTerminal)
+}
+
+// AgentPromptNextQuestion says "下一题"
+// in the language the app shows under cx.
+func AgentPromptNextQuestion(cx *core.Scope) string { return textFor(cx, textAgentPromptNextQuestion) }
+
+// AgentPromptNextQuestion is the package's AgentPromptNextQuestion in the language of msgs.
+func (msgs Messages) AgentPromptNextQuestion() string { return msgs.text(textAgentPromptNextQuestion) }
+
+// AgentPromptSubmitN says "{n, plural, other {提交 # 项回答}}"
+// in the language the app shows under cx.
+func AgentPromptSubmitN(cx *core.Scope, n int) string { return For(cx).AgentPromptSubmitN(n) }
+
+// AgentPromptSubmitN is the package's AgentPromptSubmitN in the language of msgs.
+func (msgs Messages) AgentPromptSubmitN(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentPromptSubmitN(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AgentPromptSubmitN; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("提交 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 项回答")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("Submit ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" answer")
+			default:
+				b.WriteString("Submit ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" answers")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AgentPromptSubmit says "提交回答"
+// in the language the app shows under cx.
+func AgentPromptSubmit(cx *core.Scope) string { return textFor(cx, textAgentPromptSubmit) }
+
+// AgentPromptSubmit is the package's AgentPromptSubmit in the language of msgs.
+func (msgs Messages) AgentPromptSubmit() string { return msgs.text(textAgentPromptSubmit) }
+
+// AgentPromptEnterText says "请先输入内容"
+// in the language the app shows under cx.
+func AgentPromptEnterText(cx *core.Scope) string { return textFor(cx, textAgentPromptEnterText) }
+
+// AgentPromptEnterText is the package's AgentPromptEnterText in the language of msgs.
+func (msgs Messages) AgentPromptEnterText() string { return msgs.text(textAgentPromptEnterText) }
+
+// AgentPromptOtherPlaceholder says "其他：输入自定义说明…"
+// in the language the app shows under cx.
+func AgentPromptOtherPlaceholder(cx *core.Scope) string {
+	return textFor(cx, textAgentPromptOtherPlaceholder)
+}
+
+// AgentPromptOtherPlaceholder is the package's AgentPromptOtherPlaceholder in the language of msgs.
+func (msgs Messages) AgentPromptOtherPlaceholder() string {
+	return msgs.text(textAgentPromptOtherPlaceholder)
+}
+
+// AgentPromptDenyPlaceholder says "输入拒绝原因或替代指令（留空直接拒绝）…"
+// in the language the app shows under cx.
+func AgentPromptDenyPlaceholder(cx *core.Scope) string {
+	return textFor(cx, textAgentPromptDenyPlaceholder)
+}
+
+// AgentPromptDenyPlaceholder is the package's AgentPromptDenyPlaceholder in the language of msgs.
+func (msgs Messages) AgentPromptDenyPlaceholder() string {
+	return msgs.text(textAgentPromptDenyPlaceholder)
+}
+
+// AgentSend says "发送"
+// in the language the app shows under cx.
+func AgentSend(cx *core.Scope) string { return textFor(cx, textAgentSend) }
+
+// AgentSend is the package's AgentSend in the language of msgs.
+func (msgs Messages) AgentSend() string { return msgs.text(textAgentSend) }
+
+// AgentDeny says "拒绝"
+// in the language the app shows under cx.
+func AgentDeny(cx *core.Scope) string { return textFor(cx, textAgentDeny) }
+
+// AgentDeny is the package's AgentDeny in the language of msgs.
+func (msgs Messages) AgentDeny() string { return msgs.text(textAgentDeny) }
+
+// AgentErrNotConnected says "实例未连接"
+// in the language the app shows under cx.
+func AgentErrNotConnected(cx *core.Scope) string { return textFor(cx, textAgentErrNotConnected) }
+
+// AgentErrNotConnected is the package's AgentErrNotConnected in the language of msgs.
+func (msgs Messages) AgentErrNotConnected() string { return msgs.text(textAgentErrNotConnected) }
+
+// AgentErrSessionEnded says "会话已结束，已取消操作"
+// in the language the app shows under cx.
+func AgentErrSessionEnded(cx *core.Scope) string { return textFor(cx, textAgentErrSessionEnded) }
+
+// AgentErrSessionEnded is the package's AgentErrSessionEnded in the language of msgs.
+func (msgs Messages) AgentErrSessionEnded() string { return msgs.text(textAgentErrSessionEnded) }
+
+// AgentErrStateChanged says "状态已变化，已取消操作"
+// in the language the app shows under cx.
+func AgentErrStateChanged(cx *core.Scope) string { return textFor(cx, textAgentErrStateChanged) }
+
+// AgentErrStateChanged is the package's AgentErrStateChanged in the language of msgs.
+func (msgs Messages) AgentErrStateChanged() string { return msgs.text(textAgentErrStateChanged) }
+
+// AgentErrProgramChanged says "终端程序已变化，请重新核对请求"
+// in the language the app shows under cx.
+func AgentErrProgramChanged(cx *core.Scope) string { return textFor(cx, textAgentErrProgramChanged) }
+
+// AgentErrProgramChanged is the package's AgentErrProgramChanged in the language of msgs.
+func (msgs Messages) AgentErrProgramChanged() string { return msgs.text(textAgentErrProgramChanged) }
+
+// AgentErrScreenMoved says "终端界面已变化，请进终端确认"
+// in the language the app shows under cx.
+func AgentErrScreenMoved(cx *core.Scope) string { return textFor(cx, textAgentErrScreenMoved) }
+
+// AgentErrScreenMoved is the package's AgentErrScreenMoved in the language of msgs.
+func (msgs Messages) AgentErrScreenMoved() string { return msgs.text(textAgentErrScreenMoved) }
+
+// AgentErrOptionsChanged says "选项已变化，已取消操作"
+// in the language the app shows under cx.
+func AgentErrOptionsChanged(cx *core.Scope) string { return textFor(cx, textAgentErrOptionsChanged) }
+
+// AgentErrOptionsChanged is the package's AgentErrOptionsChanged in the language of msgs.
+func (msgs Messages) AgentErrOptionsChanged() string { return msgs.text(textAgentErrOptionsChanged) }
+
+// AgentErrOptionGone says "所选项已失效，请刷新后重试"
+// in the language the app shows under cx.
+func AgentErrOptionGone(cx *core.Scope) string { return textFor(cx, textAgentErrOptionGone) }
+
+// AgentErrOptionGone is the package's AgentErrOptionGone in the language of msgs.
+func (msgs Messages) AgentErrOptionGone() string { return msgs.text(textAgentErrOptionGone) }
+
+// AgentErrOptionTextChanged says "选项文案已变化，已取消操作"
+// in the language the app shows under cx.
+func AgentErrOptionTextChanged(cx *core.Scope) string {
+	return textFor(cx, textAgentErrOptionTextChanged)
+}
+
+// AgentErrOptionTextChanged is the package's AgentErrOptionTextChanged in the language of msgs.
+func (msgs Messages) AgentErrOptionTextChanged() string {
+	return msgs.text(textAgentErrOptionTextChanged)
+}
+
+// AgentErrNeedCustomText says "请先输入自定义回复内容"
+// in the language the app shows under cx.
+func AgentErrNeedCustomText(cx *core.Scope) string { return textFor(cx, textAgentErrNeedCustomText) }
+
+// AgentErrNeedCustomText is the package's AgentErrNeedCustomText in the language of msgs.
+func (msgs Messages) AgentErrNeedCustomText() string { return msgs.text(textAgentErrNeedCustomText) }
+
+// AgentErrNoSingleApproval says "未找到对应的单次审批选项，请在终端核对"
+// in the language the app shows under cx.
+func AgentErrNoSingleApproval(cx *core.Scope) string {
+	return textFor(cx, textAgentErrNoSingleApproval)
+}
+
+// AgentErrNoSingleApproval is the package's AgentErrNoSingleApproval in the language of msgs.
+func (msgs Messages) AgentErrNoSingleApproval() string {
+	return msgs.text(textAgentErrNoSingleApproval)
+}
+
+// AgentModelDefault says "跟随账号默认配置"
+// in the language the app shows under cx.
+func AgentModelDefault(cx *core.Scope) string { return textFor(cx, textAgentModelDefault) }
+
+// AgentModelDefault is the package's AgentModelDefault in the language of msgs.
+func (msgs Messages) AgentModelDefault() string { return msgs.text(textAgentModelDefault) }
+
+// AgentModelOpus says "最强推理 · 复杂架构与重构"
+// in the language the app shows under cx.
+func AgentModelOpus(cx *core.Scope) string { return textFor(cx, textAgentModelOpus) }
+
+// AgentModelOpus is the package's AgentModelOpus in the language of msgs.
+func (msgs Messages) AgentModelOpus() string { return msgs.text(textAgentModelOpus) }
+
+// AgentModelSonnet says "均衡主力 · 日常编码推荐"
+// in the language the app shows under cx.
+func AgentModelSonnet(cx *core.Scope) string { return textFor(cx, textAgentModelSonnet) }
+
+// AgentModelSonnet is the package's AgentModelSonnet in the language of msgs.
+func (msgs Messages) AgentModelSonnet() string { return msgs.text(textAgentModelSonnet) }
+
+// AgentModelHaiku says "极速轻量 · 简单修改与问答"
+// in the language the app shows under cx.
+func AgentModelHaiku(cx *core.Scope) string { return textFor(cx, textAgentModelHaiku) }
+
+// AgentModelHaiku is the package's AgentModelHaiku in the language of msgs.
+func (msgs Messages) AgentModelHaiku() string { return msgs.text(textAgentModelHaiku) }
+
+// AgentModelGpt54 says "通用编码模型"
+// in the language the app shows under cx.
+func AgentModelGpt54(cx *core.Scope) string { return textFor(cx, textAgentModelGpt54) }
+
+// AgentModelGpt54 is the package's AgentModelGpt54 in the language of msgs.
+func (msgs Messages) AgentModelGpt54() string { return msgs.text(textAgentModelGpt54) }
+
+// AgentModelGpt53Codex says "代码专用模型"
+// in the language the app shows under cx.
+func AgentModelGpt53Codex(cx *core.Scope) string { return textFor(cx, textAgentModelGpt53Codex) }
+
+// AgentModelGpt53Codex is the package's AgentModelGpt53Codex in the language of msgs.
+func (msgs Messages) AgentModelGpt53Codex() string { return msgs.text(textAgentModelGpt53Codex) }
+
+// AgentModelGemini31Pro says "旗舰推理 · 架构与复杂代码"
+// in the language the app shows under cx.
+func AgentModelGemini31Pro(cx *core.Scope) string { return textFor(cx, textAgentModelGemini31Pro) }
+
+// AgentModelGemini31Pro is the package's AgentModelGemini31Pro in the language of msgs.
+func (msgs Messages) AgentModelGemini31Pro() string { return msgs.text(textAgentModelGemini31Pro) }
+
+// AgentModelGemini3Pro says "均衡主力 · 日常工程任务"
+// in the language the app shows under cx.
+func AgentModelGemini3Pro(cx *core.Scope) string { return textFor(cx, textAgentModelGemini3Pro) }
+
+// AgentModelGemini3Pro is the package's AgentModelGemini3Pro in the language of msgs.
+func (msgs Messages) AgentModelGemini3Pro() string { return msgs.text(textAgentModelGemini3Pro) }
+
+// AgentModelGemini3Flash says "高速响应 · 快速迭代修改"
+// in the language the app shows under cx.
+func AgentModelGemini3Flash(cx *core.Scope) string { return textFor(cx, textAgentModelGemini3Flash) }
+
+// AgentModelGemini3Flash is the package's AgentModelGemini3Flash in the language of msgs.
+func (msgs Messages) AgentModelGemini3Flash() string { return msgs.text(textAgentModelGemini3Flash) }
+
+// AgentModelGemini25Pro says "稳定经典 · 长上下文分析"
+// in the language the app shows under cx.
+func AgentModelGemini25Pro(cx *core.Scope) string { return textFor(cx, textAgentModelGemini25Pro) }
+
+// AgentModelGemini25Pro is the package's AgentModelGemini25Pro in the language of msgs.
+func (msgs Messages) AgentModelGemini25Pro() string { return msgs.text(textAgentModelGemini25Pro) }
+
+// AgentModelGemini25Flash says "轻量极速 · 简单问答"
+// in the language the app shows under cx.
+func AgentModelGemini25Flash(cx *core.Scope) string { return textFor(cx, textAgentModelGemini25Flash) }
+
+// AgentModelGemini25Flash is the package's AgentModelGemini25Flash in the language of msgs.
+func (msgs Messages) AgentModelGemini25Flash() string { return msgs.text(textAgentModelGemini25Flash) }
+
+// AgentEffortOff says "关闭深度思考"
+// in the language the app shows under cx.
+func AgentEffortOff(cx *core.Scope) string { return textFor(cx, textAgentEffortOff) }
+
+// AgentEffortOff is the package's AgentEffortOff in the language of msgs.
+func (msgs Messages) AgentEffortOff() string { return msgs.text(textAgentEffortOff) }
+
+// AgentEffortMinimal says "极简思考 · 最快响应"
+// in the language the app shows under cx.
+func AgentEffortMinimal(cx *core.Scope) string { return textFor(cx, textAgentEffortMinimal) }
+
+// AgentEffortMinimal is the package's AgentEffortMinimal in the language of msgs.
+func (msgs Messages) AgentEffortMinimal() string { return msgs.text(textAgentEffortMinimal) }
+
+// AgentEffortLow says "低 · 快速省流"
+// in the language the app shows under cx.
+func AgentEffortLow(cx *core.Scope) string { return textFor(cx, textAgentEffortLow) }
+
+// AgentEffortLow is the package's AgentEffortLow in the language of msgs.
+func (msgs Messages) AgentEffortLow() string { return msgs.text(textAgentEffortLow) }
+
+// AgentEffortMedium says "中 · 日常均衡"
+// in the language the app shows under cx.
+func AgentEffortMedium(cx *core.Scope) string { return textFor(cx, textAgentEffortMedium) }
+
+// AgentEffortMedium is the package's AgentEffortMedium in the language of msgs.
+func (msgs Messages) AgentEffortMedium() string { return msgs.text(textAgentEffortMedium) }
+
+// AgentEffortHigh says "高 · 深度推理"
+// in the language the app shows under cx.
+func AgentEffortHigh(cx *core.Scope) string { return textFor(cx, textAgentEffortHigh) }
+
+// AgentEffortHigh is the package's AgentEffortHigh in the language of msgs.
+func (msgs Messages) AgentEffortHigh() string { return msgs.text(textAgentEffortHigh) }
+
+// AgentEffortXhigh says "超高 · 复杂攻坚"
+// in the language the app shows under cx.
+func AgentEffortXhigh(cx *core.Scope) string { return textFor(cx, textAgentEffortXhigh) }
+
+// AgentEffortXhigh is the package's AgentEffortXhigh in the language of msgs.
+func (msgs Messages) AgentEffortXhigh() string { return msgs.text(textAgentEffortXhigh) }
+
+// AgentEffortMax says "极限 · 最大思考预算"
+// in the language the app shows under cx.
+func AgentEffortMax(cx *core.Scope) string { return textFor(cx, textAgentEffortMax) }
+
+// AgentEffortMax is the package's AgentEffortMax in the language of msgs.
+func (msgs Messages) AgentEffortMax() string { return msgs.text(textAgentEffortMax) }
+
+// AgentEffortUltra says "极致 · 最高档推理"
+// in the language the app shows under cx.
+func AgentEffortUltra(cx *core.Scope) string { return textFor(cx, textAgentEffortUltra) }
+
+// AgentEffortUltra is the package's AgentEffortUltra in the language of msgs.
+func (msgs Messages) AgentEffortUltra() string { return msgs.text(textAgentEffortUltra) }
+
+// AgentEffortAuto says "自动 · 按任务动态调节"
+// in the language the app shows under cx.
+func AgentEffortAuto(cx *core.Scope) string { return textFor(cx, textAgentEffortAuto) }
+
+// AgentEffortAuto is the package's AgentEffortAuto in the language of msgs.
+func (msgs Messages) AgentEffortAuto() string { return msgs.text(textAgentEffortAuto) }
+
+// SettingsTitle says "设置"
+// in the language the app shows under cx.
+func SettingsTitle(cx *core.Scope) string { return textFor(cx, textSettingsTitle) }
+
+// SettingsTitle is the package's SettingsTitle in the language of msgs.
+func (msgs Messages) SettingsTitle() string { return msgs.text(textSettingsTitle) }
+
+// SettingsAppearance says "外观"
+// in the language the app shows under cx.
+func SettingsAppearance(cx *core.Scope) string { return textFor(cx, textSettingsAppearance) }
+
+// SettingsAppearance is the package's SettingsAppearance in the language of msgs.
+func (msgs Messages) SettingsAppearance() string { return msgs.text(textSettingsAppearance) }
+
+// SettingsThemeLight says "亮色"
+// in the language the app shows under cx.
+func SettingsThemeLight(cx *core.Scope) string { return textFor(cx, textSettingsThemeLight) }
+
+// SettingsThemeLight is the package's SettingsThemeLight in the language of msgs.
+func (msgs Messages) SettingsThemeLight() string { return msgs.text(textSettingsThemeLight) }
+
+// SettingsThemeDark says "暗色"
+// in the language the app shows under cx.
+func SettingsThemeDark(cx *core.Scope) string { return textFor(cx, textSettingsThemeDark) }
+
+// SettingsThemeDark is the package's SettingsThemeDark in the language of msgs.
+func (msgs Messages) SettingsThemeDark() string { return msgs.text(textSettingsThemeDark) }
+
+// SettingsThemeSystem says "跟随系统"
+// in the language the app shows under cx.
+//
+// The theme option that follows the system's light or dark mode.
+func SettingsThemeSystem(cx *core.Scope) string { return textFor(cx, textSettingsThemeSystem) }
+
+// SettingsThemeSystem is the package's SettingsThemeSystem in the language of msgs.
+func (msgs Messages) SettingsThemeSystem() string { return msgs.text(textSettingsThemeSystem) }
+
+// SettingsTheme says "主题"
+// in the language the app shows under cx.
+func SettingsTheme(cx *core.Scope) string { return textFor(cx, textSettingsTheme) }
+
+// SettingsTheme is the package's SettingsTheme in the language of msgs.
+func (msgs Messages) SettingsTheme() string { return msgs.text(textSettingsTheme) }
+
+// SettingsFonts says "字体与字号"
+// in the language the app shows under cx.
+func SettingsFonts(cx *core.Scope) string { return textFor(cx, textSettingsFonts) }
+
+// SettingsFonts is the package's SettingsFonts in the language of msgs.
+func (msgs Messages) SettingsFonts() string { return msgs.text(textSettingsFonts) }
+
+// SettingsVTDark says "终端始终用深色"
+// in the language the app shows under cx.
+func SettingsVTDark(cx *core.Scope) string { return textFor(cx, textSettingsVTDark) }
+
+// SettingsVTDark is the package's SettingsVTDark in the language of msgs.
+func (msgs Messages) SettingsVTDark() string { return msgs.text(textSettingsVTDark) }
+
+// SettingsVTDarkHint says "亮色主题下，终端画布也保持深色"
+// in the language the app shows under cx.
+func SettingsVTDarkHint(cx *core.Scope) string { return textFor(cx, textSettingsVTDarkHint) }
+
+// SettingsVTDarkHint is the package's SettingsVTDarkHint in the language of msgs.
+func (msgs Messages) SettingsVTDarkHint() string { return msgs.text(textSettingsVTDarkHint) }
+
+// SettingsChatAndTerminal says "聊天与终端"
+// in the language the app shows under cx.
+func SettingsChatAndTerminal(cx *core.Scope) string { return textFor(cx, textSettingsChatAndTerminal) }
+
+// SettingsChatAndTerminal is the package's SettingsChatAndTerminal in the language of msgs.
+func (msgs Messages) SettingsChatAndTerminal() string { return msgs.text(textSettingsChatAndTerminal) }
+
+// SettingsTerminalFontSize says "终端字号"
+// in the language the app shows under cx.
+func SettingsTerminalFontSize(cx *core.Scope) string {
+	return textFor(cx, textSettingsTerminalFontSize)
+}
+
+// SettingsTerminalFontSize is the package's SettingsTerminalFontSize in the language of msgs.
+func (msgs Messages) SettingsTerminalFontSize() string {
+	return msgs.text(textSettingsTerminalFontSize)
+}
+
+// SettingsSendWhenBusy says "Agent 忙时发消息"
+// in the language the app shows under cx.
+func SettingsSendWhenBusy(cx *core.Scope) string { return textFor(cx, textSettingsSendWhenBusy) }
+
+// SettingsSendWhenBusy is the package's SettingsSendWhenBusy in the language of msgs.
+func (msgs Messages) SettingsSendWhenBusy() string { return msgs.text(textSettingsSendWhenBusy) }
+
+// SettingsSendWhenBusyHint says "排队等这一轮做完，插队马上送到"
+// in the language the app shows under cx.
+func SettingsSendWhenBusyHint(cx *core.Scope) string {
+	return textFor(cx, textSettingsSendWhenBusyHint)
+}
+
+// SettingsSendWhenBusyHint is the package's SettingsSendWhenBusyHint in the language of msgs.
+func (msgs Messages) SettingsSendWhenBusyHint() string {
+	return msgs.text(textSettingsSendWhenBusyHint)
+}
+
+// SettingsSendQueue says "排队"
+// in the language the app shows under cx.
+//
+// Send mode where a message waits until the Agent's current turn ends.
+func SettingsSendQueue(cx *core.Scope) string { return textFor(cx, textSettingsSendQueue) }
+
+// SettingsSendQueue is the package's SettingsSendQueue in the language of msgs.
+func (msgs Messages) SettingsSendQueue() string { return msgs.text(textSettingsSendQueue) }
+
+// SettingsSendSteer says "插队"
+// in the language the app shows under cx.
+//
+// Send mode where a message is delivered to the busy Agent right away.
+func SettingsSendSteer(cx *core.Scope) string { return textFor(cx, textSettingsSendSteer) }
+
+// SettingsSendSteer is the package's SettingsSendSteer in the language of msgs.
+func (msgs Messages) SettingsSendSteer() string { return msgs.text(textSettingsSendSteer) }
+
+// SettingsObserveDefault says "打开终端时不改远端窗口大小"
+// in the language the app shows under cx.
+func SettingsObserveDefault(cx *core.Scope) string { return textFor(cx, textSettingsObserveDefault) }
+
+// SettingsObserveDefault is the package's SettingsObserveDefault in the language of msgs.
+func (msgs Messages) SettingsObserveDefault() string { return msgs.text(textSettingsObserveDefault) }
+
+// SettingsObserveDefaultHint says "只看不改，桌面上的终端排版不会被打乱"
+// in the language the app shows under cx.
+func SettingsObserveDefaultHint(cx *core.Scope) string {
+	return textFor(cx, textSettingsObserveDefaultHint)
+}
+
+// SettingsObserveDefaultHint is the package's SettingsObserveDefaultHint in the language of msgs.
+func (msgs Messages) SettingsObserveDefaultHint() string {
+	return msgs.text(textSettingsObserveDefaultHint)
+}
+
+// SettingsNotifications says "通知"
+// in the language the app shows under cx.
+func SettingsNotifications(cx *core.Scope) string { return textFor(cx, textSettingsNotifications) }
+
+// SettingsNotifications is the package's SettingsNotifications in the language of msgs.
+func (msgs Messages) SettingsNotifications() string { return msgs.text(textSettingsNotifications) }
+
+// SettingsNotify says "Agent 需要你时通知"
+// in the language the app shows under cx.
+func SettingsNotify(cx *core.Scope) string { return textFor(cx, textSettingsNotify) }
+
+// SettingsNotify is the package's SettingsNotify in the language of msgs.
+func (msgs Messages) SettingsNotify() string { return msgs.text(textSettingsNotify) }
+
+// SettingsNotifyHint says "请求权限、出错或任务完成时"
+// in the language the app shows under cx.
+func SettingsNotifyHint(cx *core.Scope) string { return textFor(cx, textSettingsNotifyHint) }
+
+// SettingsNotifyHint is the package's SettingsNotifyHint in the language of msgs.
+func (msgs Messages) SettingsNotifyHint() string { return msgs.text(textSettingsNotifyHint) }
+
+// SettingsNotifyDenied says "系统通知已关闭 · 前往系统设置开启"
+// in the language the app shows under cx.
+func SettingsNotifyDenied(cx *core.Scope) string { return textFor(cx, textSettingsNotifyDenied) }
+
+// SettingsNotifyDenied is the package's SettingsNotifyDenied in the language of msgs.
+func (msgs Messages) SettingsNotifyDenied() string { return msgs.text(textSettingsNotifyDenied) }
+
+// SettingsNotifyNotAsked says "还没允许系统通知 · 点按允许"
+// in the language the app shows under cx.
+func SettingsNotifyNotAsked(cx *core.Scope) string { return textFor(cx, textSettingsNotifyNotAsked) }
+
+// SettingsNotifyNotAsked is the package's SettingsNotifyNotAsked in the language of msgs.
+func (msgs Messages) SettingsNotifyNotAsked() string { return msgs.text(textSettingsNotifyNotAsked) }
+
+// SettingsSnippets says "常用短语"
+// in the language the app shows under cx.
+func SettingsSnippets(cx *core.Scope) string { return textFor(cx, textSettingsSnippets) }
+
+// SettingsSnippets is the package's SettingsSnippets in the language of msgs.
+func (msgs Messages) SettingsSnippets() string { return msgs.text(textSettingsSnippets) }
+
+// SettingsSnippetCount says "{n, plural, other {# 条短语}}"
+// in the language the app shows under cx.
+func SettingsSnippetCount(cx *core.Scope, n int) string { return For(cx).SettingsSnippetCount(n) }
+
+// SettingsSnippetCount is the package's SettingsSnippetCount in the language of msgs.
+func (msgs Messages) SettingsSnippetCount(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsSnippetCount(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsSnippetCount; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 条短语")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" phrase")
+			default:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" phrases")
+			}
+			return b.String()
+		}
+	}
+}
+
+// SettingsSnippetsAdd says "添加常用短语"
+// in the language the app shows under cx.
+func SettingsSnippetsAdd(cx *core.Scope) string { return textFor(cx, textSettingsSnippetsAdd) }
+
+// SettingsSnippetsAdd is the package's SettingsSnippetsAdd in the language of msgs.
+func (msgs Messages) SettingsSnippetsAdd() string { return msgs.text(textSettingsSnippetsAdd) }
+
+// SettingsSnippetsRowHint says "在聊天输入框上方一点就发送"
+// in the language the app shows under cx.
+func SettingsSnippetsRowHint(cx *core.Scope) string { return textFor(cx, textSettingsSnippetsRowHint) }
+
+// SettingsSnippetsRowHint is the package's SettingsSnippetsRowHint in the language of msgs.
+func (msgs Messages) SettingsSnippetsRowHint() string { return msgs.text(textSettingsSnippetsRowHint) }
+
+// SettingsListSeparator says "、"
+// in the language the app shows under cx.
+//
+// Joins the names in a short list, such as the first snippets' names.
+func SettingsListSeparator(cx *core.Scope) string { return textFor(cx, textSettingsListSeparator) }
+
+// SettingsListSeparator is the package's SettingsListSeparator in the language of msgs.
+func (msgs Messages) SettingsListSeparator() string { return msgs.text(textSettingsListSeparator) }
+
+// SettingsSecurity says "安全"
+// in the language the app shows under cx.
+func SettingsSecurity(cx *core.Scope) string { return textFor(cx, textSettingsSecurity) }
+
+// SettingsSecurity is the package's SettingsSecurity in the language of msgs.
+func (msgs Messages) SettingsSecurity() string { return msgs.text(textSettingsSecurity) }
+
+// SettingsKey says "本机密钥"
+// in the language the app shows under cx.
+//
+// This phone's own SSH key.
+func SettingsKey(cx *core.Scope) string { return textFor(cx, textSettingsKey) }
+
+// SettingsKey is the package's SettingsKey in the language of msgs.
+func (msgs Messages) SettingsKey() string { return msgs.text(textSettingsKey) }
+
+// SettingsKeyHint says "ed25519 · 复制授权命令给新机器"
+// in the language the app shows under cx.
+func SettingsKeyHint(cx *core.Scope) string { return textFor(cx, textSettingsKeyHint) }
+
+// SettingsKeyHint is the package's SettingsKeyHint in the language of msgs.
+func (msgs Messages) SettingsKeyHint() string { return msgs.text(textSettingsKeyHint) }
+
+// SettingsTrustedHosts says "已信任的主机"
+// in the language the app shows under cx.
+func SettingsTrustedHosts(cx *core.Scope) string { return textFor(cx, textSettingsTrustedHosts) }
+
+// SettingsTrustedHosts is the package's SettingsTrustedHosts in the language of msgs.
+func (msgs Messages) SettingsTrustedHosts() string { return msgs.text(textSettingsTrustedHosts) }
+
+// SettingsNoTrustedHosts says "还没有信任过任何主机"
+// in the language the app shows under cx.
+func SettingsNoTrustedHosts(cx *core.Scope) string { return textFor(cx, textSettingsNoTrustedHosts) }
+
+// SettingsNoTrustedHosts is the package's SettingsNoTrustedHosts in the language of msgs.
+func (msgs Messages) SettingsNoTrustedHosts() string { return msgs.text(textSettingsNoTrustedHosts) }
+
+// SettingsTrustedHostsSummary says "{n, plural, other {# 台}} · {names}"
+// in the language the app shows under cx.
+func SettingsTrustedHostsSummary(cx *core.Scope, n int, names string) string {
+	return For(cx).SettingsTrustedHostsSummary(n, names)
+}
+
+// SettingsTrustedHostsSummary is the package's SettingsTrustedHostsSummary in the language of msgs.
+func (msgs Messages) SettingsTrustedHostsSummary(n int, names string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsTrustedHostsSummary(n, names))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsTrustedHostsSummary; f != nil {
+			return f(n, names)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 台")
+			}
+			b.WriteString(" · ")
+			b.WriteString(msgs.arg(names))
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" host")
+			default:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" hosts")
+			}
+			b.WriteString(" · ")
+			b.WriteString(names)
+			return b.String()
+		}
+	}
+}
+
+// SettingsUpdates says "更新"
+// in the language the app shows under cx.
+func SettingsUpdates(cx *core.Scope) string { return textFor(cx, textSettingsUpdates) }
+
+// SettingsUpdates is the package's SettingsUpdates in the language of msgs.
+func (msgs Messages) SettingsUpdates() string { return msgs.text(textSettingsUpdates) }
+
+// SettingsAutoUpdate says "自动检查更新"
+// in the language the app shows under cx.
+func SettingsAutoUpdate(cx *core.Scope) string { return textFor(cx, textSettingsAutoUpdate) }
+
+// SettingsAutoUpdate is the package's SettingsAutoUpdate in the language of msgs.
+func (msgs Messages) SettingsAutoUpdate() string { return msgs.text(textSettingsAutoUpdate) }
+
+// SettingsAutoUpdateHint says "有新版本时提醒你"
+// in the language the app shows under cx.
+func SettingsAutoUpdateHint(cx *core.Scope) string { return textFor(cx, textSettingsAutoUpdateHint) }
+
+// SettingsAutoUpdateHint is the package's SettingsAutoUpdateHint in the language of msgs.
+func (msgs Messages) SettingsAutoUpdateHint() string { return msgs.text(textSettingsAutoUpdateHint) }
+
+// SettingsCurrentVersion says "当前版本"
+// in the language the app shows under cx.
+func SettingsCurrentVersion(cx *core.Scope) string { return textFor(cx, textSettingsCurrentVersion) }
+
+// SettingsCurrentVersion is the package's SettingsCurrentVersion in the language of msgs.
+func (msgs Messages) SettingsCurrentVersion() string { return msgs.text(textSettingsCurrentVersion) }
+
+// SettingsAbout says "关于"
+// in the language the app shows under cx.
+func SettingsAbout(cx *core.Scope) string { return textFor(cx, textSettingsAbout) }
+
+// SettingsAbout is the package's SettingsAbout in the language of msgs.
+func (msgs Messages) SettingsAbout() string { return msgs.text(textSettingsAbout) }
+
+// SettingsDesignGallery says "设计系统图鉴"
+// in the language the app shows under cx.
+func SettingsDesignGallery(cx *core.Scope) string { return textFor(cx, textSettingsDesignGallery) }
+
+// SettingsDesignGallery is the package's SettingsDesignGallery in the language of msgs.
+func (msgs Messages) SettingsDesignGallery() string { return msgs.text(textSettingsDesignGallery) }
+
+// SettingsFooter says "herdr-nsgo v{version} · 纯 Go 原生客户端"
+// in the language the app shows under cx.
+func SettingsFooter(cx *core.Scope, version string) string { return For(cx).SettingsFooter(version) }
+
+// SettingsFooter is the package's SettingsFooter in the language of msgs.
+func (msgs Messages) SettingsFooter(version string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsFooter(version))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsFooter; f != nil {
+			return f(version)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "herdr-nsgo v" + msgs.arg(version) + " · 纯 Go 原生客户端"
+		case "en":
+			return "herdr-nsgo v" + version + " · native client in pure Go"
+		}
+	}
+}
+
+// SettingsUpdateDownloadingPercent says "下载中 · {percent}%"
+// in the language the app shows under cx.
+func SettingsUpdateDownloadingPercent(cx *core.Scope, percent string) string {
+	return For(cx).SettingsUpdateDownloadingPercent(percent)
+}
+
+// SettingsUpdateDownloadingPercent is the package's SettingsUpdateDownloadingPercent in the language of msgs.
+func (msgs Messages) SettingsUpdateDownloadingPercent(percent string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateDownloadingPercent(percent))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsUpdateDownloadingPercent; f != nil {
+			return f(percent)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "下载中 · " + msgs.arg(percent) + "%"
+		case "en":
+			return "Downloading · " + percent + "%"
+		}
+	}
+}
+
+// SettingsUpdateDownloading says "下载中…"
+// in the language the app shows under cx.
+func SettingsUpdateDownloading(cx *core.Scope) string {
+	return textFor(cx, textSettingsUpdateDownloading)
+}
+
+// SettingsUpdateDownloading is the package's SettingsUpdateDownloading in the language of msgs.
+func (msgs Messages) SettingsUpdateDownloading() string {
+	return msgs.text(textSettingsUpdateDownloading)
+}
+
+// SettingsUpdateInstalling says "安装中…"
+// in the language the app shows under cx.
+func SettingsUpdateInstalling(cx *core.Scope) string {
+	return textFor(cx, textSettingsUpdateInstalling)
+}
+
+// SettingsUpdateInstalling is the package's SettingsUpdateInstalling in the language of msgs.
+func (msgs Messages) SettingsUpdateInstalling() string {
+	return msgs.text(textSettingsUpdateInstalling)
+}
+
+// SettingsUpdateAvailable says "v{version} 可用 · 立即更新"
+// in the language the app shows under cx.
+func SettingsUpdateAvailable(cx *core.Scope, version string) string {
+	return For(cx).SettingsUpdateAvailable(version)
+}
+
+// SettingsUpdateAvailable is the package's SettingsUpdateAvailable in the language of msgs.
+func (msgs Messages) SettingsUpdateAvailable(version string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateAvailable(version))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsUpdateAvailable; f != nil {
+			return f(version)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "v" + msgs.arg(version) + " 可用 · 立即更新"
+		case "en":
+			return "v" + version + " available · Update now"
+		}
+	}
+}
+
+// SettingsUpdateCheck says "v{version} · 检查更新"
+// in the language the app shows under cx.
+func SettingsUpdateCheck(cx *core.Scope, version string) string {
+	return For(cx).SettingsUpdateCheck(version)
+}
+
+// SettingsUpdateCheck is the package's SettingsUpdateCheck in the language of msgs.
+func (msgs Messages) SettingsUpdateCheck(version string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateCheck(version))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsUpdateCheck; f != nil {
+			return f(version)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "v" + msgs.arg(version) + " · 检查更新"
+		case "en":
+			return "v" + version + " · Check for updates"
+		}
+	}
+}
+
+// SettingsGalleryLiveSlice says "组件实时切片"
+// in the language the app shows under cx.
+func SettingsGalleryLiveSlice(cx *core.Scope) string {
+	return textFor(cx, textSettingsGalleryLiveSlice)
+}
+
+// SettingsGalleryLiveSlice is the package's SettingsGalleryLiveSlice in the language of msgs.
+func (msgs Messages) SettingsGalleryLiveSlice() string {
+	return msgs.text(textSettingsGalleryLiveSlice)
+}
+
+// SettingsGalleryPrimary says "主操作"
+// in the language the app shows under cx.
+func SettingsGalleryPrimary(cx *core.Scope) string { return textFor(cx, textSettingsGalleryPrimary) }
+
+// SettingsGalleryPrimary is the package's SettingsGalleryPrimary in the language of msgs.
+func (msgs Messages) SettingsGalleryPrimary() string { return msgs.text(textSettingsGalleryPrimary) }
+
+// SettingsGallerySecondary says "次操作"
+// in the language the app shows under cx.
+func SettingsGallerySecondary(cx *core.Scope) string {
+	return textFor(cx, textSettingsGallerySecondary)
+}
+
+// SettingsGallerySecondary is the package's SettingsGallerySecondary in the language of msgs.
+func (msgs Messages) SettingsGallerySecondary() string {
+	return msgs.text(textSettingsGallerySecondary)
+}
+
+// SettingsGalleryDanger says "危险操作"
+// in the language the app shows under cx.
+func SettingsGalleryDanger(cx *core.Scope) string { return textFor(cx, textSettingsGalleryDanger) }
+
+// SettingsGalleryDanger is the package's SettingsGalleryDanger in the language of msgs.
+func (msgs Messages) SettingsGalleryDanger() string { return msgs.text(textSettingsGalleryDanger) }
+
+// SettingsGalleryRunning says "运行中"
+// in the language the app shows under cx.
+func SettingsGalleryRunning(cx *core.Scope) string { return textFor(cx, textSettingsGalleryRunning) }
+
+// SettingsGalleryRunning is the package's SettingsGalleryRunning in the language of msgs.
+func (msgs Messages) SettingsGalleryRunning() string { return msgs.text(textSettingsGalleryRunning) }
+
+// SettingsGalleryNeedsYou says "需要你"
+// in the language the app shows under cx.
+func SettingsGalleryNeedsYou(cx *core.Scope) string { return textFor(cx, textSettingsGalleryNeedsYou) }
+
+// SettingsGalleryNeedsYou is the package's SettingsGalleryNeedsYou in the language of msgs.
+func (msgs Messages) SettingsGalleryNeedsYou() string { return msgs.text(textSettingsGalleryNeedsYou) }
+
+// SettingsGalleryError says "异常"
+// in the language the app shows under cx.
+func SettingsGalleryError(cx *core.Scope) string { return textFor(cx, textSettingsGalleryError) }
+
+// SettingsGalleryError is the package's SettingsGalleryError in the language of msgs.
+func (msgs Messages) SettingsGalleryError() string { return msgs.text(textSettingsGalleryError) }
+
+// SettingsGalleryIdle says "空闲"
+// in the language the app shows under cx.
+func SettingsGalleryIdle(cx *core.Scope) string { return textFor(cx, textSettingsGalleryIdle) }
+
+// SettingsGalleryIdle is the package's SettingsGalleryIdle in the language of msgs.
+func (msgs Messages) SettingsGalleryIdle() string { return msgs.text(textSettingsGalleryIdle) }
+
+// SettingsGallerySampleRow says "分组列表行示例"
+// in the language the app shows under cx.
+func SettingsGallerySampleRow(cx *core.Scope) string {
+	return textFor(cx, textSettingsGallerySampleRow)
+}
+
+// SettingsGallerySampleRow is the package's SettingsGallerySampleRow in the language of msgs.
+func (msgs Messages) SettingsGallerySampleRow() string {
+	return msgs.text(textSettingsGallerySampleRow)
+}
+
+// SettingsTokensTitle says "设计系统 Tokens"
+// in the language the app shows under cx.
+func SettingsTokensTitle(cx *core.Scope) string { return textFor(cx, textSettingsTokensTitle) }
+
+// SettingsTokensTitle is the package's SettingsTokensTitle in the language of msgs.
+func (msgs Messages) SettingsTokensTitle() string { return msgs.text(textSettingsTokensTitle) }
+
+// SettingsTokensAll says "全部设计 Tokens · {n}"
+// in the language the app shows under cx.
+func SettingsTokensAll(cx *core.Scope, n int) string { return For(cx).SettingsTokensAll(n) }
+
+// SettingsTokensAll is the package's SettingsTokensAll in the language of msgs.
+func (msgs Messages) SettingsTokensAll(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsTokensAll(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsTokensAll; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "全部设计 Tokens · " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(n)))
+		case "en":
+			return "All design tokens · " + i18n.FormatNumber("en", float64(n))
+		}
+	}
+}
+
+// SettingsThemeTitle says "主题外观"
+// in the language the app shows under cx.
+func SettingsThemeTitle(cx *core.Scope) string { return textFor(cx, textSettingsThemeTitle) }
+
+// SettingsThemeTitle is the package's SettingsThemeTitle in the language of msgs.
+func (msgs Messages) SettingsThemeTitle() string { return msgs.text(textSettingsThemeTitle) }
+
+// SettingsLivePreview says "实时预览 · {name}"
+// in the language the app shows under cx.
+func SettingsLivePreview(cx *core.Scope, name string) string {
+	return For(cx).SettingsLivePreview(name)
+}
+
+// SettingsLivePreview is the package's SettingsLivePreview in the language of msgs.
+func (msgs Messages) SettingsLivePreview(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsLivePreview(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsLivePreview; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "实时预览 · " + msgs.arg(name)
+		case "en":
+			return "Live preview · " + name
+		}
+	}
+}
+
+// SettingsThemePreviewPrompt says "切换一下工作台主题和终端配色"
+// in the language the app shows under cx.
+func SettingsThemePreviewPrompt(cx *core.Scope) string {
+	return textFor(cx, textSettingsThemePreviewPrompt)
+}
+
+// SettingsThemePreviewPrompt is the package's SettingsThemePreviewPrompt in the language of msgs.
+func (msgs Messages) SettingsThemePreviewPrompt() string {
+	return msgs.text(textSettingsThemePreviewPrompt)
+}
+
+// SettingsThemePreviewReply says "已应用 **{name}**，正文、代码块与终端实时联动："
+// in the language the app shows under cx.
+func SettingsThemePreviewReply(cx *core.Scope, name string) string {
+	return For(cx).SettingsThemePreviewReply(name)
+}
+
+// SettingsThemePreviewReply is the package's SettingsThemePreviewReply in the language of msgs.
+func (msgs Messages) SettingsThemePreviewReply(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsThemePreviewReply(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsThemePreviewReply; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "已应用 **" + msgs.arg(name) + "**，正文、代码块与终端实时联动："
+		case "en":
+			return "Applied **" + name + "**; text, code blocks and the terminal follow live:"
+		}
+	}
+}
+
+// SettingsThemePresets says "工作台主题（4 套亮/暗配对）"
+// in the language the app shows under cx.
+func SettingsThemePresets(cx *core.Scope) string { return textFor(cx, textSettingsThemePresets) }
+
+// SettingsThemePresets is the package's SettingsThemePresets in the language of msgs.
+func (msgs Messages) SettingsThemePresets() string { return msgs.text(textSettingsThemePresets) }
+
+// SettingsTerminalColors says "终端画布配色"
+// in the language the app shows under cx.
+func SettingsTerminalColors(cx *core.Scope) string { return textFor(cx, textSettingsTerminalColors) }
+
+// SettingsTerminalColors is the package's SettingsTerminalColors in the language of msgs.
+func (msgs Messages) SettingsTerminalColors() string { return msgs.text(textSettingsTerminalColors) }
+
+// SettingsGraphiteAlwaysDark says "Graphite 始终使用暗色画布"
+// in the language the app shows under cx.
+func SettingsGraphiteAlwaysDark(cx *core.Scope) string {
+	return textFor(cx, textSettingsGraphiteAlwaysDark)
+}
+
+// SettingsGraphiteAlwaysDark is the package's SettingsGraphiteAlwaysDark in the language of msgs.
+func (msgs Messages) SettingsGraphiteAlwaysDark() string {
+	return msgs.text(textSettingsGraphiteAlwaysDark)
+}
+
+// SettingsTerminalDarkHint says "亮色主题下仍保持深色终端背景"
+// in the language the app shows under cx.
+func SettingsTerminalDarkHint(cx *core.Scope) string {
+	return textFor(cx, textSettingsTerminalDarkHint)
+}
+
+// SettingsTerminalDarkHint is the package's SettingsTerminalDarkHint in the language of msgs.
+func (msgs Messages) SettingsTerminalDarkHint() string {
+	return msgs.text(textSettingsTerminalDarkHint)
+}
+
+// SettingsTerminalAlwaysDark says "终端画布始终暗色"
+// in the language the app shows under cx.
+func SettingsTerminalAlwaysDark(cx *core.Scope) string {
+	return textFor(cx, textSettingsTerminalAlwaysDark)
+}
+
+// SettingsTerminalAlwaysDark is the package's SettingsTerminalAlwaysDark in the language of msgs.
+func (msgs Messages) SettingsTerminalAlwaysDark() string {
+	return msgs.text(textSettingsTerminalAlwaysDark)
+}
+
+// SettingsSelected says "已选"
+// in the language the app shows under cx.
+func SettingsSelected(cx *core.Scope) string { return textFor(cx, textSettingsSelected) }
+
+// SettingsSelected is the package's SettingsSelected in the language of msgs.
+func (msgs Messages) SettingsSelected() string { return msgs.text(textSettingsSelected) }
+
+// SettingsFontsPreviewText says "重构完成：收件箱已新增「汇报完成」提醒，聊天正文、代码块与终端均按所选字体实时渲染。"
+// in the language the app shows under cx.
+func SettingsFontsPreviewText(cx *core.Scope) string {
+	return textFor(cx, textSettingsFontsPreviewText)
+}
+
+// SettingsFontsPreviewText is the package's SettingsFontsPreviewText in the language of msgs.
+func (msgs Messages) SettingsFontsPreviewText() string {
+	return msgs.text(textSettingsFontsPreviewText)
+}
+
+// SettingsBodyFonts says "阅读与聊天字体（UI 正文）"
+// in the language the app shows under cx.
+func SettingsBodyFonts(cx *core.Scope) string { return textFor(cx, textSettingsBodyFonts) }
+
+// SettingsBodyFonts is the package's SettingsBodyFonts in the language of msgs.
+func (msgs Messages) SettingsBodyFonts() string { return msgs.text(textSettingsBodyFonts) }
+
+// SettingsMonoFonts says "代码与终端等宽字体"
+// in the language the app shows under cx.
+func SettingsMonoFonts(cx *core.Scope) string { return textFor(cx, textSettingsMonoFonts) }
+
+// SettingsMonoFonts is the package's SettingsMonoFonts in the language of msgs.
+func (msgs Messages) SettingsMonoFonts() string { return msgs.text(textSettingsMonoFonts) }
+
+// SettingsFontSizes says "字号调节"
+// in the language the app shows under cx.
+func SettingsFontSizes(cx *core.Scope) string { return textFor(cx, textSettingsFontSizes) }
+
+// SettingsFontSizes is the package's SettingsFontSizes in the language of msgs.
+func (msgs Messages) SettingsFontSizes() string { return msgs.text(textSettingsFontSizes) }
+
+// SettingsChatFontSize says "聊天正文字号"
+// in the language the app shows under cx.
+func SettingsChatFontSize(cx *core.Scope) string { return textFor(cx, textSettingsChatFontSize) }
+
+// SettingsChatFontSize is the package's SettingsChatFontSize in the language of msgs.
+func (msgs Messages) SettingsChatFontSize() string { return msgs.text(textSettingsChatFontSize) }
+
+// SettingsCodeFontSize says "代码与终端字号"
+// in the language the app shows under cx.
+func SettingsCodeFontSize(cx *core.Scope) string { return textFor(cx, textSettingsCodeFontSize) }
+
+// SettingsCodeFontSize is the package's SettingsCodeFontSize in the language of msgs.
+func (msgs Messages) SettingsCodeFontSize() string { return msgs.text(textSettingsCodeFontSize) }
+
+// SettingsMore says "更多"
+// in the language the app shows under cx.
+func SettingsMore(cx *core.Scope) string { return textFor(cx, textSettingsMore) }
+
+// SettingsMore is the package's SettingsMore in the language of msgs.
+func (msgs Messages) SettingsMore() string { return msgs.text(textSettingsMore) }
+
+// SettingsKeyRegenerate says "重新生成密钥"
+// in the language the app shows under cx.
+func SettingsKeyRegenerate(cx *core.Scope) string { return textFor(cx, textSettingsKeyRegenerate) }
+
+// SettingsKeyRegenerate is the package's SettingsKeyRegenerate in the language of msgs.
+func (msgs Messages) SettingsKeyRegenerate() string { return msgs.text(textSettingsKeyRegenerate) }
+
+// SettingsKeyTrustTitle says "让其他机器信任这台手机"
+// in the language the app shows under cx.
+func SettingsKeyTrustTitle(cx *core.Scope) string { return textFor(cx, textSettingsKeyTrustTitle) }
+
+// SettingsKeyTrustTitle is the package's SettingsKeyTrustTitle in the language of msgs.
+func (msgs Messages) SettingsKeyTrustTitle() string { return msgs.text(textSettingsKeyTrustTitle) }
+
+// SettingsKeyTrustHint says "复制下面的命令，到要连接的机器上运行一次"
+// in the language the app shows under cx.
+func SettingsKeyTrustHint(cx *core.Scope) string { return textFor(cx, textSettingsKeyTrustHint) }
+
+// SettingsKeyTrustHint is the package's SettingsKeyTrustHint in the language of msgs.
+func (msgs Messages) SettingsKeyTrustHint() string { return msgs.text(textSettingsKeyTrustHint) }
+
+// SettingsKeyCopyCommand says "复制授权命令"
+// in the language the app shows under cx.
+func SettingsKeyCopyCommand(cx *core.Scope) string { return textFor(cx, textSettingsKeyCopyCommand) }
+
+// SettingsKeyCopyCommand is the package's SettingsKeyCopyCommand in the language of msgs.
+func (msgs Messages) SettingsKeyCopyCommand() string { return msgs.text(textSettingsKeyCopyCommand) }
+
+// SettingsKeyCommandCopied says "已复制授权命令"
+// in the language the app shows under cx.
+func SettingsKeyCommandCopied(cx *core.Scope) string {
+	return textFor(cx, textSettingsKeyCommandCopied)
+}
+
+// SettingsKeyCommandCopied is the package's SettingsKeyCommandCopied in the language of msgs.
+func (msgs Messages) SettingsKeyCommandCopied() string {
+	return msgs.text(textSettingsKeyCommandCopied)
+}
+
+// SettingsKeyShowPublic says "查看公钥"
+// in the language the app shows under cx.
+func SettingsKeyShowPublic(cx *core.Scope) string { return textFor(cx, textSettingsKeyShowPublic) }
+
+// SettingsKeyShowPublic is the package's SettingsKeyShowPublic in the language of msgs.
+func (msgs Messages) SettingsKeyShowPublic() string { return msgs.text(textSettingsKeyShowPublic) }
+
+// SettingsKeyCopyPublic says "复制公钥"
+// in the language the app shows under cx.
+func SettingsKeyCopyPublic(cx *core.Scope) string { return textFor(cx, textSettingsKeyCopyPublic) }
+
+// SettingsKeyCopyPublic is the package's SettingsKeyCopyPublic in the language of msgs.
+func (msgs Messages) SettingsKeyCopyPublic() string { return msgs.text(textSettingsKeyCopyPublic) }
+
+// SettingsKeyPublicCopied says "已复制公钥"
+// in the language the app shows under cx.
+func SettingsKeyPublicCopied(cx *core.Scope) string { return textFor(cx, textSettingsKeyPublicCopied) }
+
+// SettingsKeyPublicCopied is the package's SettingsKeyPublicCopied in the language of msgs.
+func (msgs Messages) SettingsKeyPublicCopied() string { return msgs.text(textSettingsKeyPublicCopied) }
+
+// SettingsKeyRegenerateConfirm says "重新生成密钥？"
+// in the language the app shows under cx.
+func SettingsKeyRegenerateConfirm(cx *core.Scope) string {
+	return textFor(cx, textSettingsKeyRegenerateConfirm)
+}
+
+// SettingsKeyRegenerateConfirm is the package's SettingsKeyRegenerateConfirm in the language of msgs.
+func (msgs Messages) SettingsKeyRegenerateConfirm() string {
+	return msgs.text(textSettingsKeyRegenerateConfirm)
+}
+
+// SettingsKeyRegenerateWarning says "旧密钥会作废，所有机器都要重新授权这台手机，之前复制过的授权命令也不再有效。"
+// in the language the app shows under cx.
+func SettingsKeyRegenerateWarning(cx *core.Scope) string {
+	return textFor(cx, textSettingsKeyRegenerateWarning)
+}
+
+// SettingsKeyRegenerateWarning is the package's SettingsKeyRegenerateWarning in the language of msgs.
+func (msgs Messages) SettingsKeyRegenerateWarning() string {
+	return msgs.text(textSettingsKeyRegenerateWarning)
+}
+
+// SettingsKeyRegenerateFailed says "没能生成新密钥：{error}"
+// in the language the app shows under cx.
+func SettingsKeyRegenerateFailed(cx *core.Scope, error_ string) string {
+	return For(cx).SettingsKeyRegenerateFailed(error_)
+}
+
+// SettingsKeyRegenerateFailed is the package's SettingsKeyRegenerateFailed in the language of msgs.
+func (msgs Messages) SettingsKeyRegenerateFailed(error_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsKeyRegenerateFailed(error_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsKeyRegenerateFailed; f != nil {
+			return f(error_)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "没能生成新密钥：" + msgs.arg(error_)
+		case "en":
+			return "Couldn't make a new key: " + error_
+		}
+	}
+}
+
+// SettingsKeyRegenerated says "已生成新密钥，记得到各台机器上重新授权"
+// in the language the app shows under cx.
+func SettingsKeyRegenerated(cx *core.Scope) string { return textFor(cx, textSettingsKeyRegenerated) }
+
+// SettingsKeyRegenerated is the package's SettingsKeyRegenerated in the language of msgs.
+func (msgs Messages) SettingsKeyRegenerated() string { return msgs.text(textSettingsKeyRegenerated) }
+
+// SettingsKeyRegenerateNote says "重新生成密钥在右上角“⋯”里，所有机器都要重新授权。"
+// in the language the app shows under cx.
+func SettingsKeyRegenerateNote(cx *core.Scope) string {
+	return textFor(cx, textSettingsKeyRegenerateNote)
+}
+
+// SettingsKeyRegenerateNote is the package's SettingsKeyRegenerateNote in the language of msgs.
+func (msgs Messages) SettingsKeyRegenerateNote() string {
+	return msgs.text(textSettingsKeyRegenerateNote)
+}
+
+// SettingsSnippetAdd says "添加短语"
+// in the language the app shows under cx.
+func SettingsSnippetAdd(cx *core.Scope) string { return textFor(cx, textSettingsSnippetAdd) }
+
+// SettingsSnippetAdd is the package's SettingsSnippetAdd in the language of msgs.
+func (msgs Messages) SettingsSnippetAdd() string { return msgs.text(textSettingsSnippetAdd) }
+
+// SettingsSnippetEdit says "编辑短语"
+// in the language the app shows under cx.
+func SettingsSnippetEdit(cx *core.Scope) string { return textFor(cx, textSettingsSnippetEdit) }
+
+// SettingsSnippetEdit is the package's SettingsSnippetEdit in the language of msgs.
+func (msgs Messages) SettingsSnippetEdit() string { return msgs.text(textSettingsSnippetEdit) }
+
+// SettingsSnippetsEmpty says "还没有常用短语"
+// in the language the app shows under cx.
+func SettingsSnippetsEmpty(cx *core.Scope) string { return textFor(cx, textSettingsSnippetsEmpty) }
+
+// SettingsSnippetsEmpty is the package's SettingsSnippetsEmpty in the language of msgs.
+func (msgs Messages) SettingsSnippetsEmpty() string { return msgs.text(textSettingsSnippetsEmpty) }
+
+// SettingsSnippetsEmptyHint says "点右上角的 + 添加一条。"
+// in the language the app shows under cx.
+func SettingsSnippetsEmptyHint(cx *core.Scope) string {
+	return textFor(cx, textSettingsSnippetsEmptyHint)
+}
+
+// SettingsSnippetsEmptyHint is the package's SettingsSnippetsEmptyHint in the language of msgs.
+func (msgs Messages) SettingsSnippetsEmptyHint() string {
+	return msgs.text(textSettingsSnippetsEmptyHint)
+}
+
+// SettingsSnippetsNote says "在聊天输入框上方的短语栏里点一下就发送。"
+// in the language the app shows under cx.
+func SettingsSnippetsNote(cx *core.Scope) string { return textFor(cx, textSettingsSnippetsNote) }
+
+// SettingsSnippetsNote is the package's SettingsSnippetsNote in the language of msgs.
+func (msgs Messages) SettingsSnippetsNote() string { return msgs.text(textSettingsSnippetsNote) }
+
+// SettingsSnippetName says "名称"
+// in the language the app shows under cx.
+func SettingsSnippetName(cx *core.Scope) string { return textFor(cx, textSettingsSnippetName) }
+
+// SettingsSnippetName is the package's SettingsSnippetName in the language of msgs.
+func (msgs Messages) SettingsSnippetName() string { return msgs.text(textSettingsSnippetName) }
+
+// SettingsSnippetNamePlaceholder says "例如 跑测试"
+// in the language the app shows under cx.
+func SettingsSnippetNamePlaceholder(cx *core.Scope) string {
+	return textFor(cx, textSettingsSnippetNamePlaceholder)
+}
+
+// SettingsSnippetNamePlaceholder is the package's SettingsSnippetNamePlaceholder in the language of msgs.
+func (msgs Messages) SettingsSnippetNamePlaceholder() string {
+	return msgs.text(textSettingsSnippetNamePlaceholder)
+}
+
+// SettingsSnippetText says "发送的内容（文字、命令或按键，如 C-b）"
+// in the language the app shows under cx.
+func SettingsSnippetText(cx *core.Scope) string { return textFor(cx, textSettingsSnippetText) }
+
+// SettingsSnippetText is the package's SettingsSnippetText in the language of msgs.
+func (msgs Messages) SettingsSnippetText() string { return msgs.text(textSettingsSnippetText) }
+
+// SettingsSnippetAsKeys says "作为按键发送"
+// in the language the app shows under cx.
+func SettingsSnippetAsKeys(cx *core.Scope) string { return textFor(cx, textSettingsSnippetAsKeys) }
+
+// SettingsSnippetAsKeys is the package's SettingsSnippetAsKeys in the language of msgs.
+func (msgs Messages) SettingsSnippetAsKeys() string { return msgs.text(textSettingsSnippetAsKeys) }
+
+// SettingsSnippetAsKeysHint says "按 C-b、S-t 这类按键组合发给终端"
+// in the language the app shows under cx.
+func SettingsSnippetAsKeysHint(cx *core.Scope) string {
+	return textFor(cx, textSettingsSnippetAsKeysHint)
+}
+
+// SettingsSnippetAsKeysHint is the package's SettingsSnippetAsKeysHint in the language of msgs.
+func (msgs Messages) SettingsSnippetAsKeysHint() string {
+	return msgs.text(textSettingsSnippetAsKeysHint)
+}
+
+// SettingsSnippetTextRequired says "先填要发送的内容"
+// in the language the app shows under cx.
+func SettingsSnippetTextRequired(cx *core.Scope) string {
+	return textFor(cx, textSettingsSnippetTextRequired)
+}
+
+// SettingsSnippetTextRequired is the package's SettingsSnippetTextRequired in the language of msgs.
+func (msgs Messages) SettingsSnippetTextRequired() string {
+	return msgs.text(textSettingsSnippetTextRequired)
+}
+
+// SettingsSnippetBadKeys says "作为按键发送时，内容要是按键组合，如 C-b d：{error}"
+// in the language the app shows under cx.
+func SettingsSnippetBadKeys(cx *core.Scope, error_ string) string {
+	return For(cx).SettingsSnippetBadKeys(error_)
+}
+
+// SettingsSnippetBadKeys is the package's SettingsSnippetBadKeys in the language of msgs.
+func (msgs Messages) SettingsSnippetBadKeys(error_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsSnippetBadKeys(error_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsSnippetBadKeys; f != nil {
+			return f(error_)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "作为按键发送时，内容要是按键组合，如 C-b d：" + msgs.arg(error_)
+		case "en":
+			return "To send as keys, enter a key combo like C-b d: " + error_
+		}
+	}
+}
+
+// SettingsSnippetDelete says "删除这条短语"
+// in the language the app shows under cx.
+func SettingsSnippetDelete(cx *core.Scope) string { return textFor(cx, textSettingsSnippetDelete) }
+
+// SettingsSnippetDelete is the package's SettingsSnippetDelete in the language of msgs.
+func (msgs Messages) SettingsSnippetDelete() string { return msgs.text(textSettingsSnippetDelete) }
+
+// SettingsHostSeenDay says "{month} 月 {day} 日"
+// in the language the app shows under cx.
+//
+// A day of the current year; month is 1 to 12.
+func SettingsHostSeenDay(cx *core.Scope, month int, day int) string {
+	return For(cx).SettingsHostSeenDay(month, day)
+}
+
+// SettingsHostSeenDay is the package's SettingsHostSeenDay in the language of msgs.
+func (msgs Messages) SettingsHostSeenDay(month int, day int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsHostSeenDay(month, day))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsHostSeenDay; f != nil {
+			return f(month, day)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return msgs.arg(i18n.FormatNumber("zh-Hans", float64(month))) + " 月 " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(day))) + " 日"
+		case "en":
+			var b strings.Builder
+			switch {
+			case month == 1:
+				b.WriteString("Jan")
+			case month == 2:
+				b.WriteString("Feb")
+			case month == 3:
+				b.WriteString("Mar")
+			case month == 4:
+				b.WriteString("Apr")
+			case month == 5:
+				b.WriteString("May")
+			case month == 6:
+				b.WriteString("Jun")
+			case month == 7:
+				b.WriteString("Jul")
+			case month == 8:
+				b.WriteString("Aug")
+			case month == 9:
+				b.WriteString("Sep")
+			case month == 10:
+				b.WriteString("Oct")
+			case month == 11:
+				b.WriteString("Nov")
+			case month == 12:
+				b.WriteString("Dec")
+			default:
+				switch i18n.Cardinal("en", float64(month)) {
+				case i18n.One:
+					b.WriteString(i18n.FormatNumber("en", float64(month)))
+				default:
+					b.WriteString(i18n.FormatNumber("en", float64(month)))
+				}
+			}
+			b.WriteString(" ")
+			b.WriteString(i18n.FormatNumber("en", float64(day)))
+			return b.String()
+		}
+	}
+}
+
+// SettingsHostSeenDayYear says "{year} 年 {month} 月 {day} 日"
+// in the language the app shows under cx.
+//
+// A day of another year; month is 1 to 12.
+func SettingsHostSeenDayYear(cx *core.Scope, year string, month int, day int) string {
+	return For(cx).SettingsHostSeenDayYear(year, month, day)
+}
+
+// SettingsHostSeenDayYear is the package's SettingsHostSeenDayYear in the language of msgs.
+func (msgs Messages) SettingsHostSeenDayYear(year string, month int, day int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsHostSeenDayYear(year, month, day))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsHostSeenDayYear; f != nil {
+			return f(year, month, day)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return msgs.arg(year) + " 年 " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(month))) + " 月 " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(day))) + " 日"
+		case "en":
+			var b strings.Builder
+			switch {
+			case month == 1:
+				b.WriteString("Jan")
+			case month == 2:
+				b.WriteString("Feb")
+			case month == 3:
+				b.WriteString("Mar")
+			case month == 4:
+				b.WriteString("Apr")
+			case month == 5:
+				b.WriteString("May")
+			case month == 6:
+				b.WriteString("Jun")
+			case month == 7:
+				b.WriteString("Jul")
+			case month == 8:
+				b.WriteString("Aug")
+			case month == 9:
+				b.WriteString("Sep")
+			case month == 10:
+				b.WriteString("Oct")
+			case month == 11:
+				b.WriteString("Nov")
+			case month == 12:
+				b.WriteString("Dec")
+			default:
+				switch i18n.Cardinal("en", float64(month)) {
+				case i18n.One:
+					b.WriteString(i18n.FormatNumber("en", float64(month)))
+				default:
+					b.WriteString(i18n.FormatNumber("en", float64(month)))
+				}
+			}
+			b.WriteString(" ")
+			b.WriteString(i18n.FormatNumber("en", float64(day)))
+			b.WriteString(", ")
+			b.WriteString(year)
+			return b.String()
+		}
+	}
+}
+
+// SettingsHostFirstSeen says "首次连接 {day}"
+// in the language the app shows under cx.
+func SettingsHostFirstSeen(cx *core.Scope, day string) string {
+	return For(cx).SettingsHostFirstSeen(day)
+}
+
+// SettingsHostFirstSeen is the package's SettingsHostFirstSeen in the language of msgs.
+func (msgs Messages) SettingsHostFirstSeen(day string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsHostFirstSeen(day))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsHostFirstSeen; f != nil {
+			return f(day)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "首次连接 " + msgs.arg(day)
+		case "en":
+			return "First seen " + day
+		}
+	}
+}
+
+// SettingsHostsTapHint says "点一台主机查看它的指纹。"
+// in the language the app shows under cx.
+func SettingsHostsTapHint(cx *core.Scope) string { return textFor(cx, textSettingsHostsTapHint) }
+
+// SettingsHostsTapHint is the package's SettingsHostsTapHint in the language of msgs.
+func (msgs Messages) SettingsHostsTapHint() string { return msgs.text(textSettingsHostsTapHint) }
+
+// SettingsHostsEmptyHint says "第一次连接一台主机时，会记下它的指纹。"
+// in the language the app shows under cx.
+func SettingsHostsEmptyHint(cx *core.Scope) string { return textFor(cx, textSettingsHostsEmptyHint) }
+
+// SettingsHostsEmptyHint is the package's SettingsHostsEmptyHint in the language of msgs.
+func (msgs Messages) SettingsHostsEmptyHint() string { return msgs.text(textSettingsHostsEmptyHint) }
+
+// SettingsHostFingerprint says "主机指纹"
+// in the language the app shows under cx.
+func SettingsHostFingerprint(cx *core.Scope) string { return textFor(cx, textSettingsHostFingerprint) }
+
+// SettingsHostFingerprint is the package's SettingsHostFingerprint in the language of msgs.
+func (msgs Messages) SettingsHostFingerprint() string { return msgs.text(textSettingsHostFingerprint) }
+
+// SettingsHostFingerprintNote says "第一次连接时记下了这个指纹。之后如果对方的指纹变了，App 会拒绝连接并提醒你。"
+// in the language the app shows under cx.
+func SettingsHostFingerprintNote(cx *core.Scope) string {
+	return textFor(cx, textSettingsHostFingerprintNote)
+}
+
+// SettingsHostFingerprintNote is the package's SettingsHostFingerprintNote in the language of msgs.
+func (msgs Messages) SettingsHostFingerprintNote() string {
+	return msgs.text(textSettingsHostFingerprintNote)
+}
+
+// SettingsHostRevokeNote says "撤销后，下次连接会直接记下对方那时的指纹，不会再问你。只在你确认对方换过密钥时撤销。"
+// in the language the app shows under cx.
+func SettingsHostRevokeNote(cx *core.Scope) string { return textFor(cx, textSettingsHostRevokeNote) }
+
+// SettingsHostRevokeNote is the package's SettingsHostRevokeNote in the language of msgs.
+func (msgs Messages) SettingsHostRevokeNote() string { return msgs.text(textSettingsHostRevokeNote) }
+
+// SettingsHostRevoke says "撤销信任"
+// in the language the app shows under cx.
+func SettingsHostRevoke(cx *core.Scope) string { return textFor(cx, textSettingsHostRevoke) }
+
+// SettingsHostRevoke is the package's SettingsHostRevoke in the language of msgs.
+func (msgs Messages) SettingsHostRevoke() string { return msgs.text(textSettingsHostRevoke) }
+
+// SettingsHostRevoked says "已撤销对 {host} 的信任"
+// in the language the app shows under cx.
+func SettingsHostRevoked(cx *core.Scope, host string) string {
+	return For(cx).SettingsHostRevoked(host)
+}
+
+// SettingsHostRevoked is the package's SettingsHostRevoked in the language of msgs.
+func (msgs Messages) SettingsHostRevoked(host string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsHostRevoked(host))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsHostRevoked; f != nil {
+			return f(host)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "已撤销对 " + msgs.arg(host) + " 的信任"
+		case "en":
+			return "Revoked trust in " + host
+		}
+	}
+}
+
+// SettingsDecrease says "减小"
+// in the language the app shows under cx.
+func SettingsDecrease(cx *core.Scope) string { return textFor(cx, textSettingsDecrease) }
+
+// SettingsDecrease is the package's SettingsDecrease in the language of msgs.
+func (msgs Messages) SettingsDecrease() string { return msgs.text(textSettingsDecrease) }
+
+// SettingsIncrease says "增大"
+// in the language the app shows under cx.
+func SettingsIncrease(cx *core.Scope) string { return textFor(cx, textSettingsIncrease) }
+
+// SettingsIncrease is the package's SettingsIncrease in the language of msgs.
+func (msgs Messages) SettingsIncrease() string { return msgs.text(textSettingsIncrease) }
+
+// SettingsUpdateParseFailed says "解析更新清单失败: {error}"
+// in the language the app shows under cx.
+func SettingsUpdateParseFailed(cx *core.Scope, error_ string) string {
+	return For(cx).SettingsUpdateParseFailed(error_)
+}
+
+// SettingsUpdateParseFailed is the package's SettingsUpdateParseFailed in the language of msgs.
+func (msgs Messages) SettingsUpdateParseFailed(error_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateParseFailed(error_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsUpdateParseFailed; f != nil {
+			return f(error_)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "解析更新清单失败: " + msgs.arg(error_)
+		case "en":
+			return "Couldn't read the update list: " + error_
+		}
+	}
+}
+
+// SettingsUpdateListEmpty says "更新清单为空"
+// in the language the app shows under cx.
+func SettingsUpdateListEmpty(cx *core.Scope) string { return textFor(cx, textSettingsUpdateListEmpty) }
+
+// SettingsUpdateListEmpty is the package's SettingsUpdateListEmpty in the language of msgs.
+func (msgs Messages) SettingsUpdateListEmpty() string { return msgs.text(textSettingsUpdateListEmpty) }
+
+// SettingsUpdateListIncomplete says "更新清单缺少版本或下载地址"
+// in the language the app shows under cx.
+func SettingsUpdateListIncomplete(cx *core.Scope) string {
+	return textFor(cx, textSettingsUpdateListIncomplete)
+}
+
+// SettingsUpdateListIncomplete is the package's SettingsUpdateListIncomplete in the language of msgs.
+func (msgs Messages) SettingsUpdateListIncomplete() string {
+	return msgs.text(textSettingsUpdateListIncomplete)
+}
+
+// SettingsUpdateBusy says "正在下载或安装更新，请稍候…"
+// in the language the app shows under cx.
+func SettingsUpdateBusy(cx *core.Scope) string { return textFor(cx, textSettingsUpdateBusy) }
+
+// SettingsUpdateBusy is the package's SettingsUpdateBusy in the language of msgs.
+func (msgs Messages) SettingsUpdateBusy() string { return msgs.text(textSettingsUpdateBusy) }
+
+// SettingsUpdateChecking says "正在检查新版本…"
+// in the language the app shows under cx.
+func SettingsUpdateChecking(cx *core.Scope) string { return textFor(cx, textSettingsUpdateChecking) }
+
+// SettingsUpdateChecking is the package's SettingsUpdateChecking in the language of msgs.
+func (msgs Messages) SettingsUpdateChecking() string { return msgs.text(textSettingsUpdateChecking) }
+
+// SettingsUpdateCheckFailed says "检查更新失败：{error}"
+// in the language the app shows under cx.
+func SettingsUpdateCheckFailed(cx *core.Scope, error_ string) string {
+	return For(cx).SettingsUpdateCheckFailed(error_)
+}
+
+// SettingsUpdateCheckFailed is the package's SettingsUpdateCheckFailed in the language of msgs.
+func (msgs Messages) SettingsUpdateCheckFailed(error_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateCheckFailed(error_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsUpdateCheckFailed; f != nil {
+			return f(error_)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "检查更新失败：" + msgs.arg(error_)
+		case "en":
+			return "Update check failed: " + error_
+		}
+	}
+}
+
+// SettingsUpdateCheckOffline says "检查更新失败，请检查网络连接"
+// in the language the app shows under cx.
+func SettingsUpdateCheckOffline(cx *core.Scope) string {
+	return textFor(cx, textSettingsUpdateCheckOffline)
+}
+
+// SettingsUpdateCheckOffline is the package's SettingsUpdateCheckOffline in the language of msgs.
+func (msgs Messages) SettingsUpdateCheckOffline() string {
+	return msgs.text(textSettingsUpdateCheckOffline)
+}
+
+// SettingsUpdateCheckHTTP says "检查更新失败（HTTP {status}）"
+// in the language the app shows under cx.
+func SettingsUpdateCheckHTTP(cx *core.Scope, status int) string {
+	return For(cx).SettingsUpdateCheckHTTP(status)
+}
+
+// SettingsUpdateCheckHTTP is the package's SettingsUpdateCheckHTTP in the language of msgs.
+func (msgs Messages) SettingsUpdateCheckHTTP(status int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateCheckHTTP(status))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsUpdateCheckHTTP; f != nil {
+			return f(status)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "检查更新失败（HTTP " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(status))) + "）"
+		case "en":
+			return "Update check failed (HTTP " + i18n.FormatNumber("en", float64(status)) + ")"
+		}
+	}
+}
+
+// SettingsUpdateReadFailed says "读取更新信息失败"
+// in the language the app shows under cx.
+func SettingsUpdateReadFailed(cx *core.Scope) string {
+	return textFor(cx, textSettingsUpdateReadFailed)
+}
+
+// SettingsUpdateReadFailed is the package's SettingsUpdateReadFailed in the language of msgs.
+func (msgs Messages) SettingsUpdateReadFailed() string {
+	return msgs.text(textSettingsUpdateReadFailed)
+}
+
+// SettingsUpdateLatest says "当前已是最新版本 (v{version})"
+// in the language the app shows under cx.
+func SettingsUpdateLatest(cx *core.Scope, version string) string {
+	return For(cx).SettingsUpdateLatest(version)
+}
+
+// SettingsUpdateLatest is the package's SettingsUpdateLatest in the language of msgs.
+func (msgs Messages) SettingsUpdateLatest(version string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateLatest(version))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsUpdateLatest; f != nil {
+			return f(version)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "当前已是最新版本 (v" + msgs.arg(version) + ")"
+		case "en":
+			return "You're up to date (v" + version + ")"
+		}
+	}
+}
+
+// SettingsUpdateFoundTitle says "发现新版本"
+// in the language the app shows under cx.
+func SettingsUpdateFoundTitle(cx *core.Scope) string {
+	return textFor(cx, textSettingsUpdateFoundTitle)
+}
+
+// SettingsUpdateFoundTitle is the package's SettingsUpdateFoundTitle in the language of msgs.
+func (msgs Messages) SettingsUpdateFoundTitle() string {
+	return msgs.text(textSettingsUpdateFoundTitle)
+}
+
+// SettingsUpdateFoundMessage says "检测到新版本 v{version}（当前 v{current}），将自动校验 Ed25519 签名并原地升级。"
+// in the language the app shows under cx.
+func SettingsUpdateFoundMessage(cx *core.Scope, version string, current string) string {
+	return For(cx).SettingsUpdateFoundMessage(version, current)
+}
+
+// SettingsUpdateFoundMessage is the package's SettingsUpdateFoundMessage in the language of msgs.
+func (msgs Messages) SettingsUpdateFoundMessage(version string, current string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateFoundMessage(version, current))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsUpdateFoundMessage; f != nil {
+			return f(version, current)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "检测到新版本 v" + msgs.arg(version) + "（当前 v" + msgs.arg(current) + "），将自动校验 Ed25519 签名并原地升级。"
+		case "en":
+			return "v" + version + " is out (you have v" + current + "). Its Ed25519 signature is checked before it installs in place."
+		}
+	}
+}
+
+// SettingsUpdateNow says "立即更新"
+// in the language the app shows under cx.
+func SettingsUpdateNow(cx *core.Scope) string { return textFor(cx, textSettingsUpdateNow) }
+
+// SettingsUpdateNow is the package's SettingsUpdateNow in the language of msgs.
+func (msgs Messages) SettingsUpdateNow() string { return msgs.text(textSettingsUpdateNow) }
+
+// SettingsUpdateLater says "稍后"
+// in the language the app shows under cx.
+func SettingsUpdateLater(cx *core.Scope) string { return textFor(cx, textSettingsUpdateLater) }
+
+// SettingsUpdateLater is the package's SettingsUpdateLater in the language of msgs.
+func (msgs Messages) SettingsUpdateLater() string { return msgs.text(textSettingsUpdateLater) }
+
+// SettingsUpdateDownloadingVersion says "正在下载 v{version}…"
+// in the language the app shows under cx.
+func SettingsUpdateDownloadingVersion(cx *core.Scope, version string) string {
+	return For(cx).SettingsUpdateDownloadingVersion(version)
+}
+
+// SettingsUpdateDownloadingVersion is the package's SettingsUpdateDownloadingVersion in the language of msgs.
+func (msgs Messages) SettingsUpdateDownloadingVersion(version string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateDownloadingVersion(version))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsUpdateDownloadingVersion; f != nil {
+			return f(version)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "正在下载 v" + msgs.arg(version) + "…"
+		case "en":
+			return "Downloading v" + version + "…"
+		}
+	}
+}
+
+// SettingsUpdateFailedTitle says "自动更新失败"
+// in the language the app shows under cx.
+func SettingsUpdateFailedTitle(cx *core.Scope) string {
+	return textFor(cx, textSettingsUpdateFailedTitle)
+}
+
+// SettingsUpdateFailedTitle is the package's SettingsUpdateFailedTitle in the language of msgs.
+func (msgs Messages) SettingsUpdateFailedTitle() string {
+	return msgs.text(textSettingsUpdateFailedTitle)
+}
+
+// SettingsUpdateFailedMessage says "无法直接安装更新（{error}），是否打开 Release 页面手动下载？"
+// in the language the app shows under cx.
+func SettingsUpdateFailedMessage(cx *core.Scope, error_ string) string {
+	return For(cx).SettingsUpdateFailedMessage(error_)
+}
+
+// SettingsUpdateFailedMessage is the package's SettingsUpdateFailedMessage in the language of msgs.
+func (msgs Messages) SettingsUpdateFailedMessage(error_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateFailedMessage(error_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsUpdateFailedMessage; f != nil {
+			return f(error_)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "无法直接安装更新（" + msgs.arg(error_) + "），是否打开 Release 页面手动下载？"
+		case "en":
+			return "Couldn't install the update (" + error_ + "). Open the Release page to download it yourself?"
+		}
+	}
+}
+
+// SettingsUpdateOpenRelease says "打开发布页"
+// in the language the app shows under cx.
+func SettingsUpdateOpenRelease(cx *core.Scope) string {
+	return textFor(cx, textSettingsUpdateOpenRelease)
+}
+
+// SettingsUpdateOpenRelease is the package's SettingsUpdateOpenRelease in the language of msgs.
+func (msgs Messages) SettingsUpdateOpenRelease() string {
+	return msgs.text(textSettingsUpdateOpenRelease)
+}
+
+// SettingsUpdateVerified says "已验证签名，正在拉起安装器…"
+// in the language the app shows under cx.
+func SettingsUpdateVerified(cx *core.Scope) string { return textFor(cx, textSettingsUpdateVerified) }
+
+// SettingsUpdateVerified is the package's SettingsUpdateVerified in the language of msgs.
+func (msgs Messages) SettingsUpdateVerified() string { return msgs.text(textSettingsUpdateVerified) }
+
+// SettingsUpdateBadKey says "更新公钥无效"
+// in the language the app shows under cx.
+func SettingsUpdateBadKey(cx *core.Scope) string { return textFor(cx, textSettingsUpdateBadKey) }
+
+// SettingsUpdateBadKey is the package's SettingsUpdateBadKey in the language of msgs.
+func (msgs Messages) SettingsUpdateBadKey() string { return msgs.text(textSettingsUpdateBadKey) }
+
+// SettingsUpdateNoSignature says "更新包缺少有效签名"
+// in the language the app shows under cx.
+func SettingsUpdateNoSignature(cx *core.Scope) string {
+	return textFor(cx, textSettingsUpdateNoSignature)
+}
+
+// SettingsUpdateNoSignature is the package's SettingsUpdateNoSignature in the language of msgs.
+func (msgs Messages) SettingsUpdateNoSignature() string {
+	return msgs.text(textSettingsUpdateNoSignature)
+}
+
+// SettingsUpdateBadURL says "更新包地址无效"
+// in the language the app shows under cx.
+func SettingsUpdateBadURL(cx *core.Scope) string { return textFor(cx, textSettingsUpdateBadURL) }
+
+// SettingsUpdateBadURL is the package's SettingsUpdateBadURL in the language of msgs.
+func (msgs Messages) SettingsUpdateBadURL() string { return msgs.text(textSettingsUpdateBadURL) }
+
+// SettingsUpdateDownloadFailed says "下载失败：{error}"
+// in the language the app shows under cx.
+func SettingsUpdateDownloadFailed(cx *core.Scope, error_ string) string {
+	return For(cx).SettingsUpdateDownloadFailed(error_)
+}
+
+// SettingsUpdateDownloadFailed is the package's SettingsUpdateDownloadFailed in the language of msgs.
+func (msgs Messages) SettingsUpdateDownloadFailed(error_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateDownloadFailed(error_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsUpdateDownloadFailed; f != nil {
+			return f(error_)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "下载失败：" + msgs.arg(error_)
+		case "en":
+			return "Download failed: " + error_
+		}
+	}
+}
+
+// SettingsUpdateDownloadHTTP says "下载失败（HTTP {status}）"
+// in the language the app shows under cx.
+func SettingsUpdateDownloadHTTP(cx *core.Scope, status int) string {
+	return For(cx).SettingsUpdateDownloadHTTP(status)
+}
+
+// SettingsUpdateDownloadHTTP is the package's SettingsUpdateDownloadHTTP in the language of msgs.
+func (msgs Messages) SettingsUpdateDownloadHTTP(status int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateDownloadHTTP(status))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsUpdateDownloadHTTP; f != nil {
+			return f(status)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "下载失败（HTTP " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(status))) + "）"
+		case "en":
+			return "Download failed (HTTP " + i18n.FormatNumber("en", float64(status)) + ")"
+		}
+	}
+}
+
+// SettingsUpdateDownloadInterrupted says "下载中断：{error}"
+// in the language the app shows under cx.
+func SettingsUpdateDownloadInterrupted(cx *core.Scope, error_ string) string {
+	return For(cx).SettingsUpdateDownloadInterrupted(error_)
+}
+
+// SettingsUpdateDownloadInterrupted is the package's SettingsUpdateDownloadInterrupted in the language of msgs.
+func (msgs Messages) SettingsUpdateDownloadInterrupted(error_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateDownloadInterrupted(error_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsUpdateDownloadInterrupted; f != nil {
+			return f(error_)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "下载中断：" + msgs.arg(error_)
+		case "en":
+			return "Download interrupted: " + error_
+		}
+	}
+}
+
+// SettingsUpdateSizeMismatch says "更新包大小不符：{got}，应为 {want}"
+// in the language the app shows under cx.
+//
+// got and want are sizes in bytes.
+func SettingsUpdateSizeMismatch(cx *core.Scope, got string, want string) string {
+	return For(cx).SettingsUpdateSizeMismatch(got, want)
+}
+
+// SettingsUpdateSizeMismatch is the package's SettingsUpdateSizeMismatch in the language of msgs.
+func (msgs Messages) SettingsUpdateSizeMismatch(got string, want string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateSizeMismatch(got, want))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SettingsUpdateSizeMismatch; f != nil {
+			return f(got, want)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "更新包大小不符：" + msgs.arg(got) + "，应为 " + msgs.arg(want)
+		case "en":
+			return "Update size is " + got + ", expected " + want
+		}
+	}
+}
+
+// SettingsUpdateHashFailed says "更新包 SHA-256 校验失败"
+// in the language the app shows under cx.
+func SettingsUpdateHashFailed(cx *core.Scope) string {
+	return textFor(cx, textSettingsUpdateHashFailed)
+}
+
+// SettingsUpdateHashFailed is the package's SettingsUpdateHashFailed in the language of msgs.
+func (msgs Messages) SettingsUpdateHashFailed() string {
+	return msgs.text(textSettingsUpdateHashFailed)
+}
+
+// SettingsUpdateSignatureFailed says "更新包签名校验失败"
+// in the language the app shows under cx.
+func SettingsUpdateSignatureFailed(cx *core.Scope) string {
+	return textFor(cx, textSettingsUpdateSignatureFailed)
+}
+
+// SettingsUpdateSignatureFailed is the package's SettingsUpdateSignatureFailed in the language of msgs.
+func (msgs Messages) SettingsUpdateSignatureFailed() string {
+	return msgs.text(textSettingsUpdateSignatureFailed)
+}
+
+// SettingsPresetPaperDesc says "纸墨暖调护眼"
+// in the language the app shows under cx.
+func SettingsPresetPaperDesc(cx *core.Scope) string { return textFor(cx, textSettingsPresetPaperDesc) }
+
+// SettingsPresetPaperDesc is the package's SettingsPresetPaperDesc in the language of msgs.
+func (msgs Messages) SettingsPresetPaperDesc() string { return msgs.text(textSettingsPresetPaperDesc) }
+
+// SettingsPresetNordicDesc says "北欧蓝灰冷静"
+// in the language the app shows under cx.
+func SettingsPresetNordicDesc(cx *core.Scope) string {
+	return textFor(cx, textSettingsPresetNordicDesc)
+}
+
+// SettingsPresetNordicDesc is the package's SettingsPresetNordicDesc in the language of msgs.
+func (msgs Messages) SettingsPresetNordicDesc() string {
+	return msgs.text(textSettingsPresetNordicDesc)
+}
+
+// SettingsPresetEmeraldDesc says "翠绿极客工坊"
+// in the language the app shows under cx.
+func SettingsPresetEmeraldDesc(cx *core.Scope) string {
+	return textFor(cx, textSettingsPresetEmeraldDesc)
+}
+
+// SettingsPresetEmeraldDesc is the package's SettingsPresetEmeraldDesc in the language of msgs.
+func (msgs Messages) SettingsPresetEmeraldDesc() string {
+	return msgs.text(textSettingsPresetEmeraldDesc)
+}
+
+// SettingsPresetStudioDesc says "纯石墨极简"
+// in the language the app shows under cx.
+func SettingsPresetStudioDesc(cx *core.Scope) string {
+	return textFor(cx, textSettingsPresetStudioDesc)
+}
+
+// SettingsPresetStudioDesc is the package's SettingsPresetStudioDesc in the language of msgs.
+func (msgs Messages) SettingsPresetStudioDesc() string {
+	return msgs.text(textSettingsPresetStudioDesc)
+}
+
+// SettingsBodyFontSerif says "衬线书卷 · Serif"
+// in the language the app shows under cx.
+func SettingsBodyFontSerif(cx *core.Scope) string { return textFor(cx, textSettingsBodyFontSerif) }
+
+// SettingsBodyFontSerif is the package's SettingsBodyFontSerif in the language of msgs.
+func (msgs Messages) SettingsBodyFontSerif() string { return msgs.text(textSettingsBodyFontSerif) }
+
+// SettingsBodyFontMono says "全站等宽 · Mono"
+// in the language the app shows under cx.
+func SettingsBodyFontMono(cx *core.Scope) string { return textFor(cx, textSettingsBodyFontMono) }
+
+// SettingsBodyFontMono is the package's SettingsBodyFontMono in the language of msgs.
+func (msgs Messages) SettingsBodyFontMono() string { return msgs.text(textSettingsBodyFontMono) }
+
+// SettingsBodyFontSans says "系统默认 · Sans"
+// in the language the app shows under cx.
+func SettingsBodyFontSans(cx *core.Scope) string { return textFor(cx, textSettingsBodyFontSans) }
+
+// SettingsBodyFontSans is the package's SettingsBodyFontSans in the language of msgs.
+func (msgs Messages) SettingsBodyFontSans() string { return msgs.text(textSettingsBodyFontSans) }
+
+// SettingsBodyFontSerifDesc says "长篇 Agent 汇报与方案阅读更舒缓护眼"
+// in the language the app shows under cx.
+func SettingsBodyFontSerifDesc(cx *core.Scope) string {
+	return textFor(cx, textSettingsBodyFontSerifDesc)
+}
+
+// SettingsBodyFontSerifDesc is the package's SettingsBodyFontSerifDesc in the language of msgs.
+func (msgs Messages) SettingsBodyFontSerifDesc() string {
+	return msgs.text(textSettingsBodyFontSerifDesc)
+}
+
+// SettingsBodyFontMonoDesc says "标题与正文全等宽对齐的极客工作台"
+// in the language the app shows under cx.
+func SettingsBodyFontMonoDesc(cx *core.Scope) string {
+	return textFor(cx, textSettingsBodyFontMonoDesc)
+}
+
+// SettingsBodyFontMonoDesc is the package's SettingsBodyFontMonoDesc in the language of msgs.
+func (msgs Messages) SettingsBodyFontMonoDesc() string {
+	return msgs.text(textSettingsBodyFontMonoDesc)
+}
+
+// SettingsBodyFontSansDesc says "清晰锐利，贴合系统原生阅读质感"
+// in the language the app shows under cx.
+func SettingsBodyFontSansDesc(cx *core.Scope) string {
+	return textFor(cx, textSettingsBodyFontSansDesc)
+}
+
+// SettingsBodyFontSansDesc is the package's SettingsBodyFontSansDesc in the language of msgs.
+func (msgs Messages) SettingsBodyFontSansDesc() string {
+	return msgs.text(textSettingsBodyFontSansDesc)
+}
+
+// SettingsMonoFontSystem says "系统等宽"
+// in the language the app shows under cx.
+func SettingsMonoFontSystem(cx *core.Scope) string { return textFor(cx, textSettingsMonoFontSystem) }
+
+// SettingsMonoFontSystem is the package's SettingsMonoFontSystem in the language of msgs.
+func (msgs Messages) SettingsMonoFontSystem() string { return msgs.text(textSettingsMonoFontSystem) }
+
+// SettingsMonoFontFiraCodeDesc says "内置 · 经典编程等宽，操作符与符号辨识度高"
+// in the language the app shows under cx.
+func SettingsMonoFontFiraCodeDesc(cx *core.Scope) string {
+	return textFor(cx, textSettingsMonoFontFiraCodeDesc)
+}
+
+// SettingsMonoFontFiraCodeDesc is the package's SettingsMonoFontFiraCodeDesc in the language of msgs.
+func (msgs Messages) SettingsMonoFontFiraCodeDesc() string {
+	return msgs.text(textSettingsMonoFontFiraCodeDesc)
+}
+
+// SettingsMonoFontIBMPlexDesc says "内置 · 工业几何感，紧凑行距下极清晰"
+// in the language the app shows under cx.
+func SettingsMonoFontIBMPlexDesc(cx *core.Scope) string {
+	return textFor(cx, textSettingsMonoFontIBMPlexDesc)
+}
+
+// SettingsMonoFontIBMPlexDesc is the package's SettingsMonoFontIBMPlexDesc in the language of msgs.
+func (msgs Messages) SettingsMonoFontIBMPlexDesc() string {
+	return msgs.text(textSettingsMonoFontIBMPlexDesc)
+}
+
+// SettingsMonoFontSystemDesc says "设备原生等宽字体，零额外开销"
+// in the language the app shows under cx.
+func SettingsMonoFontSystemDesc(cx *core.Scope) string {
+	return textFor(cx, textSettingsMonoFontSystemDesc)
+}
+
+// SettingsMonoFontSystemDesc is the package's SettingsMonoFontSystemDesc in the language of msgs.
+func (msgs Messages) SettingsMonoFontSystemDesc() string {
+	return msgs.text(textSettingsMonoFontSystemDesc)
+}
+
+// SettingsMonoFontJetBrainsDesc says "内置 · 含 Nerd 终端图标与高辨识字符"
+// in the language the app shows under cx.
+func SettingsMonoFontJetBrainsDesc(cx *core.Scope) string {
+	return textFor(cx, textSettingsMonoFontJetBrainsDesc)
+}
+
+// SettingsMonoFontJetBrainsDesc is the package's SettingsMonoFontJetBrainsDesc in the language of msgs.
+func (msgs Messages) SettingsMonoFontJetBrainsDesc() string {
+	return msgs.text(textSettingsMonoFontJetBrainsDesc)
+}
+
+// SettingsTokenSameAsLight says "同左"
+// in the language the app shows under cx.
+//
+// In the design tokens list, the dark value is the same as the light one beside it.
+func SettingsTokenSameAsLight(cx *core.Scope) string {
+	return textFor(cx, textSettingsTokenSameAsLight)
+}
+
+// SettingsTokenSameAsLight is the package's SettingsTokenSameAsLight in the language of msgs.
+func (msgs Messages) SettingsTokenSameAsLight() string {
+	return msgs.text(textSettingsTokenSameAsLight)
+}
+
+// SettingsTokenUseBg says "页面底色（纯石墨浅灰 / 深石墨）"
+// in the language the app shows under cx.
+func SettingsTokenUseBg(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseBg) }
+
+// SettingsTokenUseBg is the package's SettingsTokenUseBg in the language of msgs.
+func (msgs Messages) SettingsTokenUseBg() string { return msgs.text(textSettingsTokenUseBg) }
+
+// SettingsTokenUseSurface says "分组白卡、顶栏、抽屉主表面"
+// in the language the app shows under cx.
+func SettingsTokenUseSurface(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseSurface) }
+
+// SettingsTokenUseSurface is the package's SettingsTokenUseSurface in the language of msgs.
+func (msgs Messages) SettingsTokenUseSurface() string { return msgs.text(textSettingsTokenUseSurface) }
+
+// SettingsTokenUseSurfaceRaised says "次级按钮、输入框、用户气泡、键帽"
+// in the language the app shows under cx.
+func SettingsTokenUseSurfaceRaised(cx *core.Scope) string {
+	return textFor(cx, textSettingsTokenUseSurfaceRaised)
+}
+
+// SettingsTokenUseSurfaceRaised is the package's SettingsTokenUseSurfaceRaised in the language of msgs.
+func (msgs Messages) SettingsTokenUseSurfaceRaised() string {
+	return msgs.text(textSettingsTokenUseSurfaceRaised)
+}
+
+// SettingsTokenUseFill says "空闲圆点、禁用态、拖拽手柄"
+// in the language the app shows under cx.
+func SettingsTokenUseFill(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseFill) }
+
+// SettingsTokenUseFill is the package's SettingsTokenUseFill in the language of msgs.
+func (msgs Messages) SettingsTokenUseFill() string { return msgs.text(textSettingsTokenUseFill) }
+
+// SettingsTokenUseSeparator says "分组内 0.5px 内缩线与顶栏细线"
+// in the language the app shows under cx.
+func SettingsTokenUseSeparator(cx *core.Scope) string {
+	return textFor(cx, textSettingsTokenUseSeparator)
+}
+
+// SettingsTokenUseSeparator is the package's SettingsTokenUseSeparator in the language of msgs.
+func (msgs Messages) SettingsTokenUseSeparator() string {
+	return msgs.text(textSettingsTokenUseSeparator)
+}
+
+// SettingsTokenUseBorder says "输入框、气泡与暗色卡片边界线"
+// in the language the app shows under cx.
+func SettingsTokenUseBorder(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseBorder) }
+
+// SettingsTokenUseBorder is the package's SettingsTokenUseBorder in the language of msgs.
+func (msgs Messages) SettingsTokenUseBorder() string { return msgs.text(textSettingsTokenUseBorder) }
+
+// SettingsTokenUseGlass says "悬浮底栏与 Chat 悬浮输入器背景"
+// in the language the app shows under cx.
+func SettingsTokenUseGlass(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseGlass) }
+
+// SettingsTokenUseGlass is the package's SettingsTokenUseGlass in the language of msgs.
+func (msgs Messages) SettingsTokenUseGlass() string { return msgs.text(textSettingsTokenUseGlass) }
+
+// SettingsTokenUseGlassBorder says "悬浮底栏与输入器外描边"
+// in the language the app shows under cx.
+func SettingsTokenUseGlassBorder(cx *core.Scope) string {
+	return textFor(cx, textSettingsTokenUseGlassBorder)
+}
+
+// SettingsTokenUseGlassBorder is the package's SettingsTokenUseGlassBorder in the language of msgs.
+func (msgs Messages) SettingsTokenUseGlassBorder() string {
+	return msgs.text(textSettingsTokenUseGlassBorder)
+}
+
+// SettingsTokenUseOverlay says "底部抽屉遮罩层"
+// in the language the app shows under cx.
+func SettingsTokenUseOverlay(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseOverlay) }
+
+// SettingsTokenUseOverlay is the package's SettingsTokenUseOverlay in the language of msgs.
+func (msgs Messages) SettingsTokenUseOverlay() string { return msgs.text(textSettingsTokenUseOverlay) }
+
+// SettingsTokenUseText says "主标题、会话名、正文"
+// in the language the app shows under cx.
+func SettingsTokenUseText(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseText) }
+
+// SettingsTokenUseText is the package's SettingsTokenUseText in the language of msgs.
+func (msgs Messages) SettingsTokenUseText() string { return msgs.text(textSettingsTokenUseText) }
+
+// SettingsTokenUseTextSecondary says "状态摘要、次要说明、工具参数"
+// in the language the app shows under cx.
+func SettingsTokenUseTextSecondary(cx *core.Scope) string {
+	return textFor(cx, textSettingsTokenUseTextSecondary)
+}
+
+// SettingsTokenUseTextSecondary is the package's SettingsTokenUseTextSecondary in the language of msgs.
+func (msgs Messages) SettingsTokenUseTextSecondary() string {
+	return msgs.text(textSettingsTokenUseTextSecondary)
+}
+
+// SettingsTokenUseTextMuted says "分区标题、主机名、路径与时间"
+// in the language the app shows under cx.
+func SettingsTokenUseTextMuted(cx *core.Scope) string {
+	return textFor(cx, textSettingsTokenUseTextMuted)
+}
+
+// SettingsTokenUseTextMuted is the package's SettingsTokenUseTextMuted in the language of msgs.
+func (msgs Messages) SettingsTokenUseTextMuted() string {
+	return msgs.text(textSettingsTokenUseTextMuted)
+}
+
+// SettingsTokenUseAccent says "主操作按钮、选中胶囊与发送/停止圆键"
+// in the language the app shows under cx.
+func SettingsTokenUseAccent(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseAccent) }
+
+// SettingsTokenUseAccent is the package's SettingsTokenUseAccent in the language of msgs.
+func (msgs Messages) SettingsTokenUseAccent() string { return msgs.text(textSettingsTokenUseAccent) }
+
+// SettingsTokenUseAccentFg says "主按钮内文字与图标"
+// in the language the app shows under cx.
+func SettingsTokenUseAccentFg(cx *core.Scope) string {
+	return textFor(cx, textSettingsTokenUseAccentFg)
+}
+
+// SettingsTokenUseAccentFg is the package's SettingsTokenUseAccentFg in the language of msgs.
+func (msgs Messages) SettingsTokenUseAccentFg() string {
+	return msgs.text(textSettingsTokenUseAccentFg)
+}
+
+// SettingsTokenUseAccentSoft says "激活 Tab / 列表选中行背景"
+// in the language the app shows under cx.
+func SettingsTokenUseAccentSoft(cx *core.Scope) string {
+	return textFor(cx, textSettingsTokenUseAccentSoft)
+}
+
+// SettingsTokenUseAccentSoft is the package's SettingsTokenUseAccentSoft in the language of msgs.
+func (msgs Messages) SettingsTokenUseAccentSoft() string {
+	return msgs.text(textSettingsTokenUseAccentSoft)
+}
+
+// SettingsTokenUseRunning says "运行中 / 实例在线唯一翡翠绿"
+// in the language the app shows under cx.
+func SettingsTokenUseRunning(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseRunning) }
+
+// SettingsTokenUseRunning is the package's SettingsTokenUseRunning in the language of msgs.
+func (msgs Messages) SettingsTokenUseRunning() string { return msgs.text(textSettingsTokenUseRunning) }
+
+// SettingsTokenUseWarn says "需要你 / 权限审批 / 等待回答"
+// in the language the app shows under cx.
+func SettingsTokenUseWarn(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseWarn) }
+
+// SettingsTokenUseWarn is the package's SettingsTokenUseWarn in the language of msgs.
+func (msgs Messages) SettingsTokenUseWarn() string { return msgs.text(textSettingsTokenUseWarn) }
+
+// SettingsTokenUseDanger says "报错、断连告警、拒绝与终止"
+// in the language the app shows under cx.
+func SettingsTokenUseDanger(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseDanger) }
+
+// SettingsTokenUseDanger is the package's SettingsTokenUseDanger in the language of msgs.
+func (msgs Messages) SettingsTokenUseDanger() string { return msgs.text(textSettingsTokenUseDanger) }
+
+// SettingsTokenUseVTBg says "VT 终端默认画布底色"
+// in the language the app shows under cx.
+func SettingsTokenUseVTBg(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseVTBg) }
+
+// SettingsTokenUseVTBg is the package's SettingsTokenUseVTBg in the language of msgs.
+func (msgs Messages) SettingsTokenUseVTBg() string { return msgs.text(textSettingsTokenUseVTBg) }
+
+// SettingsTokenUseVTFg says "VT 终端前景文字"
+// in the language the app shows under cx.
+func SettingsTokenUseVTFg(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseVTFg) }
+
+// SettingsTokenUseVTFg is the package's SettingsTokenUseVTFg in the language of msgs.
+func (msgs Messages) SettingsTokenUseVTFg() string { return msgs.text(textSettingsTokenUseVTFg) }
+
+// SettingsTokenUseVTAccent says "VT 终端绿色与光标强调"
+// in the language the app shows under cx.
+func SettingsTokenUseVTAccent(cx *core.Scope) string {
+	return textFor(cx, textSettingsTokenUseVTAccent)
+}
+
+// SettingsTokenUseVTAccent is the package's SettingsTokenUseVTAccent in the language of msgs.
+func (msgs Messages) SettingsTokenUseVTAccent() string {
+	return msgs.text(textSettingsTokenUseVTAccent)
+}
+
+// SettingsTokenUseTypeScale says "6 级字阶（用户气泡与 AI 回复统一 15px）"
+// in the language the app shows under cx.
+func SettingsTokenUseTypeScale(cx *core.Scope) string {
+	return textFor(cx, textSettingsTokenUseTypeScale)
+}
+
+// SettingsTokenUseTypeScale is the package's SettingsTokenUseTypeScale in the language of msgs.
+func (msgs Messages) SettingsTokenUseTypeScale() string {
+	return msgs.text(textSettingsTokenUseTypeScale)
+}
+
+// SettingsTokenUseSpaceGrid says "严格 4px 间距网格（页边距 16，组间距 18）"
+// in the language the app shows under cx.
+func SettingsTokenUseSpaceGrid(cx *core.Scope) string {
+	return textFor(cx, textSettingsTokenUseSpaceGrid)
+}
+
+// SettingsTokenUseSpaceGrid is the package's SettingsTokenUseSpaceGrid in the language of msgs.
+func (msgs Messages) SettingsTokenUseSpaceGrid() string {
+	return msgs.text(textSettingsTokenUseSpaceGrid)
+}
+
+// SettingsTokenUseRadius says "嵌套圆角（键帽 / 控件 / 分组卡 / 抽屉 / 胶囊）"
+// in the language the app shows under cx.
+func SettingsTokenUseRadius(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseRadius) }
+
+// SettingsTokenUseRadius is the package's SettingsTokenUseRadius in the language of msgs.
+func (msgs Messages) SettingsTokenUseRadius() string { return msgs.text(textSettingsTokenUseRadius) }
+
+// SettingsTokenUseSize says "触控 / 键帽 / 顶栏 / 底栏&Rail / 侧栏 / 桌面Chat限宽"
+// in the language the app shows under cx.
+func SettingsTokenUseSize(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseSize) }
+
+// SettingsTokenUseSize is the package's SettingsTokenUseSize in the language of msgs.
+func (msgs Messages) SettingsTokenUseSize() string { return msgs.text(textSettingsTokenUseSize) }
+
+// SettingsTokenUseMotion says "按压缩放 0.97 + 120fps Spring 预设"
+// in the language the app shows under cx.
+func SettingsTokenUseMotion(cx *core.Scope) string { return textFor(cx, textSettingsTokenUseMotion) }
+
+// SettingsTokenUseMotion is the package's SettingsTokenUseMotion in the language of msgs.
+func (msgs Messages) SettingsTokenUseMotion() string { return msgs.text(textSettingsTokenUseMotion) }
+
+// HomeSettings says "设置"
+// in the language the app shows under cx.
+func HomeSettings(cx *core.Scope) string { return textFor(cx, textHomeSettings) }
+
+// HomeSettings is the package's HomeSettings in the language of msgs.
+func (msgs Messages) HomeSettings() string { return msgs.text(textHomeSettings) }
+
+// HomeRefresh says "刷新"
+// in the language the app shows under cx.
+func HomeRefresh(cx *core.Scope) string { return textFor(cx, textHomeRefresh) }
+
+// HomeRefresh is the package's HomeRefresh in the language of msgs.
+func (msgs Messages) HomeRefresh() string { return msgs.text(textHomeRefresh) }
+
+// HomeNewSession says "新建会话"
+// in the language the app shows under cx.
+func HomeNewSession(cx *core.Scope) string { return textFor(cx, textHomeNewSession) }
+
+// HomeNewSession is the package's HomeNewSession in the language of msgs.
+func (msgs Messages) HomeNewSession() string { return msgs.text(textHomeNewSession) }
+
+// HomeNextPage says "下一页"
+// in the language the app shows under cx.
+func HomeNextPage(cx *core.Scope) string { return textFor(cx, textHomeNextPage) }
+
+// HomeNextPage is the package's HomeNextPage in the language of msgs.
+func (msgs Messages) HomeNextPage() string { return msgs.text(textHomeNextPage) }
+
+// HomePrevPage says "上一页"
+// in the language the app shows under cx.
+func HomePrevPage(cx *core.Scope) string { return textFor(cx, textHomePrevPage) }
+
+// HomePrevPage is the package's HomePrevPage in the language of msgs.
+func (msgs Messages) HomePrevPage() string { return msgs.text(textHomePrevPage) }
+
+// HomeModel says "模型"
+// in the language the app shows under cx.
+func HomeModel(cx *core.Scope) string { return textFor(cx, textHomeModel) }
+
+// HomeModel is the package's HomeModel in the language of msgs.
+func (msgs Messages) HomeModel() string { return msgs.text(textHomeModel) }
+
+// HomeEffort says "思考强度"
+// in the language the app shows under cx.
+//
+// The agent's reasoning effort setting (as in Claude/Codex 'effort').
+func HomeEffort(cx *core.Scope) string { return textFor(cx, textHomeEffort) }
+
+// HomeEffort is the package's HomeEffort in the language of msgs.
+func (msgs Messages) HomeEffort() string { return msgs.text(textHomeEffort) }
+
+// HomeInstAddManual says "手动添加实例"
+// in the language the app shows under cx.
+func HomeInstAddManual(cx *core.Scope) string { return textFor(cx, textHomeInstAddManual) }
+
+// HomeInstAddManual is the package's HomeInstAddManual in the language of msgs.
+func (msgs Messages) HomeInstAddManual() string { return msgs.text(textHomeInstAddManual) }
+
+// HomeInstTitle says "实例"
+// in the language the app shows under cx.
+func HomeInstTitle(cx *core.Scope) string { return textFor(cx, textHomeInstTitle) }
+
+// HomeInstTitle is the package's HomeInstTitle in the language of msgs.
+func (msgs Messages) HomeInstTitle() string { return msgs.text(textHomeInstTitle) }
+
+// HomeInstEmptyTitle says "尚未添加任何 herdr-core 实例"
+// in the language the app shows under cx.
+func HomeInstEmptyTitle(cx *core.Scope) string { return textFor(cx, textHomeInstEmptyTitle) }
+
+// HomeInstEmptyTitle is the package's HomeInstEmptyTitle in the language of msgs.
+func (msgs Messages) HomeInstEmptyTitle() string { return msgs.text(textHomeInstEmptyTitle) }
+
+// HomeInstEmptyBody says "填写 SSH 主机信息，即可同时连接多台独立运行的开发机。"
+// in the language the app shows under cx.
+func HomeInstEmptyBody(cx *core.Scope) string { return textFor(cx, textHomeInstEmptyBody) }
+
+// HomeInstEmptyBody is the package's HomeInstEmptyBody in the language of msgs.
+func (msgs Messages) HomeInstEmptyBody() string { return msgs.text(textHomeInstEmptyBody) }
+
+// HomeInstEmptyAdd says "添加第一台机器"
+// in the language the app shows under cx.
+func HomeInstEmptyAdd(cx *core.Scope) string { return textFor(cx, textHomeInstEmptyAdd) }
+
+// HomeInstEmptyAdd is the package's HomeInstEmptyAdd in the language of msgs.
+func (msgs Messages) HomeInstEmptyAdd() string { return msgs.text(textHomeInstEmptyAdd) }
+
+// HomeInstConnecting says "连接中"
+// in the language the app shows under cx.
+func HomeInstConnecting(cx *core.Scope) string { return textFor(cx, textHomeInstConnecting) }
+
+// HomeInstConnecting is the package's HomeInstConnecting in the language of msgs.
+func (msgs Messages) HomeInstConnecting() string { return msgs.text(textHomeInstConnecting) }
+
+// HomeInstLatencySessions says "{ms}ms · {n, plural, other {# 会话}}"
+// in the language the app shows under cx.
+func HomeInstLatencySessions(cx *core.Scope, ms int, n int) string {
+	return For(cx).HomeInstLatencySessions(ms, n)
+}
+
+// HomeInstLatencySessions is the package's HomeInstLatencySessions in the language of msgs.
+func (msgs Messages) HomeInstLatencySessions(ms int, n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInstLatencySessions(ms, n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeInstLatencySessions; f != nil {
+			return f(ms, n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(ms))))
+			b.WriteString("ms · ")
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 会话")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			b.WriteString(i18n.FormatNumber("en", float64(ms)))
+			b.WriteString("ms · ")
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" session")
+			default:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" sessions")
+			}
+			return b.String()
+		}
+	}
+}
+
+// HomeInstOnlineSessions says "在线 · {n, plural, other {# 会话}}"
+// in the language the app shows under cx.
+func HomeInstOnlineSessions(cx *core.Scope, n int) string { return For(cx).HomeInstOnlineSessions(n) }
+
+// HomeInstOnlineSessions is the package's HomeInstOnlineSessions in the language of msgs.
+func (msgs Messages) HomeInstOnlineSessions(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInstOnlineSessions(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeInstOnlineSessions; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			b.WriteString("在线 · ")
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 会话")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			b.WriteString("Online · ")
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" session")
+			default:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" sessions")
+			}
+			return b.String()
+		}
+	}
+}
+
+// HomeInstConnectingEllipsis says "连接中…"
+// in the language the app shows under cx.
+func HomeInstConnectingEllipsis(cx *core.Scope) string {
+	return textFor(cx, textHomeInstConnectingEllipsis)
+}
+
+// HomeInstConnectingEllipsis is the package's HomeInstConnectingEllipsis in the language of msgs.
+func (msgs Messages) HomeInstConnectingEllipsis() string {
+	return msgs.text(textHomeInstConnectingEllipsis)
+}
+
+// HomeInstOffline says "离线"
+// in the language the app shows under cx.
+func HomeInstOffline(cx *core.Scope) string { return textFor(cx, textHomeInstOffline) }
+
+// HomeInstOffline is the package's HomeInstOffline in the language of msgs.
+func (msgs Messages) HomeInstOffline() string { return msgs.text(textHomeInstOffline) }
+
+// HomeInstFederation says "联邦 +{n}"
+// in the language the app shows under cx.
+//
+// How many more machines this instance relays (federation).
+func HomeInstFederation(cx *core.Scope, n int) string { return For(cx).HomeInstFederation(n) }
+
+// HomeInstFederation is the package's HomeInstFederation in the language of msgs.
+func (msgs Messages) HomeInstFederation(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInstFederation(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeInstFederation; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "联邦 +" + msgs.arg(i18n.FormatNumber("zh-Hans", float64(n)))
+		case "en":
+			return "Federated +" + i18n.FormatNumber("en", float64(n))
+		}
+	}
+}
+
+// HomeInstKeepConnected says "保持连接"
+// in the language the app shows under cx.
+func HomeInstKeepConnected(cx *core.Scope) string { return textFor(cx, textHomeInstKeepConnected) }
+
+// HomeInstKeepConnected is the package's HomeInstKeepConnected in the language of msgs.
+func (msgs Messages) HomeInstKeepConnected() string { return msgs.text(textHomeInstKeepConnected) }
+
+// HomeInstKeepOnSub says "关闭后不再直连或经中转连它，也不经它中转"
+// in the language the app shows under cx.
+func HomeInstKeepOnSub(cx *core.Scope) string { return textFor(cx, textHomeInstKeepOnSub) }
+
+// HomeInstKeepOnSub is the package's HomeInstKeepOnSub in the language of msgs.
+func (msgs Messages) HomeInstKeepOnSub() string { return msgs.text(textHomeInstKeepOnSub) }
+
+// HomeInstKeepOffSub says "打开后重新连上它"
+// in the language the app shows under cx.
+func HomeInstKeepOffSub(cx *core.Scope) string { return textFor(cx, textHomeInstKeepOffSub) }
+
+// HomeInstKeepOffSub is the package's HomeInstKeepOffSub in the language of msgs.
+func (msgs Messages) HomeInstKeepOffSub() string { return msgs.text(textHomeInstKeepOffSub) }
+
+// HomeInstReconnect says "重连"
+// in the language the app shows under cx.
+func HomeInstReconnect(cx *core.Scope) string { return textFor(cx, textHomeInstReconnect) }
+
+// HomeInstReconnect is the package's HomeInstReconnect in the language of msgs.
+func (msgs Messages) HomeInstReconnect() string { return msgs.text(textHomeInstReconnect) }
+
+// HomeInstDeleteTitle says "删除「{name}」？"
+// in the language the app shows under cx.
+func HomeInstDeleteTitle(cx *core.Scope, name string) string {
+	return For(cx).HomeInstDeleteTitle(name)
+}
+
+// HomeInstDeleteTitle is the package's HomeInstDeleteTitle in the language of msgs.
+func (msgs Messages) HomeInstDeleteTitle(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInstDeleteTitle(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeInstDeleteTitle; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "删除「" + msgs.arg(name) + "」？"
+		case "en":
+			return "Delete “" + name + "”?"
+		}
+	}
+}
+
+// HomeInstDeleteMessage says "这台设备上保存的地址、用户名、密码和私钥会一起删掉，之后要重新填写。机器上正在运行的会话不受影响。"
+// in the language the app shows under cx.
+func HomeInstDeleteMessage(cx *core.Scope) string { return textFor(cx, textHomeInstDeleteMessage) }
+
+// HomeInstDeleteMessage is the package's HomeInstDeleteMessage in the language of msgs.
+func (msgs Messages) HomeInstDeleteMessage() string { return msgs.text(textHomeInstDeleteMessage) }
+
+// HomeInstPausedSub says "已暂时断开 · {where}"
+// in the language the app shows under cx.
+func HomeInstPausedSub(cx *core.Scope, where string) string { return For(cx).HomeInstPausedSub(where) }
+
+// HomeInstPausedSub is the package's HomeInstPausedSub in the language of msgs.
+func (msgs Messages) HomeInstPausedSub(where string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInstPausedSub(where))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeInstPausedSub; f != nil {
+			return f(where)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "已暂时断开 · " + msgs.arg(where)
+		case "en":
+			return "Paused · " + where
+		}
+	}
+}
+
+// HomeFormFailNoTarget says "失败：请先填写主机地址。"
+// in the language the app shows under cx.
+func HomeFormFailNoTarget(cx *core.Scope) string { return textFor(cx, textHomeFormFailNoTarget) }
+
+// HomeFormFailNoTarget is the package's HomeFormFailNoTarget in the language of msgs.
+func (msgs Messages) HomeFormFailNoTarget() string { return msgs.text(textHomeFormFailNoTarget) }
+
+// HomeFormFailEmptyTarget says "失败：主机地址不能为空。"
+// in the language the app shows under cx.
+func HomeFormFailEmptyTarget(cx *core.Scope) string { return textFor(cx, textHomeFormFailEmptyTarget) }
+
+// HomeFormFailEmptyTarget is the package's HomeFormFailEmptyTarget in the language of msgs.
+func (msgs Messages) HomeFormFailEmptyTarget() string { return msgs.text(textHomeFormFailEmptyTarget) }
+
+// HomeFormTestingStatus says "正在通过 SSH 连接并校验 herdr-core…"
+// in the language the app shows under cx.
+func HomeFormTestingStatus(cx *core.Scope) string { return textFor(cx, textHomeFormTestingStatus) }
+
+// HomeFormTestingStatus is the package's HomeFormTestingStatus in the language of msgs.
+func (msgs Messages) HomeFormTestingStatus() string { return msgs.text(textHomeFormTestingStatus) }
+
+// HomeFormFailed says "失败：{reason}"
+// in the language the app shows under cx.
+func HomeFormFailed(cx *core.Scope, reason string) string { return For(cx).HomeFormFailed(reason) }
+
+// HomeFormFailed is the package's HomeFormFailed in the language of msgs.
+func (msgs Messages) HomeFormFailed(reason string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFormFailed(reason))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeFormFailed; f != nil {
+			return f(reason)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "失败：" + msgs.arg(reason)
+		case "en":
+			return "Failed: " + reason
+		}
+	}
+}
+
+// HomeFormSuccess says "成功：已连上 {name}（{version}，{ms}ms）"
+// in the language the app shows under cx.
+func HomeFormSuccess(cx *core.Scope, ms int, name string, version string) string {
+	return For(cx).HomeFormSuccess(ms, name, version)
+}
+
+// HomeFormSuccess is the package's HomeFormSuccess in the language of msgs.
+func (msgs Messages) HomeFormSuccess(ms int, name string, version string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFormSuccess(ms, name, version))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeFormSuccess; f != nil {
+			return f(ms, name, version)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "成功：已连上 " + msgs.arg(name) + "（" + msgs.arg(version) + "，" + msgs.arg(i18n.FormatNumber("zh-Hans", float64(ms))) + "ms）"
+		case "en":
+			return "Success: connected to " + name + " (" + version + ", " + i18n.FormatNumber("en", float64(ms)) + "ms)"
+		}
+	}
+}
+
+// HomeFormAuthorizing says "正在经 {via} 授权这台手机…"
+// in the language the app shows under cx.
+func HomeFormAuthorizing(cx *core.Scope, via string) string { return For(cx).HomeFormAuthorizing(via) }
+
+// HomeFormAuthorizing is the package's HomeFormAuthorizing in the language of msgs.
+func (msgs Messages) HomeFormAuthorizing(via string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFormAuthorizing(via))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeFormAuthorizing; f != nil {
+			return f(via)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "正在经 " + msgs.arg(via) + " 授权这台手机…"
+		case "en":
+			return "Authorizing this phone via " + via + "…"
+		}
+	}
+}
+
+// HomeFormTitleAdd says "添加 SSH 实例"
+// in the language the app shows under cx.
+func HomeFormTitleAdd(cx *core.Scope) string { return textFor(cx, textHomeFormTitleAdd) }
+
+// HomeFormTitleAdd is the package's HomeFormTitleAdd in the language of msgs.
+func (msgs Messages) HomeFormTitleAdd() string { return msgs.text(textHomeFormTitleAdd) }
+
+// HomeFormTitleEdit says "编辑 SSH 实例"
+// in the language the app shows under cx.
+func HomeFormTitleEdit(cx *core.Scope) string { return textFor(cx, textHomeFormTitleEdit) }
+
+// HomeFormTitleEdit is the package's HomeFormTitleEdit in the language of msgs.
+func (msgs Messages) HomeFormTitleEdit() string { return msgs.text(textHomeFormTitleEdit) }
+
+// HomeFormLabel says "实例备注名"
+// in the language the app shows under cx.
+func HomeFormLabel(cx *core.Scope) string { return textFor(cx, textHomeFormLabel) }
+
+// HomeFormLabel is the package's HomeFormLabel in the language of msgs.
+func (msgs Messages) HomeFormLabel() string { return msgs.text(textHomeFormLabel) }
+
+// HomeFormLabelPlaceholder says "例如 mac-mini / kr-prod"
+// in the language the app shows under cx.
+func HomeFormLabelPlaceholder(cx *core.Scope) string {
+	return textFor(cx, textHomeFormLabelPlaceholder)
+}
+
+// HomeFormLabelPlaceholder is the package's HomeFormLabelPlaceholder in the language of msgs.
+func (msgs Messages) HomeFormLabelPlaceholder() string {
+	return msgs.text(textHomeFormLabelPlaceholder)
+}
+
+// HomeFormTarget says "主机地址（支持 Tailscale / 局域网 IP）"
+// in the language the app shows under cx.
+func HomeFormTarget(cx *core.Scope) string { return textFor(cx, textHomeFormTarget) }
+
+// HomeFormTarget is the package's HomeFormTarget in the language of msgs.
+func (msgs Messages) HomeFormTarget() string { return msgs.text(textHomeFormTarget) }
+
+// HomeFormAltTargets says "其他地址（可选：局域网、Tailscale 等，逗号分隔；同时试，走最快的）"
+// in the language the app shows under cx.
+func HomeFormAltTargets(cx *core.Scope) string { return textFor(cx, textHomeFormAltTargets) }
+
+// HomeFormAltTargets is the package's HomeFormAltTargets in the language of msgs.
+func (msgs Messages) HomeFormAltTargets() string { return msgs.text(textHomeFormAltTargets) }
+
+// HomeFormUser says "SSH 用户名"
+// in the language the app shows under cx.
+func HomeFormUser(cx *core.Scope) string { return textFor(cx, textHomeFormUser) }
+
+// HomeFormUser is the package's HomeFormUser in the language of msgs.
+func (msgs Messages) HomeFormUser() string { return msgs.text(textHomeFormUser) }
+
+// HomeFormUserPlaceholder says "root 或当前系统用户名"
+// in the language the app shows under cx.
+func HomeFormUserPlaceholder(cx *core.Scope) string { return textFor(cx, textHomeFormUserPlaceholder) }
+
+// HomeFormUserPlaceholder is the package's HomeFormUserPlaceholder in the language of msgs.
+func (msgs Messages) HomeFormUserPlaceholder() string { return msgs.text(textHomeFormUserPlaceholder) }
+
+// HomeFormUseLocalKey says "使用本机自动生成的 ed25519 密钥"
+// in the language the app shows under cx.
+func HomeFormUseLocalKey(cx *core.Scope) string { return textFor(cx, textHomeFormUseLocalKey) }
+
+// HomeFormUseLocalKey is the package's HomeFormUseLocalKey in the language of msgs.
+func (msgs Messages) HomeFormUseLocalKey() string { return msgs.text(textHomeFormUseLocalKey) }
+
+// HomeFormUseLocalKeyA11y says "使用本机 ed25519 密钥"
+// in the language the app shows under cx.
+func HomeFormUseLocalKeyA11y(cx *core.Scope) string { return textFor(cx, textHomeFormUseLocalKeyA11y) }
+
+// HomeFormUseLocalKeyA11y is the package's HomeFormUseLocalKeyA11y in the language of msgs.
+func (msgs Messages) HomeFormUseLocalKeyA11y() string { return msgs.text(textHomeFormUseLocalKeyA11y) }
+
+// HomeFormPassword says "SSH 密码（可选，存入系统加密钥匙串）"
+// in the language the app shows under cx.
+func HomeFormPassword(cx *core.Scope) string { return textFor(cx, textHomeFormPassword) }
+
+// HomeFormPassword is the package's HomeFormPassword in the language of msgs.
+func (msgs Messages) HomeFormPassword() string { return msgs.text(textHomeFormPassword) }
+
+// HomeFormPasswordPlaceholder says "留空则仅使用密钥认证"
+// in the language the app shows under cx.
+func HomeFormPasswordPlaceholder(cx *core.Scope) string {
+	return textFor(cx, textHomeFormPasswordPlaceholder)
+}
+
+// HomeFormPasswordPlaceholder is the package's HomeFormPasswordPlaceholder in the language of msgs.
+func (msgs Messages) HomeFormPasswordPlaceholder() string {
+	return msgs.text(textHomeFormPasswordPlaceholder)
+}
+
+// HomeFormPrivKey says "自定义 OpenSSH 私钥（可选，留空用本机密钥）"
+// in the language the app shows under cx.
+func HomeFormPrivKey(cx *core.Scope) string { return textFor(cx, textHomeFormPrivKey) }
+
+// HomeFormPrivKey is the package's HomeFormPrivKey in the language of msgs.
+func (msgs Messages) HomeFormPrivKey() string { return msgs.text(textHomeFormPrivKey) }
+
+// HomeFormFingerprint says "预置主机指纹（可选，TOFU 强校验）"
+// in the language the app shows under cx.
+func HomeFormFingerprint(cx *core.Scope) string { return textFor(cx, textHomeFormFingerprint) }
+
+// HomeFormFingerprint is the package's HomeFormFingerprint in the language of msgs.
+func (msgs Messages) HomeFormFingerprint() string { return msgs.text(textHomeFormFingerprint) }
+
+// HomeFormNoFingerprint says "没查到指纹，首次连接会直接记下对方的指纹。"
+// in the language the app shows under cx.
+func HomeFormNoFingerprint(cx *core.Scope) string { return textFor(cx, textHomeFormNoFingerprint) }
+
+// HomeFormNoFingerprint is the package's HomeFormNoFingerprint in the language of msgs.
+func (msgs Messages) HomeFormNoFingerprint() string { return msgs.text(textHomeFormNoFingerprint) }
+
+// HomeFormAuthorizeOn says "在 {machine} 上授权这台手机"
+// in the language the app shows under cx.
+func HomeFormAuthorizeOn(cx *core.Scope, machine string) string {
+	return For(cx).HomeFormAuthorizeOn(machine)
+}
+
+// HomeFormAuthorizeOn is the package's HomeFormAuthorizeOn in the language of msgs.
+func (msgs Messages) HomeFormAuthorizeOn(machine string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFormAuthorizeOn(machine))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeFormAuthorizeOn; f != nil {
+			return f(machine)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "在 " + msgs.arg(machine) + " 上授权这台手机"
+		case "en":
+			return "Authorize this phone on " + machine
+		}
+	}
+}
+
+// HomeFormAuthorizeTitle says "授权这台手机？"
+// in the language the app shows under cx.
+func HomeFormAuthorizeTitle(cx *core.Scope) string { return textFor(cx, textHomeFormAuthorizeTitle) }
+
+// HomeFormAuthorizeTitle is the package's HomeFormAuthorizeTitle in the language of msgs.
+func (msgs Messages) HomeFormAuthorizeTitle() string { return msgs.text(textHomeFormAuthorizeTitle) }
+
+// HomeFormAuthorizeBody says "会在 {machine} 的 ~/.ssh/authorized_keys 里加一行这台手机的公钥（已经有了就不重复加），借 {via} 的连接执行。"
+// in the language the app shows under cx.
+func HomeFormAuthorizeBody(cx *core.Scope, machine string, via string) string {
+	return For(cx).HomeFormAuthorizeBody(machine, via)
+}
+
+// HomeFormAuthorizeBody is the package's HomeFormAuthorizeBody in the language of msgs.
+func (msgs Messages) HomeFormAuthorizeBody(machine string, via string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFormAuthorizeBody(machine, via))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeFormAuthorizeBody; f != nil {
+			return f(machine, via)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "会在 " + msgs.arg(machine) + " 的 ~/.ssh/authorized_keys 里加一行这台手机的公钥（已经有了就不重复加），借 " + msgs.arg(via) + " 的连接执行。"
+		case "en":
+			return "Adds this phone's public key to ~/.ssh/authorized_keys on " + machine + " (only once), using the connection through " + via + "."
+		}
+	}
+}
+
+// HomeFormAuthorize says "授权"
+// in the language the app shows under cx.
+func HomeFormAuthorize(cx *core.Scope) string { return textFor(cx, textHomeFormAuthorize) }
+
+// HomeFormAuthorize is the package's HomeFormAuthorize in the language of msgs.
+func (msgs Messages) HomeFormAuthorize() string { return msgs.text(textHomeFormAuthorize) }
+
+// HomeFormTestingBtn says "测试中…"
+// in the language the app shows under cx.
+func HomeFormTestingBtn(cx *core.Scope) string { return textFor(cx, textHomeFormTestingBtn) }
+
+// HomeFormTestingBtn is the package's HomeFormTestingBtn in the language of msgs.
+func (msgs Messages) HomeFormTestingBtn() string { return msgs.text(textHomeFormTestingBtn) }
+
+// HomeFormTest says "测试连接"
+// in the language the app shows under cx.
+func HomeFormTest(cx *core.Scope) string { return textFor(cx, textHomeFormTest) }
+
+// HomeFormTest is the package's HomeFormTest in the language of msgs.
+func (msgs Messages) HomeFormTest() string { return msgs.text(textHomeFormTest) }
+
+// HomeFormSave says "保存并连接"
+// in the language the app shows under cx.
+func HomeFormSave(cx *core.Scope) string { return textFor(cx, textHomeFormSave) }
+
+// HomeFormSave is the package's HomeFormSave in the language of msgs.
+func (msgs Messages) HomeFormSave() string { return msgs.text(textHomeFormSave) }
+
+// HomeFormSavedToast says "已保存实例：{name}"
+// in the language the app shows under cx.
+func HomeFormSavedToast(cx *core.Scope, name string) string { return For(cx).HomeFormSavedToast(name) }
+
+// HomeFormSavedToast is the package's HomeFormSavedToast in the language of msgs.
+func (msgs Messages) HomeFormSavedToast(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFormSavedToast(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeFormSavedToast; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "已保存实例：" + msgs.arg(name)
+		case "en":
+			return "Saved instance: " + name
+		}
+	}
+}
+
+// HomeSuggestTitle says "经 {via} 还能到 {machine}"
+// in the language the app shows under cx.
+func HomeSuggestTitle(cx *core.Scope, via string, machine string) string {
+	return For(cx).HomeSuggestTitle(via, machine)
+}
+
+// HomeSuggestTitle is the package's HomeSuggestTitle in the language of msgs.
+func (msgs Messages) HomeSuggestTitle(via string, machine string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeSuggestTitle(via, machine))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeSuggestTitle; f != nil {
+			return f(via, machine)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "经 " + msgs.arg(via) + " 还能到 " + msgs.arg(machine)
+		case "en":
+			return machine + " is also reachable via " + via
+		}
+	}
+}
+
+// HomeSuggestLooking says "正在经 {via} 查地址和指纹…"
+// in the language the app shows under cx.
+func HomeSuggestLooking(cx *core.Scope, via string) string { return For(cx).HomeSuggestLooking(via) }
+
+// HomeSuggestLooking is the package's HomeSuggestLooking in the language of msgs.
+func (msgs Messages) HomeSuggestLooking(via string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeSuggestLooking(via))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeSuggestLooking; f != nil {
+			return f(via)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "正在经 " + msgs.arg(via) + " 查地址和指纹…"
+		case "en":
+			return "Looking up address and fingerprint via " + via + "…"
+		}
+	}
+}
+
+// HomeSuggestSub says "加成直连：Mac 不在时也能连，并自动走更快的线路"
+// in the language the app shows under cx.
+func HomeSuggestSub(cx *core.Scope) string { return textFor(cx, textHomeSuggestSub) }
+
+// HomeSuggestSub is the package's HomeSuggestSub in the language of msgs.
+func (msgs Messages) HomeSuggestSub() string { return msgs.text(textHomeSuggestSub) }
+
+// HomeSortUpdatedToast says "已更新手动排序"
+// in the language the app shows under cx.
+func HomeSortUpdatedToast(cx *core.Scope) string { return textFor(cx, textHomeSortUpdatedToast) }
+
+// HomeSortUpdatedToast is the package's HomeSortUpdatedToast in the language of msgs.
+func (msgs Messages) HomeSortUpdatedToast() string { return msgs.text(textHomeSortUpdatedToast) }
+
+// HomeSubTerminalsActive says "{n, plural, other {# 个子终端}} · {active, plural, other {# 个在运行}}"
+// in the language the app shows under cx.
+func HomeSubTerminalsActive(cx *core.Scope, n int, active int) string {
+	return For(cx).HomeSubTerminalsActive(n, active)
+}
+
+// HomeSubTerminalsActive is the package's HomeSubTerminalsActive in the language of msgs.
+func (msgs Messages) HomeSubTerminalsActive(n int, active int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeSubTerminalsActive(n, active))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeSubTerminalsActive; f != nil {
+			return f(n, active)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 个子终端")
+			}
+			b.WriteString(" · ")
+			switch i18n.Cardinal("zh-Hans", float64(active)) {
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(active))))
+				b.WriteString(" 个在运行")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" sub-terminal")
+			default:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" sub-terminals")
+			}
+			b.WriteString(" · ")
+			switch i18n.Cardinal("en", float64(active)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("en", float64(active)))
+				b.WriteString(" running")
+			default:
+				b.WriteString(i18n.FormatNumber("en", float64(active)))
+				b.WriteString(" running")
+			}
+			return b.String()
+		}
+	}
+}
+
+// HomeSubTerminals says "{n, plural, other {# 个子终端}}"
+// in the language the app shows under cx.
+func HomeSubTerminals(cx *core.Scope, n int) string { return For(cx).HomeSubTerminals(n) }
+
+// HomeSubTerminals is the package's HomeSubTerminals in the language of msgs.
+func (msgs Messages) HomeSubTerminals(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeSubTerminals(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeSubTerminals; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 个子终端")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" sub-terminal")
+			default:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" sub-terminals")
+			}
+			return b.String()
+		}
+	}
+}
+
+// HomeSortBtn says "排序方式"
+// in the language the app shows under cx.
+func HomeSortBtn(cx *core.Scope) string { return textFor(cx, textHomeSortBtn) }
+
+// HomeSortBtn is the package's HomeSortBtn in the language of msgs.
+func (msgs Messages) HomeSortBtn() string { return msgs.text(textHomeSortBtn) }
+
+// HomeSearchSessions says "搜索会话"
+// in the language the app shows under cx.
+func HomeSearchSessions(cx *core.Scope) string { return textFor(cx, textHomeSearchSessions) }
+
+// HomeSearchSessions is the package's HomeSearchSessions in the language of msgs.
+func (msgs Messages) HomeSearchSessions() string { return msgs.text(textHomeSearchSessions) }
+
+// HomeFilterAll says "全部 ({n})"
+// in the language the app shows under cx.
+func HomeFilterAll(cx *core.Scope, n int) string { return For(cx).HomeFilterAll(n) }
+
+// HomeFilterAll is the package's HomeFilterAll in the language of msgs.
+func (msgs Messages) HomeFilterAll(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFilterAll(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeFilterAll; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "全部 (" + msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))) + ")"
+		case "en":
+			return "All (" + i18n.FormatNumber("en", float64(n)) + ")"
+		}
+	}
+}
+
+// HomeSortPill says "排序 · {mode}"
+// in the language the app shows under cx.
+func HomeSortPill(cx *core.Scope, mode string) string { return For(cx).HomeSortPill(mode) }
+
+// HomeSortPill is the package's HomeSortPill in the language of msgs.
+func (msgs Messages) HomeSortPill(mode string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeSortPill(mode))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeSortPill; f != nil {
+			return f(mode)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "排序 · " + msgs.arg(mode)
+		case "en":
+			return "Sort · " + mode
+		}
+	}
+}
+
+// HomeSearchPlaceholder says "会话名、目录或地址"
+// in the language the app shows under cx.
+func HomeSearchPlaceholder(cx *core.Scope) string { return textFor(cx, textHomeSearchPlaceholder) }
+
+// HomeSearchPlaceholder is the package's HomeSearchPlaceholder in the language of msgs.
+func (msgs Messages) HomeSearchPlaceholder() string { return msgs.text(textHomeSearchPlaceholder) }
+
+// HomeSearchClose says "关闭搜索"
+// in the language the app shows under cx.
+func HomeSearchClose(cx *core.Scope) string { return textFor(cx, textHomeSearchClose) }
+
+// HomeSearchClose is the package's HomeSearchClose in the language of msgs.
+func (msgs Messages) HomeSearchClose() string { return msgs.text(textHomeSearchClose) }
+
+// HomeInstProblem says "{name} 连接异常：{problem}"
+// in the language the app shows under cx.
+func HomeInstProblem(cx *core.Scope, name string, problem string) string {
+	return For(cx).HomeInstProblem(name, problem)
+}
+
+// HomeInstProblem is the package's HomeInstProblem in the language of msgs.
+func (msgs Messages) HomeInstProblem(name string, problem string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInstProblem(name, problem))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeInstProblem; f != nil {
+			return f(name, problem)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return msgs.arg(name) + " 连接异常：" + msgs.arg(problem)
+		case "en":
+			return name + " connection problem: " + problem
+		}
+	}
+}
+
+// HomeReconnectAll says "全部重连"
+// in the language the app shows under cx.
+func HomeReconnectAll(cx *core.Scope) string { return textFor(cx, textHomeReconnectAll) }
+
+// HomeReconnectAll is the package's HomeReconnectAll in the language of msgs.
+func (msgs Messages) HomeReconnectAll() string { return msgs.text(textHomeReconnectAll) }
+
+// HomeNeedsYou says "需要你 · {n}"
+// in the language the app shows under cx.
+func HomeNeedsYou(cx *core.Scope, n int) string { return For(cx).HomeNeedsYou(n) }
+
+// HomeNeedsYou is the package's HomeNeedsYou in the language of msgs.
+func (msgs Messages) HomeNeedsYou(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeNeedsYou(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeNeedsYou; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "需要你 · " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(n)))
+		case "en":
+			return "Needs you · " + i18n.FormatNumber("en", float64(n))
+		}
+	}
+}
+
+// HomeSearchEmptyTitle says "没有找到匹配的会话"
+// in the language the app shows under cx.
+func HomeSearchEmptyTitle(cx *core.Scope) string { return textFor(cx, textHomeSearchEmptyTitle) }
+
+// HomeSearchEmptyTitle is the package's HomeSearchEmptyTitle in the language of msgs.
+func (msgs Messages) HomeSearchEmptyTitle() string { return msgs.text(textHomeSearchEmptyTitle) }
+
+// HomeSearchEmptyBody says "试试更短的关键词，或切换上方的实例。"
+// in the language the app shows under cx.
+func HomeSearchEmptyBody(cx *core.Scope) string { return textFor(cx, textHomeSearchEmptyBody) }
+
+// HomeSearchEmptyBody is the package's HomeSearchEmptyBody in the language of msgs.
+func (msgs Messages) HomeSearchEmptyBody() string { return msgs.text(textHomeSearchEmptyBody) }
+
+// HomeSearchClear says "清除关键词"
+// in the language the app shows under cx.
+func HomeSearchClear(cx *core.Scope) string { return textFor(cx, textHomeSearchClear) }
+
+// HomeSearchClear is the package's HomeSearchClear in the language of msgs.
+func (msgs Messages) HomeSearchClear() string { return msgs.text(textHomeSearchClear) }
+
+// HomeEmptyTitle says "这里还没有活跃会话"
+// in the language the app shows under cx.
+func HomeEmptyTitle(cx *core.Scope) string { return textFor(cx, textHomeEmptyTitle) }
+
+// HomeEmptyTitle is the package's HomeEmptyTitle in the language of msgs.
+func (msgs Messages) HomeEmptyTitle() string { return msgs.text(textHomeEmptyTitle) }
+
+// HomeEmptyBody says "在已连上的实例里启动 Claude、Codex 或 Shell。"
+// in the language the app shows under cx.
+func HomeEmptyBody(cx *core.Scope) string { return textFor(cx, textHomeEmptyBody) }
+
+// HomeEmptyBody is the package's HomeEmptyBody in the language of msgs.
+func (msgs Messages) HomeEmptyBody() string { return msgs.text(textHomeEmptyBody) }
+
+// HomeActiveSessions says "活跃会话 · {n}"
+// in the language the app shows under cx.
+func HomeActiveSessions(cx *core.Scope, n int) string { return For(cx).HomeActiveSessions(n) }
+
+// HomeActiveSessions is the package's HomeActiveSessions in the language of msgs.
+func (msgs Messages) HomeActiveSessions(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeActiveSessions(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeActiveSessions; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "活跃会话 · " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(n)))
+		case "en":
+			return "Active · " + i18n.FormatNumber("en", float64(n))
+		}
+	}
+}
+
+// HomeRunning says "运行中 · {n}"
+// in the language the app shows under cx.
+func HomeRunning(cx *core.Scope, n int) string { return For(cx).HomeRunning(n) }
+
+// HomeRunning is the package's HomeRunning in the language of msgs.
+func (msgs Messages) HomeRunning(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeRunning(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeRunning; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "运行中 · " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(n)))
+		case "en":
+			return "Running · " + i18n.FormatNumber("en", float64(n))
+		}
+	}
+}
+
+// HomeReadyIdle says "就绪与空闲 · {n}"
+// in the language the app shows under cx.
+func HomeReadyIdle(cx *core.Scope, n int) string { return For(cx).HomeReadyIdle(n) }
+
+// HomeReadyIdle is the package's HomeReadyIdle in the language of msgs.
+func (msgs Messages) HomeReadyIdle(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeReadyIdle(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeReadyIdle; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "就绪与空闲 · " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(n)))
+		case "en":
+			return "Ready & idle · " + i18n.FormatNumber("en", float64(n))
+		}
+	}
+}
+
+// HomeCollapse says "收起"
+// in the language the app shows under cx.
+func HomeCollapse(cx *core.Scope) string { return textFor(cx, textHomeCollapse) }
+
+// HomeCollapse is the package's HomeCollapse in the language of msgs.
+func (msgs Messages) HomeCollapse() string { return msgs.text(textHomeCollapse) }
+
+// HomeExpand says "展开"
+// in the language the app shows under cx.
+func HomeExpand(cx *core.Scope) string { return textFor(cx, textHomeExpand) }
+
+// HomeExpand is the package's HomeExpand in the language of msgs.
+func (msgs Messages) HomeExpand() string { return msgs.text(textHomeExpand) }
+
+// HomeFinishedSessions says "已结束会话 · {n}"
+// in the language the app shows under cx.
+func HomeFinishedSessions(cx *core.Scope, n int) string { return For(cx).HomeFinishedSessions(n) }
+
+// HomeFinishedSessions is the package's HomeFinishedSessions in the language of msgs.
+func (msgs Messages) HomeFinishedSessions(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFinishedSessions(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeFinishedSessions; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "已结束会话 · " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(n)))
+		case "en":
+			return "Ended · " + i18n.FormatNumber("en", float64(n))
+		}
+	}
+}
+
+// HomeSortCurrent says "当前"
+// in the language the app shows under cx.
+func HomeSortCurrent(cx *core.Scope) string { return textFor(cx, textHomeSortCurrent) }
+
+// HomeSortCurrent is the package's HomeSortCurrent in the language of msgs.
+func (msgs Messages) HomeSortCurrent() string { return msgs.text(textHomeSortCurrent) }
+
+// HomeSortSheetTitle says "会话排序"
+// in the language the app shows under cx.
+func HomeSortSheetTitle(cx *core.Scope) string { return textFor(cx, textHomeSortSheetTitle) }
+
+// HomeSortSheetTitle is the package's HomeSortSheetTitle in the language of msgs.
+func (msgs Messages) HomeSortSheetTitle() string { return msgs.text(textHomeSortSheetTitle) }
+
+// HomeSortNewest says "最近活跃（新 → 旧）"
+// in the language the app shows under cx.
+func HomeSortNewest(cx *core.Scope) string { return textFor(cx, textHomeSortNewest) }
+
+// HomeSortNewest is the package's HomeSortNewest in the language of msgs.
+func (msgs Messages) HomeSortNewest() string { return msgs.text(textHomeSortNewest) }
+
+// HomeSortNewestToast says "已按最近活跃排序"
+// in the language the app shows under cx.
+func HomeSortNewestToast(cx *core.Scope) string { return textFor(cx, textHomeSortNewestToast) }
+
+// HomeSortNewestToast is the package's HomeSortNewestToast in the language of msgs.
+func (msgs Messages) HomeSortNewestToast() string { return msgs.text(textHomeSortNewestToast) }
+
+// HomeSortOldest says "最早活跃（旧 → 新）"
+// in the language the app shows under cx.
+func HomeSortOldest(cx *core.Scope) string { return textFor(cx, textHomeSortOldest) }
+
+// HomeSortOldest is the package's HomeSortOldest in the language of msgs.
+func (msgs Messages) HomeSortOldest() string { return msgs.text(textHomeSortOldest) }
+
+// HomeSortOldestToast says "已按最早活跃排序"
+// in the language the app shows under cx.
+func HomeSortOldestToast(cx *core.Scope) string { return textFor(cx, textHomeSortOldestToast) }
+
+// HomeSortOldestToast is the package's HomeSortOldestToast in the language of msgs.
+func (msgs Messages) HomeSortOldestToast() string { return msgs.text(textHomeSortOldestToast) }
+
+// HomeSortManual says "手动拖拽排序"
+// in the language the app shows under cx.
+func HomeSortManual(cx *core.Scope) string { return textFor(cx, textHomeSortManual) }
+
+// HomeSortManual is the package's HomeSortManual in the language of msgs.
+func (msgs Messages) HomeSortManual() string { return msgs.text(textHomeSortManual) }
+
+// HomeSortManualToast says "长按任意会话行即可拖拽调整顺序"
+// in the language the app shows under cx.
+func HomeSortManualToast(cx *core.Scope) string { return textFor(cx, textHomeSortManualToast) }
+
+// HomeSortManualToast is the package's HomeSortManualToast in the language of msgs.
+func (msgs Messages) HomeSortManualToast() string { return msgs.text(textHomeSortManualToast) }
+
+// HomeInboxTitle says "待办"
+// in the language the app shows under cx.
+func HomeInboxTitle(cx *core.Scope) string { return textFor(cx, textHomeInboxTitle) }
+
+// HomeInboxTitle is the package's HomeInboxTitle in the language of msgs.
+func (msgs Messages) HomeInboxTitle() string { return msgs.text(textHomeInboxTitle) }
+
+// HomeInboxTitleCount says "待办 · {n}"
+// in the language the app shows under cx.
+func HomeInboxTitleCount(cx *core.Scope, n int) string { return For(cx).HomeInboxTitleCount(n) }
+
+// HomeInboxTitleCount is the package's HomeInboxTitleCount in the language of msgs.
+func (msgs Messages) HomeInboxTitleCount(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInboxTitleCount(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeInboxTitleCount; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "待办 · " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(n)))
+		case "en":
+			return "Inbox · " + i18n.FormatNumber("en", float64(n))
+		}
+	}
+}
+
+// HomeInboxMarkAllRead says "全部已读"
+// in the language the app shows under cx.
+func HomeInboxMarkAllRead(cx *core.Scope) string { return textFor(cx, textHomeInboxMarkAllRead) }
+
+// HomeInboxMarkAllRead is the package's HomeInboxMarkAllRead in the language of msgs.
+func (msgs Messages) HomeInboxMarkAllRead() string { return msgs.text(textHomeInboxMarkAllRead) }
+
+// HomeInboxFilterPlaceholder says "按会话名、目录或实例筛选…"
+// in the language the app shows under cx.
+func HomeInboxFilterPlaceholder(cx *core.Scope) string {
+	return textFor(cx, textHomeInboxFilterPlaceholder)
+}
+
+// HomeInboxFilterPlaceholder is the package's HomeInboxFilterPlaceholder in the language of msgs.
+func (msgs Messages) HomeInboxFilterPlaceholder() string {
+	return msgs.text(textHomeInboxFilterPlaceholder)
+}
+
+// HomeInboxEmptyTitle says "一切顺利，暂无待办或未读汇报"
+// in the language the app shows under cx.
+func HomeInboxEmptyTitle(cx *core.Scope) string { return textFor(cx, textHomeInboxEmptyTitle) }
+
+// HomeInboxEmptyTitle is the package's HomeInboxEmptyTitle in the language of msgs.
+func (msgs Messages) HomeInboxEmptyTitle() string { return msgs.text(textHomeInboxEmptyTitle) }
+
+// HomeInboxEmptyBody says "当任何实例上的 Agent 请求权限、提问、报错或汇报完成时，都会立刻显示在这里并通知你。"
+// in the language the app shows under cx.
+func HomeInboxEmptyBody(cx *core.Scope) string { return textFor(cx, textHomeInboxEmptyBody) }
+
+// HomeInboxEmptyBody is the package's HomeInboxEmptyBody in the language of msgs.
+func (msgs Messages) HomeInboxEmptyBody() string { return msgs.text(textHomeInboxEmptyBody) }
+
+// HomeInboxPermissions says "权限审批"
+// in the language the app shows under cx.
+func HomeInboxPermissions(cx *core.Scope) string { return textFor(cx, textHomeInboxPermissions) }
+
+// HomeInboxPermissions is the package's HomeInboxPermissions in the language of msgs.
+func (msgs Messages) HomeInboxPermissions() string { return msgs.text(textHomeInboxPermissions) }
+
+// HomeInboxWaiting says "等待回答与认证"
+// in the language the app shows under cx.
+func HomeInboxWaiting(cx *core.Scope) string { return textFor(cx, textHomeInboxWaiting) }
+
+// HomeInboxWaiting is the package's HomeInboxWaiting in the language of msgs.
+func (msgs Messages) HomeInboxWaiting() string { return msgs.text(textHomeInboxWaiting) }
+
+// HomeInboxErrors says "异常与限流"
+// in the language the app shows under cx.
+func HomeInboxErrors(cx *core.Scope) string { return textFor(cx, textHomeInboxErrors) }
+
+// HomeInboxErrors is the package's HomeInboxErrors in the language of msgs.
+func (msgs Messages) HomeInboxErrors() string { return msgs.text(textHomeInboxErrors) }
+
+// HomeInboxCompleted says "汇报完成 · {n}"
+// in the language the app shows under cx.
+func HomeInboxCompleted(cx *core.Scope, n int) string { return For(cx).HomeInboxCompleted(n) }
+
+// HomeInboxCompleted is the package's HomeInboxCompleted in the language of msgs.
+func (msgs Messages) HomeInboxCompleted(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInboxCompleted(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeInboxCompleted; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "汇报完成 · " + msgs.arg(i18n.FormatNumber("zh-Hans", float64(n)))
+		case "en":
+			return "Completed · " + i18n.FormatNumber("en", float64(n))
+		}
+	}
+}
+
+// HomeOnbTitle says "连接你的第一台 herdr 机器"
+// in the language the app shows under cx.
+func HomeOnbTitle(cx *core.Scope) string { return textFor(cx, textHomeOnbTitle) }
+
+// HomeOnbTitle is the package's HomeOnbTitle in the language of msgs.
+func (msgs Messages) HomeOnbTitle() string { return msgs.text(textHomeOnbTitle) }
+
+// HomeOnbBody says "在手机上直连运行 herdr-core 的电脑：看终端、批准 Agent 的权限请求、随时派任务。"
+// in the language the app shows under cx.
+func HomeOnbBody(cx *core.Scope) string { return textFor(cx, textHomeOnbBody) }
+
+// HomeOnbBody is the package's HomeOnbBody in the language of msgs.
+func (msgs Messages) HomeOnbBody() string { return msgs.text(textHomeOnbBody) }
+
+// HomeOnbAddSSH says "添加 SSH 机器"
+// in the language the app shows under cx.
+func HomeOnbAddSSH(cx *core.Scope) string { return textFor(cx, textHomeOnbAddSSH) }
+
+// HomeOnbAddSSH is the package's HomeOnbAddSSH in the language of msgs.
+func (msgs Messages) HomeOnbAddSSH() string { return msgs.text(textHomeOnbAddSSH) }
+
+// HomeOnbStepsTitle says "1 分钟上手步骤"
+// in the language the app shows under cx.
+func HomeOnbStepsTitle(cx *core.Scope) string { return textFor(cx, textHomeOnbStepsTitle) }
+
+// HomeOnbStepsTitle is the package's HomeOnbStepsTitle in the language of msgs.
+func (msgs Messages) HomeOnbStepsTitle() string { return msgs.text(textHomeOnbStepsTitle) }
+
+// HomeOnbStep1Title says "在远端电脑运行 herdr-core"
+// in the language the app shows under cx.
+func HomeOnbStep1Title(cx *core.Scope) string { return textFor(cx, textHomeOnbStep1Title) }
+
+// HomeOnbStep1Title is the package's HomeOnbStep1Title in the language of msgs.
+func (msgs Messages) HomeOnbStep1Title() string { return msgs.text(textHomeOnbStep1Title) }
+
+// HomeOnbStep1Body says "确认已安装 hc 并在后台运行，且可通过 Tailscale 或局域网 SSH 登录。"
+// in the language the app shows under cx.
+func HomeOnbStep1Body(cx *core.Scope) string { return textFor(cx, textHomeOnbStep1Body) }
+
+// HomeOnbStep1Body is the package's HomeOnbStep1Body in the language of msgs.
+func (msgs Messages) HomeOnbStep1Body() string { return msgs.text(textHomeOnbStep1Body) }
+
+// HomeOnbStep2Title says "授权本机 ed25519 公钥（或直接填密码）"
+// in the language the app shows under cx.
+func HomeOnbStep2Title(cx *core.Scope) string { return textFor(cx, textHomeOnbStep2Title) }
+
+// HomeOnbStep2Title is the package's HomeOnbStep2Title in the language of msgs.
+func (msgs Messages) HomeOnbStep2Title() string { return msgs.text(textHomeOnbStep2Title) }
+
+// HomeOnbStep2Body says "点击下方一键复制命令在远端执行即可免密连接；也可以直接在表单填 SSH 密码登录。"
+// in the language the app shows under cx.
+func HomeOnbStep2Body(cx *core.Scope) string { return textFor(cx, textHomeOnbStep2Body) }
+
+// HomeOnbStep2Body is the package's HomeOnbStep2Body in the language of msgs.
+func (msgs Messages) HomeOnbStep2Body() string { return msgs.text(textHomeOnbStep2Body) }
+
+// HomeOnbStep3Title says "填写主机地址"
+// in the language the app shows under cx.
+func HomeOnbStep3Title(cx *core.Scope) string { return textFor(cx, textHomeOnbStep3Title) }
+
+// HomeOnbStep3Title is the package's HomeOnbStep3Title in the language of msgs.
+func (msgs Messages) HomeOnbStep3Title() string { return msgs.text(textHomeOnbStep3Title) }
+
+// HomeOnbStep3Body says "可以添加多台。同一台机器用不同地址添加，会话也不会重复显示，优先走直连。"
+// in the language the app shows under cx.
+func HomeOnbStep3Body(cx *core.Scope) string { return textFor(cx, textHomeOnbStep3Body) }
+
+// HomeOnbStep3Body is the package's HomeOnbStep3Body in the language of msgs.
+func (msgs Messages) HomeOnbStep3Body() string { return msgs.text(textHomeOnbStep3Body) }
+
+// HomeOnbKeyCmdTitle says "本机免密公钥命令"
+// in the language the app shows under cx.
+func HomeOnbKeyCmdTitle(cx *core.Scope) string { return textFor(cx, textHomeOnbKeyCmdTitle) }
+
+// HomeOnbKeyCmdTitle is the package's HomeOnbKeyCmdTitle in the language of msgs.
+func (msgs Messages) HomeOnbKeyCmdTitle() string { return msgs.text(textHomeOnbKeyCmdTitle) }
+
+// HomeOnbCopyKeyCmd says "复制 authorized_keys 命令"
+// in the language the app shows under cx.
+func HomeOnbCopyKeyCmd(cx *core.Scope) string { return textFor(cx, textHomeOnbCopyKeyCmd) }
+
+// HomeOnbCopyKeyCmd is the package's HomeOnbCopyKeyCmd in the language of msgs.
+func (msgs Messages) HomeOnbCopyKeyCmd() string { return msgs.text(textHomeOnbCopyKeyCmd) }
+
+// HomeOnbCopiedToast says "已复制公钥授权命令，到远端终端粘贴执行即可。"
+// in the language the app shows under cx.
+func HomeOnbCopiedToast(cx *core.Scope) string { return textFor(cx, textHomeOnbCopiedToast) }
+
+// HomeOnbCopiedToast is the package's HomeOnbCopiedToast in the language of msgs.
+func (msgs Messages) HomeOnbCopiedToast() string { return msgs.text(textHomeOnbCopiedToast) }
+
+// HomeOnbHideTroubleshoot says "收起常见排障指南"
+// in the language the app shows under cx.
+func HomeOnbHideTroubleshoot(cx *core.Scope) string { return textFor(cx, textHomeOnbHideTroubleshoot) }
+
+// HomeOnbHideTroubleshoot is the package's HomeOnbHideTroubleshoot in the language of msgs.
+func (msgs Messages) HomeOnbHideTroubleshoot() string { return msgs.text(textHomeOnbHideTroubleshoot) }
+
+// HomeOnbShowTroubleshoot says "连不上？查看常见排障指南"
+// in the language the app shows under cx.
+func HomeOnbShowTroubleshoot(cx *core.Scope) string { return textFor(cx, textHomeOnbShowTroubleshoot) }
+
+// HomeOnbShowTroubleshoot is the package's HomeOnbShowTroubleshoot in the language of msgs.
+func (msgs Messages) HomeOnbShowTroubleshoot() string { return msgs.text(textHomeOnbShowTroubleshoot) }
+
+// HomeOnbChecklistTitle says "排障检查清单"
+// in the language the app shows under cx.
+func HomeOnbChecklistTitle(cx *core.Scope) string { return textFor(cx, textHomeOnbChecklistTitle) }
+
+// HomeOnbChecklistTitle is the package's HomeOnbChecklistTitle in the language of msgs.
+func (msgs Messages) HomeOnbChecklistTitle() string { return msgs.text(textHomeOnbChecklistTitle) }
+
+// HomeOnbChecklistBody says "1) Tailscale/局域网连通：确认手机与电脑在同一 Tailnet。\n2) SSH 服务开启：macOS 开启「远程登录」，Linux 确认 sshd 在 22 端口运行。\n3) PATH 中包含 hc：非交互式 SSH 需要将 ~/.local/bin 加入 ~/.zshenv 或 ~/.bashrc，或安装到 /usr/local/bin。"
+// in the language the app shows under cx.
+func HomeOnbChecklistBody(cx *core.Scope) string { return textFor(cx, textHomeOnbChecklistBody) }
+
+// HomeOnbChecklistBody is the package's HomeOnbChecklistBody in the language of msgs.
+func (msgs Messages) HomeOnbChecklistBody() string { return msgs.text(textHomeOnbChecklistBody) }
+
+// HomeNewTargetInstance says "目标实例"
+// in the language the app shows under cx.
+func HomeNewTargetInstance(cx *core.Scope) string { return textFor(cx, textHomeNewTargetInstance) }
+
+// HomeNewTargetInstance is the package's HomeNewTargetInstance in the language of msgs.
+func (msgs Messages) HomeNewTargetInstance() string { return msgs.text(textHomeNewTargetInstance) }
+
+// HomeNewMachine says "运行机器（可选联邦节点）"
+// in the language the app shows under cx.
+func HomeNewMachine(cx *core.Scope) string { return textFor(cx, textHomeNewMachine) }
+
+// HomeNewMachine is the package's HomeNewMachine in the language of msgs.
+func (msgs Messages) HomeNewMachine() string { return msgs.text(textHomeNewMachine) }
+
+// HomeNewLocal says "本机"
+// in the language the app shows under cx.
+//
+// This machine itself, as opposed to a federated node it relays.
+func HomeNewLocal(cx *core.Scope) string { return textFor(cx, textHomeNewLocal) }
+
+// HomeNewLocal is the package's HomeNewLocal in the language of msgs.
+func (msgs Messages) HomeNewLocal() string { return msgs.text(textHomeNewLocal) }
+
+// HomeNewMux says "接入 tmux 或 Zellij 会话"
+// in the language the app shows under cx.
+func HomeNewMux(cx *core.Scope) string { return textFor(cx, textHomeNewMux) }
+
+// HomeNewMux is the package's HomeNewMux in the language of msgs.
+func (msgs Messages) HomeNewMux() string { return msgs.text(textHomeNewMux) }
+
+// HomeNewPickInstance says "请先选择实例"
+// in the language the app shows under cx.
+func HomeNewPickInstance(cx *core.Scope) string { return textFor(cx, textHomeNewPickInstance) }
+
+// HomeNewPickInstance is the package's HomeNewPickInstance in the language of msgs.
+func (msgs Messages) HomeNewPickInstance() string { return msgs.text(textHomeNewPickInstance) }
+
+// HomeNewTemplate says "启动模板"
+// in the language the app shows under cx.
+func HomeNewTemplate(cx *core.Scope) string { return textFor(cx, textHomeNewTemplate) }
+
+// HomeNewTemplate is the package's HomeNewTemplate in the language of msgs.
+func (msgs Messages) HomeNewTemplate() string { return msgs.text(textHomeNewTemplate) }
+
+// HomeNewCwd says "工作目录（可选，默认主目录）"
+// in the language the app shows under cx.
+func HomeNewCwd(cx *core.Scope) string { return textFor(cx, textHomeNewCwd) }
+
+// HomeNewCwd is the package's HomeNewCwd in the language of msgs.
+func (msgs Messages) HomeNewCwd() string { return msgs.text(textHomeNewCwd) }
+
+// HomeNewName says "会话名称（可选）"
+// in the language the app shows under cx.
+func HomeNewName(cx *core.Scope) string { return textFor(cx, textHomeNewName) }
+
+// HomeNewName is the package's HomeNewName in the language of msgs.
+func (msgs Messages) HomeNewName() string { return msgs.text(textHomeNewName) }
+
+// HomeNewNamePlaceholder says "例如 fix-auth"
+// in the language the app shows under cx.
+func HomeNewNamePlaceholder(cx *core.Scope) string { return textFor(cx, textHomeNewNamePlaceholder) }
+
+// HomeNewNamePlaceholder is the package's HomeNewNamePlaceholder in the language of msgs.
+func (msgs Messages) HomeNewNamePlaceholder() string { return msgs.text(textHomeNewNamePlaceholder) }
+
+// HomeNewPrompt says "首条指令或任务（可选）"
+// in the language the app shows under cx.
+func HomeNewPrompt(cx *core.Scope) string { return textFor(cx, textHomeNewPrompt) }
+
+// HomeNewPrompt is the package's HomeNewPrompt in the language of msgs.
+func (msgs Messages) HomeNewPrompt() string { return msgs.text(textHomeNewPrompt) }
+
+// HomeNewPromptPlaceholder says "例如 帮我跑一遍测试并修复报错"
+// in the language the app shows under cx.
+func HomeNewPromptPlaceholder(cx *core.Scope) string {
+	return textFor(cx, textHomeNewPromptPlaceholder)
+}
+
+// HomeNewPromptPlaceholder is the package's HomeNewPromptPlaceholder in the language of msgs.
+func (msgs Messages) HomeNewPromptPlaceholder() string {
+	return msgs.text(textHomeNewPromptPlaceholder)
+}
+
+// HomeNewCreating says "正在创建…"
+// in the language the app shows under cx.
+func HomeNewCreating(cx *core.Scope) string { return textFor(cx, textHomeNewCreating) }
+
+// HomeNewCreating is the package's HomeNewCreating in the language of msgs.
+func (msgs Messages) HomeNewCreating() string { return msgs.text(textHomeNewCreating) }
+
+// HomeNewStart says "启动终端"
+// in the language the app shows under cx.
+func HomeNewStart(cx *core.Scope) string { return textFor(cx, textHomeNewStart) }
+
+// HomeNewStart is the package's HomeNewStart in the language of msgs.
+func (msgs Messages) HomeNewStart() string { return msgs.text(textHomeNewStart) }
+
+// HomeNewPickOnline says "请先选择一个在线实例。"
+// in the language the app shows under cx.
+func HomeNewPickOnline(cx *core.Scope) string { return textFor(cx, textHomeNewPickOnline) }
+
+// HomeNewPickOnline is the package's HomeNewPickOnline in the language of msgs.
+func (msgs Messages) HomeNewPickOnline() string { return msgs.text(textHomeNewPickOnline) }
+
+// HomeNewRecent says "最近"
+// in the language the app shows under cx.
+func HomeNewRecent(cx *core.Scope) string { return textFor(cx, textHomeNewRecent) }
+
+// HomeNewRecent is the package's HomeNewRecent in the language of msgs.
+func (msgs Messages) HomeNewRecent() string { return msgs.text(textHomeNewRecent) }
+
+// HomeProjNoCwd says "会话尚未报告工作目录"
+// in the language the app shows under cx.
+func HomeProjNoCwd(cx *core.Scope) string { return textFor(cx, textHomeProjNoCwd) }
+
+// HomeProjNoCwd is the package's HomeProjNoCwd in the language of msgs.
+func (msgs Messages) HomeProjNoCwd() string { return msgs.text(textHomeProjNoCwd) }
+
+// HomeProjReadFailed says "主机读取失败"
+// in the language the app shows under cx.
+func HomeProjReadFailed(cx *core.Scope) string { return textFor(cx, textHomeProjReadFailed) }
+
+// HomeProjReadFailed is the package's HomeProjReadFailed in the language of msgs.
+func (msgs Messages) HomeProjReadFailed() string { return msgs.text(textHomeProjReadFailed) }
+
+// HomeProjTooLarge says "主机输出超过传输上限"
+// in the language the app shows under cx.
+func HomeProjTooLarge(cx *core.Scope) string { return textFor(cx, textHomeProjTooLarge) }
+
+// HomeProjTooLarge is the package's HomeProjTooLarge in the language of msgs.
+func (msgs Messages) HomeProjTooLarge() string { return msgs.text(textHomeProjTooLarge) }
+
+// HomeProjDiffTruncated says "（差异超过传输上限，显示部分内容）"
+// in the language the app shows under cx.
+func HomeProjDiffTruncated(cx *core.Scope) string { return textFor(cx, textHomeProjDiffTruncated) }
+
+// HomeProjDiffTruncated is the package's HomeProjDiffTruncated in the language of msgs.
+func (msgs Messages) HomeProjDiffTruncated() string { return msgs.text(textHomeProjDiffTruncated) }
+
+// HomeProjNoDiff says "没有差异"
+// in the language the app shows under cx.
+func HomeProjNoDiff(cx *core.Scope) string { return textFor(cx, textHomeProjNoDiff) }
+
+// HomeProjNoDiff is the package's HomeProjNoDiff in the language of msgs.
+func (msgs Messages) HomeProjNoDiff() string { return msgs.text(textHomeProjNoDiff) }
+
+// HomeProjLoading says "读取中…"
+// in the language the app shows under cx.
+func HomeProjLoading(cx *core.Scope) string { return textFor(cx, textHomeProjLoading) }
+
+// HomeProjLoading is the package's HomeProjLoading in the language of msgs.
+func (msgs Messages) HomeProjLoading() string { return msgs.text(textHomeProjLoading) }
+
+// HomeProjFiles says "文件"
+// in the language the app shows under cx.
+func HomeProjFiles(cx *core.Scope) string { return textFor(cx, textHomeProjFiles) }
+
+// HomeProjFiles is the package's HomeProjFiles in the language of msgs.
+func (msgs Messages) HomeProjFiles() string { return msgs.text(textHomeProjFiles) }
+
+// HomeProjChanges says "工作区"
+// in the language the app shows under cx.
+//
+// Git working-tree (unstaged) changes tab.
+func HomeProjChanges(cx *core.Scope) string { return textFor(cx, textHomeProjChanges) }
+
+// HomeProjChanges is the package's HomeProjChanges in the language of msgs.
+func (msgs Messages) HomeProjChanges() string { return msgs.text(textHomeProjChanges) }
+
+// HomeProjStaged says "暂存区"
+// in the language the app shows under cx.
+func HomeProjStaged(cx *core.Scope) string { return textFor(cx, textHomeProjStaged) }
+
+// HomeProjStaged is the package's HomeProjStaged in the language of msgs.
+func (msgs Messages) HomeProjStaged() string { return msgs.text(textHomeProjStaged) }
+
+// HomeProjTitle says "会话文件与差异"
+// in the language the app shows under cx.
+func HomeProjTitle(cx *core.Scope) string { return textFor(cx, textHomeProjTitle) }
+
+// HomeProjTitle is the package's HomeProjTitle in the language of msgs.
+func (msgs Messages) HomeProjTitle() string { return msgs.text(textHomeProjTitle) }
+
+// HomeProjUp says "返回上一级"
+// in the language the app shows under cx.
+func HomeProjUp(cx *core.Scope) string { return textFor(cx, textHomeProjUp) }
+
+// HomeProjUp is the package's HomeProjUp in the language of msgs.
+func (msgs Messages) HomeProjUp() string { return msgs.text(textHomeProjUp) }
+
+// HomeProjEmptyDir says "空目录"
+// in the language the app shows under cx.
+func HomeProjEmptyDir(cx *core.Scope) string { return textFor(cx, textHomeProjEmptyDir) }
+
+// HomeProjEmptyDir is the package's HomeProjEmptyDir in the language of msgs.
+func (msgs Messages) HomeProjEmptyDir() string { return msgs.text(textHomeProjEmptyDir) }
+
+// HomePickRemoteDialog says "远端已有待处理的对话框，不能在此时打开设置"
+// in the language the app shows under cx.
+func HomePickRemoteDialog(cx *core.Scope) string { return textFor(cx, textHomePickRemoteDialog) }
+
+// HomePickRemoteDialog is the package's HomePickRemoteDialog in the language of msgs.
+func (msgs Messages) HomePickRemoteDialog() string { return msgs.text(textHomePickRemoteDialog) }
+
+// HomePickOptionsChanged says "远端选项已变化，请重新打开"
+// in the language the app shows under cx.
+func HomePickOptionsChanged(cx *core.Scope) string { return textFor(cx, textHomePickOptionsChanged) }
+
+// HomePickOptionsChanged is the package's HomePickOptionsChanged in the language of msgs.
+func (msgs Messages) HomePickOptionsChanged() string { return msgs.text(textHomePickOptionsChanged) }
+
+// HomePickItemGone says "所选项已不在当前列表，请重新选择"
+// in the language the app shows under cx.
+func HomePickItemGone(cx *core.Scope) string { return textFor(cx, textHomePickItemGone) }
+
+// HomePickItemGone is the package's HomePickItemGone in the language of msgs.
+func (msgs Messages) HomePickItemGone() string { return msgs.text(textHomePickItemGone) }
+
+// HomePickNotFound says "未能定位所选项"
+// in the language the app shows under cx.
+func HomePickNotFound(cx *core.Scope) string { return textFor(cx, textHomePickNotFound) }
+
+// HomePickNotFound is the package's HomePickNotFound in the language of msgs.
+func (msgs Messages) HomePickNotFound() string { return msgs.text(textHomePickNotFound) }
+
+// HomePickOfflineSync says "实例离线，连接后可同步远端菜单"
+// in the language the app shows under cx.
+func HomePickOfflineSync(cx *core.Scope) string { return textFor(cx, textHomePickOfflineSync) }
+
+// HomePickOfflineSync is the package's HomePickOfflineSync in the language of msgs.
+func (msgs Messages) HomePickOfflineSync() string { return msgs.text(textHomePickOfflineSync) }
+
+// HomePickMenuReadFailed says "未能读取实时菜单：{reason}"
+// in the language the app shows under cx.
+func HomePickMenuReadFailed(cx *core.Scope, reason string) string {
+	return For(cx).HomePickMenuReadFailed(reason)
+}
+
+// HomePickMenuReadFailed is the package's HomePickMenuReadFailed in the language of msgs.
+func (msgs Messages) HomePickMenuReadFailed(reason string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomePickMenuReadFailed(reason))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomePickMenuReadFailed; f != nil {
+			return f(reason)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "未能读取实时菜单：" + msgs.arg(reason)
+		case "en":
+			return "Couldn't read the live menu: " + reason
+		}
+	}
+}
+
+// HomeModelSubmitted says "模型已提交：{value}"
+// in the language the app shows under cx.
+func HomeModelSubmitted(cx *core.Scope, value string) string {
+	return For(cx).HomeModelSubmitted(value)
+}
+
+// HomeModelSubmitted is the package's HomeModelSubmitted in the language of msgs.
+func (msgs Messages) HomeModelSubmitted(value string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeModelSubmitted(value))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeModelSubmitted; f != nil {
+			return f(value)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "模型已提交：" + msgs.arg(value)
+		case "en":
+			return "Model submitted: " + value
+		}
+	}
+}
+
+// HomeEffortSubmitted says "思考强度已提交：{value}"
+// in the language the app shows under cx.
+func HomeEffortSubmitted(cx *core.Scope, value string) string {
+	return For(cx).HomeEffortSubmitted(value)
+}
+
+// HomeEffortSubmitted is the package's HomeEffortSubmitted in the language of msgs.
+func (msgs Messages) HomeEffortSubmitted(value string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeEffortSubmitted(value))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeEffortSubmitted; f != nil {
+			return f(value)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "思考强度已提交：" + msgs.arg(value)
+		case "en":
+			return "Effort submitted: " + value
+		}
+	}
+}
+
+// HomeModelSwitchedToast says "已切换模型：{value}"
+// in the language the app shows under cx.
+func HomeModelSwitchedToast(cx *core.Scope, value string) string {
+	return For(cx).HomeModelSwitchedToast(value)
+}
+
+// HomeModelSwitchedToast is the package's HomeModelSwitchedToast in the language of msgs.
+func (msgs Messages) HomeModelSwitchedToast(value string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeModelSwitchedToast(value))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeModelSwitchedToast; f != nil {
+			return f(value)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "已切换模型：" + msgs.arg(value)
+		case "en":
+			return "Model switched: " + value
+		}
+	}
+}
+
+// HomeEffortSwitchedToast says "已切换思考强度：{value}"
+// in the language the app shows under cx.
+func HomeEffortSwitchedToast(cx *core.Scope, value string) string {
+	return For(cx).HomeEffortSwitchedToast(value)
+}
+
+// HomeEffortSwitchedToast is the package's HomeEffortSwitchedToast in the language of msgs.
+func (msgs Messages) HomeEffortSwitchedToast(value string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeEffortSwitchedToast(value))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeEffortSwitchedToast; f != nil {
+			return f(value)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "已切换思考强度：" + msgs.arg(value)
+		case "en":
+			return "Effort switched: " + value
+		}
+	}
+}
+
+// HomeModelSwitchedAnnounce says "模型已切换：{value}"
+// in the language the app shows under cx.
+func HomeModelSwitchedAnnounce(cx *core.Scope, value string) string {
+	return For(cx).HomeModelSwitchedAnnounce(value)
+}
+
+// HomeModelSwitchedAnnounce is the package's HomeModelSwitchedAnnounce in the language of msgs.
+func (msgs Messages) HomeModelSwitchedAnnounce(value string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeModelSwitchedAnnounce(value))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeModelSwitchedAnnounce; f != nil {
+			return f(value)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "模型已切换：" + msgs.arg(value)
+		case "en":
+			return "Model switched to " + value
+		}
+	}
+}
+
+// HomeEffortSwitchedAnnounce says "思考强度已切换：{value}"
+// in the language the app shows under cx.
+func HomeEffortSwitchedAnnounce(cx *core.Scope, value string) string {
+	return For(cx).HomeEffortSwitchedAnnounce(value)
+}
+
+// HomeEffortSwitchedAnnounce is the package's HomeEffortSwitchedAnnounce in the language of msgs.
+func (msgs Messages) HomeEffortSwitchedAnnounce(value string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeEffortSwitchedAnnounce(value))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeEffortSwitchedAnnounce; f != nil {
+			return f(value)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "思考强度已切换：" + msgs.arg(value)
+		case "en":
+			return "Effort switched to " + value
+		}
+	}
+}
+
+// HomePickOfflineSwitch says "实例离线，请待恢复连接后再切换"
+// in the language the app shows under cx.
+func HomePickOfflineSwitch(cx *core.Scope) string { return textFor(cx, textHomePickOfflineSwitch) }
+
+// HomePickOfflineSwitch is the package's HomePickOfflineSwitch in the language of msgs.
+func (msgs Messages) HomePickOfflineSwitch() string { return msgs.text(textHomePickOfflineSwitch) }
+
+// HomePickSwitchFailed says "切换失败：{reason}"
+// in the language the app shows under cx.
+func HomePickSwitchFailed(cx *core.Scope, reason string) string {
+	return For(cx).HomePickSwitchFailed(reason)
+}
+
+// HomePickSwitchFailed is the package's HomePickSwitchFailed in the language of msgs.
+func (msgs Messages) HomePickSwitchFailed(reason string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomePickSwitchFailed(reason))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomePickSwitchFailed; f != nil {
+			return f(reason)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "切换失败：" + msgs.arg(reason)
+		case "en":
+			return "Switch failed: " + reason
+		}
+	}
+}
+
+// HomePickSyncing says "同步中"
+// in the language the app shows under cx.
+func HomePickSyncing(cx *core.Scope) string { return textFor(cx, textHomePickSyncing) }
+
+// HomePickSyncing is the package's HomePickSyncing in the language of msgs.
+func (msgs Messages) HomePickSyncing() string { return msgs.text(textHomePickSyncing) }
+
+// HomePickSyncingMenu says "正在同步终端实时菜单…"
+// in the language the app shows under cx.
+func HomePickSyncingMenu(cx *core.Scope) string { return textFor(cx, textHomePickSyncingMenu) }
+
+// HomePickSyncingMenu is the package's HomePickSyncingMenu in the language of msgs.
+func (msgs Messages) HomePickSyncingMenu() string { return msgs.text(textHomePickSyncingMenu) }
+
+// HomePickSwitching says "正在极速切换…"
+// in the language the app shows under cx.
+func HomePickSwitching(cx *core.Scope) string { return textFor(cx, textHomePickSwitching) }
+
+// HomePickSwitching is the package's HomePickSwitching in the language of msgs.
+func (msgs Messages) HomePickSwitching() string { return msgs.text(textHomePickSwitching) }
+
+// HomePickPending says "待应用 · {label}"
+// in the language the app shows under cx.
+func HomePickPending(cx *core.Scope, label string) string { return For(cx).HomePickPending(label) }
+
+// HomePickPending is the package's HomePickPending in the language of msgs.
+func (msgs Messages) HomePickPending(label string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomePickPending(label))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomePickPending; f != nil {
+			return f(label)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "待应用 · " + msgs.arg(label)
+		case "en":
+			return "Pending · " + label
+		}
+	}
+}
+
+// HomePickCurrent says "当前 · {label}"
+// in the language the app shows under cx.
+func HomePickCurrent(cx *core.Scope, label string) string { return For(cx).HomePickCurrent(label) }
+
+// HomePickCurrent is the package's HomePickCurrent in the language of msgs.
+func (msgs Messages) HomePickCurrent(label string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomePickCurrent(label))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomePickCurrent; f != nil {
+			return f(label)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "当前 · " + msgs.arg(label)
+		case "en":
+			return "Current · " + label
+		}
+	}
+}
+
+// HomePickHint says "点选一项即可快速切换"
+// in the language the app shows under cx.
+func HomePickHint(cx *core.Scope) string { return textFor(cx, textHomePickHint) }
+
+// HomePickHint is the package's HomePickHint in the language of msgs.
+func (msgs Messages) HomePickHint() string { return msgs.text(textHomePickHint) }
+
+// HomePickTerminalMenu says "终端菜单"
+// in the language the app shows under cx.
+func HomePickTerminalMenu(cx *core.Scope) string { return textFor(cx, textHomePickTerminalMenu) }
+
+// HomePickTerminalMenu is the package's HomePickTerminalMenu in the language of msgs.
+func (msgs Messages) HomePickTerminalMenu() string { return msgs.text(textHomePickTerminalMenu) }
+
+// HomePickLoadingModels says "正在读取模型列表"
+// in the language the app shows under cx.
+func HomePickLoadingModels(cx *core.Scope) string { return textFor(cx, textHomePickLoadingModels) }
+
+// HomePickLoadingModels is the package's HomePickLoadingModels in the language of msgs.
+func (msgs Messages) HomePickLoadingModels() string { return msgs.text(textHomePickLoadingModels) }
+
+// HomePickNoCache says "当前未发现本地模型缓存，可点上方「终端菜单」从远端拉取完整列表。"
+// in the language the app shows under cx.
+func HomePickNoCache(cx *core.Scope) string { return textFor(cx, textHomePickNoCache) }
+
+// HomePickNoCache is the package's HomePickNoCache in the language of msgs.
+func (msgs Messages) HomePickNoCache() string { return msgs.text(textHomePickNoCache) }
+
+// HomePickClosed says "选择器已关闭"
+// in the language the app shows under cx.
+func HomePickClosed(cx *core.Scope) string { return textFor(cx, textHomePickClosed) }
+
+// HomePickClosed is the package's HomePickClosed in the language of msgs.
+func (msgs Messages) HomePickClosed() string { return msgs.text(textHomePickClosed) }
+
+// HomePickApplyLabel says "应用 · {label}"
+// in the language the app shows under cx.
+func HomePickApplyLabel(cx *core.Scope, label string) string {
+	return For(cx).HomePickApplyLabel(label)
+}
+
+// HomePickApplyLabel is the package's HomePickApplyLabel in the language of msgs.
+func (msgs Messages) HomePickApplyLabel(label string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomePickApplyLabel(label))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomePickApplyLabel; f != nil {
+			return f(label)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "应用 · " + msgs.arg(label)
+		case "en":
+			return "Apply · " + label
+		}
+	}
+}
+
+// HomePickApply says "应用"
+// in the language the app shows under cx.
+func HomePickApply(cx *core.Scope) string { return textFor(cx, textHomePickApply) }
+
+// HomePickApply is the package's HomePickApply in the language of msgs.
+func (msgs Messages) HomePickApply() string { return msgs.text(textHomePickApply) }
+
+// HomePickSearchPlaceholder says "搜索模型名称或 ID…"
+// in the language the app shows under cx.
+func HomePickSearchPlaceholder(cx *core.Scope) string {
+	return textFor(cx, textHomePickSearchPlaceholder)
+}
+
+// HomePickSearchPlaceholder is the package's HomePickSearchPlaceholder in the language of msgs.
+func (msgs Messages) HomePickSearchPlaceholder() string {
+	return msgs.text(textHomePickSearchPlaceholder)
+}
+
+// HomePickReload says "重新读取菜单"
+// in the language the app shows under cx.
+func HomePickReload(cx *core.Scope) string { return textFor(cx, textHomePickReload) }
+
+// HomePickReload is the package's HomePickReload in the language of msgs.
+func (msgs Messages) HomePickReload() string { return msgs.text(textHomePickReload) }
+
+// HomeRelayNotConnected says "中转的那台机器没连着"
+// in the language the app shows under cx.
+func HomeRelayNotConnected(cx *core.Scope) string { return textFor(cx, textHomeRelayNotConnected) }
+
+// HomeRelayNotConnected is the package's HomeRelayNotConnected in the language of msgs.
+func (msgs Messages) HomeRelayNotConnected() string { return msgs.text(textHomeRelayNotConnected) }
+
+// HomeDiscoverFailed says "没能在 {name} 上查到信息："
+// in the language the app shows under cx.
+//
+// Prefix; the underlying error follows it.
+func HomeDiscoverFailed(cx *core.Scope, name string) string { return For(cx).HomeDiscoverFailed(name) }
+
+// HomeDiscoverFailed is the package's HomeDiscoverFailed in the language of msgs.
+func (msgs Messages) HomeDiscoverFailed(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeDiscoverFailed(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeDiscoverFailed; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "没能在 " + msgs.arg(name) + " 上查到信息："
+		case "en":
+			return "Couldn't get info from " + name + ": "
+		}
+	}
+}
+
+// HomeDiscoverNoAddr says "{name} 没报出手机能访问的地址"
+// in the language the app shows under cx.
+func HomeDiscoverNoAddr(cx *core.Scope, name string) string { return For(cx).HomeDiscoverNoAddr(name) }
+
+// HomeDiscoverNoAddr is the package's HomeDiscoverNoAddr in the language of msgs.
+func (msgs Messages) HomeDiscoverNoAddr(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeDiscoverNoAddr(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeDiscoverNoAddr; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return msgs.arg(name) + " 没报出手机能访问的地址"
+		case "en":
+			return name + " reported no address this phone can reach"
+		}
+	}
+}
+
+// HomeNoPhoneKey says "这台手机还没有密钥"
+// in the language the app shows under cx.
+func HomeNoPhoneKey(cx *core.Scope) string { return textFor(cx, textHomeNoPhoneKey) }
+
+// HomeNoPhoneKey is the package's HomeNoPhoneKey in the language of msgs.
+func (msgs Messages) HomeNoPhoneKey() string { return msgs.text(textHomeNoPhoneKey) }
+
+// HomeCmdFailed says "命令没有成功退出"
+// in the language the app shows under cx.
+func HomeCmdFailed(cx *core.Scope) string { return textFor(cx, textHomeCmdFailed) }
+
+// HomeCmdFailed is the package's HomeCmdFailed in the language of msgs.
+func (msgs Messages) HomeCmdFailed() string { return msgs.text(textHomeCmdFailed) }
+
+// HomeAuthorizeFailed says "在 {machine} 上写授权失败：{reason}"
+// in the language the app shows under cx.
+func HomeAuthorizeFailed(cx *core.Scope, machine string, reason string) string {
+	return For(cx).HomeAuthorizeFailed(machine, reason)
+}
+
+// HomeAuthorizeFailed is the package's HomeAuthorizeFailed in the language of msgs.
+func (msgs Messages) HomeAuthorizeFailed(machine string, reason string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeAuthorizeFailed(machine, reason))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeAuthorizeFailed; f != nil {
+			return f(machine, reason)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "在 " + msgs.arg(machine) + " 上写授权失败：" + msgs.arg(reason)
+		case "en":
+			return "Couldn't authorize on " + machine + ": " + reason
+		}
+	}
+}
+
+// HomeHostKeyChanged says "SSH 主机指纹变更（{host}）：原 {expected}，现 {got}。为防中间人攻击已阻断连接，请在设置中核实并撤销旧指纹后重连。"
+// in the language the app shows under cx.
+func HomeHostKeyChanged(cx *core.Scope, host string, expected string, got string) string {
+	return For(cx).HomeHostKeyChanged(host, expected, got)
+}
+
+// HomeHostKeyChanged is the package's HomeHostKeyChanged in the language of msgs.
+func (msgs Messages) HomeHostKeyChanged(host string, expected string, got string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeHostKeyChanged(host, expected, got))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeHostKeyChanged; f != nil {
+			return f(host, expected, got)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "SSH 主机指纹变更（" + msgs.arg(host) + "）：原 " + msgs.arg(expected) + "，现 " + msgs.arg(got) + "。为防中间人攻击已阻断连接，请在设置中核实并撤销旧指纹后重连。"
+		case "en":
+			return "SSH host fingerprint changed (" + host + "): was " + expected + ", now " + got + ". Connection blocked to prevent a man-in-the-middle attack; verify it in Settings, revoke the old fingerprint, then reconnect."
+		}
+	}
+}
+
+// HomePickSessionTitle says "选一个会话"
+// in the language the app shows under cx.
+func HomePickSessionTitle(cx *core.Scope) string { return textFor(cx, textHomePickSessionTitle) }
+
+// HomePickSessionTitle is the package's HomePickSessionTitle in the language of msgs.
+func (msgs Messages) HomePickSessionTitle() string { return msgs.text(textHomePickSessionTitle) }
+
+// HomePickSessionBody says "点左侧的会话，就能在这里看对话和终端。"
+// in the language the app shows under cx.
+func HomePickSessionBody(cx *core.Scope) string { return textFor(cx, textHomePickSessionBody) }
+
+// HomePickSessionBody is the package's HomePickSessionBody in the language of msgs.
+func (msgs Messages) HomePickSessionBody() string { return msgs.text(textHomePickSessionBody) }
+
+// HomeRelayFailover says "直连离线，已自动切换至中继 · {via}"
+// in the language the app shows under cx.
+func HomeRelayFailover(cx *core.Scope, via string) string { return For(cx).HomeRelayFailover(via) }
+
+// HomeRelayFailover is the package's HomeRelayFailover in the language of msgs.
+func (msgs Messages) HomeRelayFailover(via string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeRelayFailover(via))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeRelayFailover; f != nil {
+			return f(via)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "直连离线，已自动切换至中继 · " + msgs.arg(via)
+		case "en":
+			return "Direct link down, switched to relay · " + via
+		}
+	}
+}
+
+// HomeDiagOffline says "实例未在线（client=nil），等待重连…"
+// in the language the app shows under cx.
+func HomeDiagOffline(cx *core.Scope) string { return textFor(cx, textHomeDiagOffline) }
+
+// HomeDiagOffline is the package's HomeDiagOffline in the language of msgs.
+func (msgs Messages) HomeDiagOffline() string { return msgs.text(textHomeDiagOffline) }
+
+// HomeDiagConnecting says "正在连接 {addr}…"
+// in the language the app shows under cx.
+func HomeDiagConnecting(cx *core.Scope, addr string) string { return For(cx).HomeDiagConnecting(addr) }
+
+// HomeDiagConnecting is the package's HomeDiagConnecting in the language of msgs.
+func (msgs Messages) HomeDiagConnecting(addr string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeDiagConnecting(addr))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeDiagConnecting; f != nil {
+			return f(addr)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "正在连接 " + msgs.arg(addr) + "…"
+		case "en":
+			return "Connecting to " + addr + "…"
+		}
+	}
+}
+
+// HomeDiagNotFound says "远端找不到终端 {addr}。"
+// in the language the app shows under cx.
+func HomeDiagNotFound(cx *core.Scope, addr string) string { return For(cx).HomeDiagNotFound(addr) }
+
+// HomeDiagNotFound is the package's HomeDiagNotFound in the language of msgs.
+func (msgs Messages) HomeDiagNotFound(addr string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeDiagNotFound(addr))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeDiagNotFound; f != nil {
+			return f(addr)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "远端找不到终端 " + msgs.arg(addr) + "。"
+		case "en":
+			return "Terminal " + addr + " not found on the remote."
+		}
+	}
+}
+
+// HomeDiagSnapshot says "正在读取终端快照…"
+// in the language the app shows under cx.
+func HomeDiagSnapshot(cx *core.Scope) string { return textFor(cx, textHomeDiagSnapshot) }
+
+// HomeDiagSnapshot is the package's HomeDiagSnapshot in the language of msgs.
+func (msgs Messages) HomeDiagSnapshot() string { return msgs.text(textHomeDiagSnapshot) }
+
+// HomeDiagAttachFailed says "无法接入终端流：{reason}"
+// in the language the app shows under cx.
+func HomeDiagAttachFailed(cx *core.Scope, reason string) string {
+	return For(cx).HomeDiagAttachFailed(reason)
+}
+
+// HomeDiagAttachFailed is the package's HomeDiagAttachFailed in the language of msgs.
+func (msgs Messages) HomeDiagAttachFailed(reason string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeDiagAttachFailed(reason))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeDiagAttachFailed; f != nil {
+			return f(reason)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "无法接入终端流：" + msgs.arg(reason)
+		case "en":
+			return "Can't attach to the terminal stream: " + reason
+		}
+	}
+}
+
+// HomeDiagSnapshotFailed says "已接入流，但读取初始快照失败：{reason}"
+// in the language the app shows under cx.
+func HomeDiagSnapshotFailed(cx *core.Scope, reason string) string {
+	return For(cx).HomeDiagSnapshotFailed(reason)
+}
+
+// HomeDiagSnapshotFailed is the package's HomeDiagSnapshotFailed in the language of msgs.
+func (msgs Messages) HomeDiagSnapshotFailed(reason string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeDiagSnapshotFailed(reason))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeDiagSnapshotFailed; f != nil {
+			return f(reason)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "已接入流，但读取初始快照失败：" + msgs.arg(reason)
+		case "en":
+			return "Attached, but reading the first snapshot failed: " + reason
+		}
+	}
+}
+
+// HomeDiagNoOutput says "已接入流（当前屏幕无输出）"
+// in the language the app shows under cx.
+func HomeDiagNoOutput(cx *core.Scope) string { return textFor(cx, textHomeDiagNoOutput) }
+
+// HomeDiagNoOutput is the package's HomeDiagNoOutput in the language of msgs.
+func (msgs Messages) HomeDiagNoOutput() string { return msgs.text(textHomeDiagNoOutput) }
+
+// HomeHistoryLoading says "正在加载更早历史…"
+// in the language the app shows under cx.
+func HomeHistoryLoading(cx *core.Scope) string { return textFor(cx, textHomeHistoryLoading) }
+
+// HomeHistoryLoading is the package's HomeHistoryLoading in the language of msgs.
+func (msgs Messages) HomeHistoryLoading() string { return msgs.text(textHomeHistoryLoading) }
+
+// HomeHistoryFailed says "加载失败，点此重试"
+// in the language the app shows under cx.
+func HomeHistoryFailed(cx *core.Scope) string { return textFor(cx, textHomeHistoryFailed) }
+
+// HomeHistoryFailed is the package's HomeHistoryFailed in the language of msgs.
+func (msgs Messages) HomeHistoryFailed() string { return msgs.text(textHomeHistoryFailed) }
+
+// HomeHistoryAll says "已加载全部可用历史"
+// in the language the app shows under cx.
+func HomeHistoryAll(cx *core.Scope) string { return textFor(cx, textHomeHistoryAll) }
+
+// HomeHistoryAll is the package's HomeHistoryAll in the language of msgs.
+func (msgs Messages) HomeHistoryAll() string { return msgs.text(textHomeHistoryAll) }
+
+// HomeHistoryMore says "↑ 继续加载更早历史"
+// in the language the app shows under cx.
+func HomeHistoryMore(cx *core.Scope) string { return textFor(cx, textHomeHistoryMore) }
+
+// HomeHistoryMore is the package's HomeHistoryMore in the language of msgs.
+func (msgs Messages) HomeHistoryMore() string { return msgs.text(textHomeHistoryMore) }
+
+// AppNotifyGranted says "已开启系统通知权限"
+// in the language the app shows under cx.
+func AppNotifyGranted(cx *core.Scope) string { return textFor(cx, textAppNotifyGranted) }
+
+// AppNotifyGranted is the package's AppNotifyGranted in the language of msgs.
+func (msgs Messages) AppNotifyGranted() string { return msgs.text(textAppNotifyGranted) }
+
+// AppNotifyOpenSettings says "请在系统设置中开启通知权限"
+// in the language the app shows under cx.
+func AppNotifyOpenSettings(cx *core.Scope) string { return textFor(cx, textAppNotifyOpenSettings) }
+
+// AppNotifyOpenSettings is the package's AppNotifyOpenSettings in the language of msgs.
+func (msgs Messages) AppNotifyOpenSettings() string { return msgs.text(textAppNotifyOpenSettings) }
+
+// AppNotifyTapToView says "点按查看最新结果"
+// in the language the app shows under cx.
+func AppNotifyTapToView(cx *core.Scope) string { return textFor(cx, textAppNotifyTapToView) }
+
+// AppNotifyTapToView is the package's AppNotifyTapToView in the language of msgs.
+func (msgs Messages) AppNotifyTapToView() string { return msgs.text(textAppNotifyTapToView) }
+
+// AppRouteDirect says "直连"
+// in the language the app shows under cx.
+func AppRouteDirect(cx *core.Scope) string { return textFor(cx, textAppRouteDirect) }
+
+// AppRouteDirect is the package's AppRouteDirect in the language of msgs.
+func (msgs Messages) AppRouteDirect() string { return msgs.text(textAppRouteDirect) }
+
+// AppRouteVia says "经 {name}"
+// in the language the app shows under cx.
+func AppRouteVia(cx *core.Scope, name string) string { return For(cx).AppRouteVia(name) }
+
+// AppRouteVia is the package's AppRouteVia in the language of msgs.
+func (msgs Messages) AppRouteVia(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppRouteVia(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppRouteVia; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "经 " + msgs.arg(name)
+		case "en":
+			return "via " + name
+		}
+	}
+}
+
+// AppRouteUnreachable says "连不上"
+// in the language the app shows under cx.
+func AppRouteUnreachable(cx *core.Scope) string { return textFor(cx, textAppRouteUnreachable) }
+
+// AppRouteUnreachable is the package's AppRouteUnreachable in the language of msgs.
+func (msgs Messages) AppRouteUnreachable() string { return msgs.text(textAppRouteUnreachable) }
+
+// AppRouteInUse says "在用"
+// in the language the app shows under cx.
+func AppRouteInUse(cx *core.Scope) string { return textFor(cx, textAppRouteInUse) }
+
+// AppRouteInUse is the package's AppRouteInUse in the language of msgs.
+func (msgs Messages) AppRouteInUse() string { return msgs.text(textAppRouteInUse) }
+
+// AppSyncConnectingOne says "正在连接 {name}…"
+// in the language the app shows under cx.
+func AppSyncConnectingOne(cx *core.Scope, name string) string {
+	return For(cx).AppSyncConnectingOne(name)
+}
+
+// AppSyncConnectingOne is the package's AppSyncConnectingOne in the language of msgs.
+func (msgs Messages) AppSyncConnectingOne(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppSyncConnectingOne(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppSyncConnectingOne; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "正在连接 " + msgs.arg(name) + "…"
+		case "en":
+			return "Connecting to " + name + "…"
+		}
+	}
+}
+
+// AppSyncConnectingMany says "{n, plural, other {正在连接 # 台开发机…}}"
+// in the language the app shows under cx.
+func AppSyncConnectingMany(cx *core.Scope, n int) string { return For(cx).AppSyncConnectingMany(n) }
+
+// AppSyncConnectingMany is the package's AppSyncConnectingMany in the language of msgs.
+func (msgs Messages) AppSyncConnectingMany(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppSyncConnectingMany(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppSyncConnectingMany; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("正在连接 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 台开发机…")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("Connecting to ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" machine…")
+			default:
+				b.WriteString("Connecting to ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" machines…")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AppSyncLatest says "正在同步最新会话…"
+// in the language the app shows under cx.
+func AppSyncLatest(cx *core.Scope) string { return textFor(cx, textAppSyncLatest) }
+
+// AppSyncLatest is the package's AppSyncLatest in the language of msgs.
+func (msgs Messages) AppSyncLatest() string { return msgs.text(textAppSyncLatest) }
+
+// AppSyncResuming says "正在恢复连接…"
+// in the language the app shows under cx.
+func AppSyncResuming(cx *core.Scope) string { return textFor(cx, textAppSyncResuming) }
+
+// AppSyncResuming is the package's AppSyncResuming in the language of msgs.
+func (msgs Messages) AppSyncResuming() string { return msgs.text(textAppSyncResuming) }
+
+// AppChatSendInFlight says "上一条还在发送，发完再发这条；草稿已保留。"
+// in the language the app shows under cx.
+func AppChatSendInFlight(cx *core.Scope) string { return textFor(cx, textAppChatSendInFlight) }
+
+// AppChatSendInFlight is the package's AppChatSendInFlight in the language of msgs.
+func (msgs Messages) AppChatSendInFlight() string { return msgs.text(textAppChatSendInFlight) }
+
+// AppInstanceNotConnectedCheck says "该实例尚未连上，先检查实例连接。"
+// in the language the app shows under cx.
+func AppInstanceNotConnectedCheck(cx *core.Scope) string {
+	return textFor(cx, textAppInstanceNotConnectedCheck)
+}
+
+// AppInstanceNotConnectedCheck is the package's AppInstanceNotConnectedCheck in the language of msgs.
+func (msgs Messages) AppInstanceNotConnectedCheck() string {
+	return msgs.text(textAppInstanceNotConnectedCheck)
+}
+
+// AppReconnectingAutoSend says "正在重新连接，连上后自动发送。"
+// in the language the app shows under cx.
+func AppReconnectingAutoSend(cx *core.Scope) string { return textFor(cx, textAppReconnectingAutoSend) }
+
+// AppReconnectingAutoSend is the package's AppReconnectingAutoSend in the language of msgs.
+func (msgs Messages) AppReconnectingAutoSend() string { return msgs.text(textAppReconnectingAutoSend) }
+
+// AppNotSentNotConnected says "还没连上实例，这条没有发出，草稿已保留。"
+// in the language the app shows under cx.
+func AppNotSentNotConnected(cx *core.Scope) string { return textFor(cx, textAppNotSentNotConnected) }
+
+// AppNotSentNotConnected is the package's AppNotSentNotConnected in the language of msgs.
+func (msgs Messages) AppNotSentNotConnected() string { return msgs.text(textAppNotSentNotConnected) }
+
+// AppInstanceNotConnected says "该实例尚未连上。"
+// in the language the app shows under cx.
+func AppInstanceNotConnected(cx *core.Scope) string { return textFor(cx, textAppInstanceNotConnected) }
+
+// AppInstanceNotConnected is the package's AppInstanceNotConnected in the language of msgs.
+func (msgs Messages) AppInstanceNotConnected() string { return msgs.text(textAppInstanceNotConnected) }
+
+// AppInstanceDisconnected says "该实例已断连。"
+// in the language the app shows under cx.
+func AppInstanceDisconnected(cx *core.Scope) string { return textFor(cx, textAppInstanceDisconnected) }
+
+// AppInstanceDisconnected is the package's AppInstanceDisconnected in the language of msgs.
+func (msgs Messages) AppInstanceDisconnected() string { return msgs.text(textAppInstanceDisconnected) }
+
+// AppChoiceRecorded says "已记录选择"
+// in the language the app shows under cx.
+func AppChoiceRecorded(cx *core.Scope) string { return textFor(cx, textAppChoiceRecorded) }
+
+// AppChoiceRecorded is the package's AppChoiceRecorded in the language of msgs.
+func (msgs Messages) AppChoiceRecorded() string { return msgs.text(textAppChoiceRecorded) }
+
+// AppChoiceSelected says "已选择：{label}"
+// in the language the app shows under cx.
+func AppChoiceSelected(cx *core.Scope, label string) string { return For(cx).AppChoiceSelected(label) }
+
+// AppChoiceSelected is the package's AppChoiceSelected in the language of msgs.
+func (msgs Messages) AppChoiceSelected(label string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppChoiceSelected(label))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppChoiceSelected; f != nil {
+			return f(label)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "已选择：" + msgs.arg(label)
+		case "en":
+			return "Selected: " + label
+		}
+	}
+}
+
+// AppTerminalGone says "该终端已不在列表中。"
+// in the language the app shows under cx.
+func AppTerminalGone(cx *core.Scope) string { return textFor(cx, textAppTerminalGone) }
+
+// AppTerminalGone is the package's AppTerminalGone in the language of msgs.
+func (msgs Messages) AppTerminalGone() string { return msgs.text(textAppTerminalGone) }
+
+// AppCheckInTerminal says "请进入终端核对当前请求"
+// in the language the app shows under cx.
+func AppCheckInTerminal(cx *core.Scope) string { return textFor(cx, textAppCheckInTerminal) }
+
+// AppCheckInTerminal is the package's AppCheckInTerminal in the language of msgs.
+func (msgs Messages) AppCheckInTerminal() string { return msgs.text(textAppCheckInTerminal) }
+
+// AppPromptNotRecognized says "尚未识别权限请求，请在终端核对"
+// in the language the app shows under cx.
+func AppPromptNotRecognized(cx *core.Scope) string { return textFor(cx, textAppPromptNotRecognized) }
+
+// AppPromptNotRecognized is the package's AppPromptNotRecognized in the language of msgs.
+func (msgs Messages) AppPromptNotRecognized() string { return msgs.text(textAppPromptNotRecognized) }
+
+// AppTerminalKilled says "已终止终端"
+// in the language the app shows under cx.
+func AppTerminalKilled(cx *core.Scope) string { return textFor(cx, textAppTerminalKilled) }
+
+// AppTerminalKilled is the package's AppTerminalKilled in the language of msgs.
+func (msgs Messages) AppTerminalKilled() string { return msgs.text(textAppTerminalKilled) }
+
+// AppTerminalRemoved says "已清理终端"
+// in the language the app shows under cx.
+func AppTerminalRemoved(cx *core.Scope) string { return textFor(cx, textAppTerminalRemoved) }
+
+// AppTerminalRemoved is the package's AppTerminalRemoved in the language of msgs.
+func (msgs Messages) AppTerminalRemoved() string { return msgs.text(textAppTerminalRemoved) }
+
+// AppTargetOffline says "目标实例未在线"
+// in the language the app shows under cx.
+func AppTargetOffline(cx *core.Scope) string { return textFor(cx, textAppTargetOffline) }
+
+// AppTargetOffline is the package's AppTargetOffline in the language of msgs.
+func (msgs Messages) AppTargetOffline() string { return msgs.text(textAppTargetOffline) }
+
+// AppUploadNotConnected says "实例未连上，无法上传文件。"
+// in the language the app shows under cx.
+func AppUploadNotConnected(cx *core.Scope) string { return textFor(cx, textAppUploadNotConnected) }
+
+// AppUploadNotConnected is the package's AppUploadNotConnected in the language of msgs.
+func (msgs Messages) AppUploadNotConnected() string { return msgs.text(textAppUploadNotConnected) }
+
+// AppUploading says "正在上传 {name}…"
+// in the language the app shows under cx.
+func AppUploading(cx *core.Scope, name string) string { return For(cx).AppUploading(name) }
+
+// AppUploading is the package's AppUploading in the language of msgs.
+func (msgs Messages) AppUploading(name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppUploading(name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppUploading; f != nil {
+			return f(name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "正在上传 " + msgs.arg(name) + "…"
+		case "en":
+			return "Uploading " + name + "…"
+		}
+	}
+}
+
+// AppUploaded says "已上传：{path}"
+// in the language the app shows under cx.
+func AppUploaded(cx *core.Scope, path string) string { return For(cx).AppUploaded(path) }
+
+// AppUploaded is the package's AppUploaded in the language of msgs.
+func (msgs Messages) AppUploaded(path string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppUploaded(path))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppUploaded; f != nil {
+			return f(path)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "已上传：" + msgs.arg(path)
+		case "en":
+			return "Uploaded: " + path
+		}
+	}
+}
+
+// AppDisconnectedCheck says "实例已断开，请检查连接"
+// in the language the app shows under cx.
+func AppDisconnectedCheck(cx *core.Scope) string { return textFor(cx, textAppDisconnectedCheck) }
+
+// AppDisconnectedCheck is the package's AppDisconnectedCheck in the language of msgs.
+func (msgs Messages) AppDisconnectedCheck() string { return msgs.text(textAppDisconnectedCheck) }
+
+// AppErrDNS says "域名解析失败。检查机器地址和 Tailscale/网络后重连。"
+// in the language the app shows under cx.
+func AppErrDNS(cx *core.Scope) string { return textFor(cx, textAppErrDNS) }
+
+// AppErrDNS is the package's AppErrDNS in the language of msgs.
+func (msgs Messages) AppErrDNS() string { return msgs.text(textAppErrDNS) }
+
+// AppErrRefused says "对方拒绝了连接。确认 SSH 在跑、端口对（默认 22）后重连。"
+// in the language the app shows under cx.
+func AppErrRefused(cx *core.Scope) string { return textFor(cx, textAppErrRefused) }
+
+// AppErrRefused is the package's AppErrRefused in the language of msgs.
+func (msgs Messages) AppErrRefused() string { return msgs.text(textAppErrRefused) }
+
+// AppErrAuth says "SSH 认证失败。检查用户名、本机公钥是否已加入远端 authorized_keys，或改用密码。"
+// in the language the app shows under cx.
+func AppErrAuth(cx *core.Scope) string { return textFor(cx, textAppErrAuth) }
+
+// AppErrAuth is the package's AppErrAuth in the language of msgs.
+func (msgs Messages) AppErrAuth() string { return msgs.text(textAppErrAuth) }
+
+// AppErrAddrFormat says "地址要写「主机」或「主机:端口」。"
+// in the language the app shows under cx.
+func AppErrAddrFormat(cx *core.Scope) string { return textFor(cx, textAppErrAddrFormat) }
+
+// AppErrAddrFormat is the package's AppErrAddrFormat in the language of msgs.
+func (msgs Messages) AppErrAddrFormat() string { return msgs.text(textAppErrAddrFormat) }
+
+// AppErrNoHc says "本机没有 hc。桌面端要先装 herdr-core；手机端请用 SSH 连一台装了它的机器。"
+// in the language the app shows under cx.
+func AppErrNoHc(cx *core.Scope) string { return textFor(cx, textAppErrNoHc) }
+
+// AppErrNoHc is the package's AppErrNoHc in the language of msgs.
+func (msgs Messages) AppErrNoHc() string { return msgs.text(textAppErrNoHc) }
+
+// AppErrHcConnect says "SSH 通了，但远端跑不起 `hc connect`：确认远端装了 herdr-core，且在登录 PATH 里。"
+// in the language the app shows under cx.
+func AppErrHcConnect(cx *core.Scope) string { return textFor(cx, textAppErrHcConnect) }
+
+// AppErrHcConnect is the package's AppErrHcConnect in the language of msgs.
+func (msgs Messages) AppErrHcConnect() string { return msgs.text(textAppErrHcConnect) }
+
+// AppErrTimeout says "连接超时。检查 Tailscale/网络或远端负载后重连。"
+// in the language the app shows under cx.
+func AppErrTimeout(cx *core.Scope) string { return textFor(cx, textAppErrTimeout) }
+
+// AppErrTimeout is the package's AppErrTimeout in the language of msgs.
+func (msgs Messages) AppErrTimeout() string { return msgs.text(textAppErrTimeout) }
+
+// AppErrFallback says "{msg} — 点重连；仍失败就检查远端 hc server 状态。"
+// in the language the app shows under cx.
+func AppErrFallback(cx *core.Scope, msg string) string { return For(cx).AppErrFallback(msg) }
+
+// AppErrFallback is the package's AppErrFallback in the language of msgs.
+func (msgs Messages) AppErrFallback(msg string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppErrFallback(msg))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppErrFallback; f != nil {
+			return f(msg)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return msgs.arg(msg) + " — 点重连；仍失败就检查远端 hc server 状态。"
+		case "en":
+			return msg + " — tap Reconnect; if it still fails, check the remote hc server."
+		}
+	}
+}
+
+// AppStateError says "出错"
+// in the language the app shows under cx.
+func AppStateError(cx *core.Scope) string { return textFor(cx, textAppStateError) }
+
+// AppStateError is the package's AppStateError in the language of msgs.
+func (msgs Messages) AppStateError() string { return msgs.text(textAppStateError) }
+
+// AppStateDone says "已完成"
+// in the language the app shows under cx.
+func AppStateDone(cx *core.Scope) string { return textFor(cx, textAppStateDone) }
+
+// AppStateDone is the package's AppStateDone in the language of msgs.
+func (msgs Messages) AppStateDone() string { return msgs.text(textAppStateDone) }
+
+// AppWhyPermission says "请求权限"
+// in the language the app shows under cx.
+func AppWhyPermission(cx *core.Scope) string { return textFor(cx, textAppWhyPermission) }
+
+// AppWhyPermission is the package's AppWhyPermission in the language of msgs.
+func (msgs Messages) AppWhyPermission() string { return msgs.text(textAppWhyPermission) }
+
+// AppWhyQuestion says "等待回答"
+// in the language the app shows under cx.
+func AppWhyQuestion(cx *core.Scope) string { return textFor(cx, textAppWhyQuestion) }
+
+// AppWhyQuestion is the package's AppWhyQuestion in the language of msgs.
+func (msgs Messages) AppWhyQuestion() string { return msgs.text(textAppWhyQuestion) }
+
+// AppWhyAuth says "需要认证"
+// in the language the app shows under cx.
+func AppWhyAuth(cx *core.Scope) string { return textFor(cx, textAppWhyAuth) }
+
+// AppWhyAuth is the package's AppWhyAuth in the language of msgs.
+func (msgs Messages) AppWhyAuth() string { return msgs.text(textAppWhyAuth) }
+
+// AppWhyAttention says "等你处理"
+// in the language the app shows under cx.
+func AppWhyAttention(cx *core.Scope) string { return textFor(cx, textAppWhyAttention) }
+
+// AppWhyAttention is the package's AppWhyAttention in the language of msgs.
+func (msgs Messages) AppWhyAttention() string { return msgs.text(textAppWhyAttention) }
+
+// AppStateBlocked says "等你"
+// in the language the app shows under cx.
+func AppStateBlocked(cx *core.Scope) string { return textFor(cx, textAppStateBlocked) }
+
+// AppStateBlocked is the package's AppStateBlocked in the language of msgs.
+func (msgs Messages) AppStateBlocked() string { return msgs.text(textAppStateBlocked) }
+
+// AppStateWorking says "运行中"
+// in the language the app shows under cx.
+func AppStateWorking(cx *core.Scope) string { return textFor(cx, textAppStateWorking) }
+
+// AppStateWorking is the package's AppStateWorking in the language of msgs.
+func (msgs Messages) AppStateWorking() string { return msgs.text(textAppStateWorking) }
+
+// AppStateLive says "在线"
+// in the language the app shows under cx.
+func AppStateLive(cx *core.Scope) string { return textFor(cx, textAppStateLive) }
+
+// AppStateLive is the package's AppStateLive in the language of msgs.
+func (msgs Messages) AppStateLive() string { return msgs.text(textAppStateLive) }
+
+// AppStateIdle says "空闲"
+// in the language the app shows under cx.
+func AppStateIdle(cx *core.Scope) string { return textFor(cx, textAppStateIdle) }
+
+// AppStateIdle is the package's AppStateIdle in the language of msgs.
+func (msgs Messages) AppStateIdle() string { return msgs.text(textAppStateIdle) }
+
+// AppStateFinished says "已结束"
+// in the language the app shows under cx.
+func AppStateFinished(cx *core.Scope) string { return textFor(cx, textAppStateFinished) }
+
+// AppStateFinished is the package's AppStateFinished in the language of msgs.
+func (msgs Messages) AppStateFinished() string { return msgs.text(textAppStateFinished) }
+
+// AppRelay says "中继"
+// in the language the app shows under cx.
+func AppRelay(cx *core.Scope) string { return textFor(cx, textAppRelay) }
+
+// AppRelay is the package's AppRelay in the language of msgs.
+func (msgs Messages) AppRelay() string { return msgs.text(textAppRelay) }
+
+// AppAllow says "允许"
+// in the language the app shows under cx.
+func AppAllow(cx *core.Scope) string { return textFor(cx, textAppAllow) }
+
+// AppAllow is the package's AppAllow in the language of msgs.
+func (msgs Messages) AppAllow() string { return msgs.text(textAppAllow) }
+
+// AppDeny says "拒绝"
+// in the language the app shows under cx.
+func AppDeny(cx *core.Scope) string { return textFor(cx, textAppDeny) }
+
+// AppDeny is the package's AppDeny in the language of msgs.
+func (msgs Messages) AppDeny() string { return msgs.text(textAppDeny) }
+
+// AppOpenTerminal says "进入终端"
+// in the language the app shows under cx.
+func AppOpenTerminal(cx *core.Scope) string { return textFor(cx, textAppOpenTerminal) }
+
+// AppOpenTerminal is the package's AppOpenTerminal in the language of msgs.
+func (msgs Messages) AppOpenTerminal() string { return msgs.text(textAppOpenTerminal) }
+
+// AppCollapseAll says "{n, plural, other {收起全部 # 项 ▴}}"
+// in the language the app shows under cx.
+func AppCollapseAll(cx *core.Scope, n int) string { return For(cx).AppCollapseAll(n) }
+
+// AppCollapseAll is the package's AppCollapseAll in the language of msgs.
+func (msgs Messages) AppCollapseAll(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppCollapseAll(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppCollapseAll; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("收起全部 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 项 ▴")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("Hide ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" option ▴")
+			default:
+				b.WriteString("Hide all ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" options ▴")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AppExpandAll says "{n, plural, other {展开全部 # 项 ▾}}"
+// in the language the app shows under cx.
+func AppExpandAll(cx *core.Scope, n int) string { return For(cx).AppExpandAll(n) }
+
+// AppExpandAll is the package's AppExpandAll in the language of msgs.
+func (msgs Messages) AppExpandAll(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppExpandAll(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppExpandAll; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString("展开全部 ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 项 ▾")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString("Show ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" option ▾")
+			default:
+				b.WriteString("Show all ")
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" options ▾")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AppAnswerInTerminal says "去终端回答"
+// in the language the app shows under cx.
+func AppAnswerInTerminal(cx *core.Scope) string { return textFor(cx, textAppAnswerInTerminal) }
+
+// AppAnswerInTerminal is the package's AppAnswerInTerminal in the language of msgs.
+func (msgs Messages) AppAnswerInTerminal() string { return msgs.text(textAppAnswerInTerminal) }
+
+// AppAnswerInChat says "去聊天回答"
+// in the language the app shows under cx.
+func AppAnswerInChat(cx *core.Scope) string { return textFor(cx, textAppAnswerInChat) }
+
+// AppAnswerInChat is the package's AppAnswerInChat in the language of msgs.
+func (msgs Messages) AppAnswerInChat() string { return msgs.text(textAppAnswerInChat) }
+
+// AppHandleInTerminal says "进入终端处理"
+// in the language the app shows under cx.
+func AppHandleInTerminal(cx *core.Scope) string { return textFor(cx, textAppHandleInTerminal) }
+
+// AppHandleInTerminal is the package's AppHandleInTerminal in the language of msgs.
+func (msgs Messages) AppHandleInTerminal() string { return msgs.text(textAppHandleInTerminal) }
+
+// AppSyncing says "正在同步"
+// in the language the app shows under cx.
+func AppSyncing(cx *core.Scope) string { return textFor(cx, textAppSyncing) }
+
+// AppSyncing is the package's AppSyncing in the language of msgs.
+func (msgs Messages) AppSyncing() string { return msgs.text(textAppSyncing) }
+
+// AppLoadingSessions says "正在加载会话列表"
+// in the language the app shows under cx.
+func AppLoadingSessions(cx *core.Scope) string { return textFor(cx, textAppLoadingSessions) }
+
+// AppLoadingSessions is the package's AppLoadingSessions in the language of msgs.
+func (msgs Messages) AppLoadingSessions() string { return msgs.text(textAppLoadingSessions) }
+
+// AppSyncingSessions says "正在同步会话"
+// in the language the app shows under cx.
+func AppSyncingSessions(cx *core.Scope) string { return textFor(cx, textAppSyncingSessions) }
+
+// AppSyncingSessions is the package's AppSyncingSessions in the language of msgs.
+func (msgs Messages) AppSyncingSessions() string { return msgs.text(textAppSyncingSessions) }
+
+// AppDismissToast says "关闭提示"
+// in the language the app shows under cx.
+func AppDismissToast(cx *core.Scope) string { return textFor(cx, textAppDismissToast) }
+
+// AppDismissToast is the package's AppDismissToast in the language of msgs.
+func (msgs Messages) AppDismissToast() string { return msgs.text(textAppDismissToast) }
+
+// AppTaskDoneTapForDetails says "任务已完成，点击查看详情"
+// in the language the app shows under cx.
+func AppTaskDoneTapForDetails(cx *core.Scope) string {
+	return textFor(cx, textAppTaskDoneTapForDetails)
+}
+
+// AppTaskDoneTapForDetails is the package's AppTaskDoneTapForDetails in the language of msgs.
+func (msgs Messages) AppTaskDoneTapForDetails() string {
+	return msgs.text(textAppTaskDoneTapForDetails)
+}
+
+// AppViewResult says "查看结果"
+// in the language the app shows under cx.
+func AppViewResult(cx *core.Scope) string { return textFor(cx, textAppViewResult) }
+
+// AppViewResult is the package's AppViewResult in the language of msgs.
+func (msgs Messages) AppViewResult() string { return msgs.text(textAppViewResult) }
+
+// AppMarkRead says "已读"
+// in the language the app shows under cx.
+func AppMarkRead(cx *core.Scope) string { return textFor(cx, textAppMarkRead) }
+
+// AppMarkRead is the package's AppMarkRead in the language of msgs.
+func (msgs Messages) AppMarkRead() string { return msgs.text(textAppMarkRead) }
+
+// AppTabSessions says "会话"
+// in the language the app shows under cx.
+func AppTabSessions(cx *core.Scope) string { return textFor(cx, textAppTabSessions) }
+
+// AppTabSessions is the package's AppTabSessions in the language of msgs.
+func (msgs Messages) AppTabSessions() string { return msgs.text(textAppTabSessions) }
+
+// AppTabInbox says "待办"
+// in the language the app shows under cx.
+func AppTabInbox(cx *core.Scope) string { return textFor(cx, textAppTabInbox) }
+
+// AppTabInbox is the package's AppTabInbox in the language of msgs.
+func (msgs Messages) AppTabInbox() string { return msgs.text(textAppTabInbox) }
+
+// AppTabInstances says "实例"
+// in the language the app shows under cx.
+func AppTabInstances(cx *core.Scope) string { return textFor(cx, textAppTabInstances) }
+
+// AppTabInstances is the package's AppTabInstances in the language of msgs.
+func (msgs Messages) AppTabInstances() string { return msgs.text(textAppTabInstances) }
+
+// AppSettings says "设置"
+// in the language the app shows under cx.
+func AppSettings(cx *core.Scope) string { return textFor(cx, textAppSettings) }
+
+// AppSettings is the package's AppSettings in the language of msgs.
+func (msgs Messages) AppSettings() string { return msgs.text(textAppSettings) }
+
+// AppMuxUnknown says "未知的多路复用器"
+// in the language the app shows under cx.
+func AppMuxUnknown(cx *core.Scope) string { return textFor(cx, textAppMuxUnknown) }
+
+// AppMuxUnknown is the package's AppMuxUnknown in the language of msgs.
+func (msgs Messages) AppMuxUnknown() string { return msgs.text(textAppMuxUnknown) }
+
+// AppMuxNoExitStatus says "主机未返回退出状态"
+// in the language the app shows under cx.
+func AppMuxNoExitStatus(cx *core.Scope) string { return textFor(cx, textAppMuxNoExitStatus) }
+
+// AppMuxNoExitStatus is the package's AppMuxNoExitStatus in the language of msgs.
+func (msgs Messages) AppMuxNoExitStatus() string { return msgs.text(textAppMuxNoExitStatus) }
+
+// AppMuxListTooLarge says "会话列表超过主机传输上限"
+// in the language the app shows under cx.
+func AppMuxListTooLarge(cx *core.Scope) string { return textFor(cx, textAppMuxListTooLarge) }
+
+// AppMuxListTooLarge is the package's AppMuxListTooLarge in the language of msgs.
+func (msgs Messages) AppMuxListTooLarge() string { return msgs.text(textAppMuxListTooLarge) }
+
+// AppMuxNotFound says "主机找不到 {kind}，请检查安装或 PATH"
+// in the language the app shows under cx.
+func AppMuxNotFound(cx *core.Scope, kind string) string { return For(cx).AppMuxNotFound(kind) }
+
+// AppMuxNotFound is the package's AppMuxNotFound in the language of msgs.
+func (msgs Messages) AppMuxNotFound(kind string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxNotFound(kind))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppMuxNotFound; f != nil {
+			return f(kind)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "主机找不到 " + msgs.arg(kind) + "，请检查安装或 PATH"
+		case "en":
+			return kind + " not found on the host. Check the install or PATH."
+		}
+	}
+}
+
+// AppMuxListFailed says "{kind} 列表读取失败 ({code})：{detail}"
+// in the language the app shows under cx.
+func AppMuxListFailed(cx *core.Scope, kind string, code string, detail string) string {
+	return For(cx).AppMuxListFailed(kind, code, detail)
+}
+
+// AppMuxListFailed is the package's AppMuxListFailed in the language of msgs.
+func (msgs Messages) AppMuxListFailed(kind string, code string, detail string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxListFailed(kind, code, detail))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppMuxListFailed; f != nil {
+			return f(kind, code, detail)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return msgs.arg(kind) + " 列表读取失败 (" + msgs.arg(code) + ")：" + msgs.arg(detail)
+		case "en":
+			return "Couldn't list " + kind + " sessions (" + code + "): " + detail
+		}
+	}
+}
+
+// AppMuxBadTmuxList says "无法识别 tmux 会话列表"
+// in the language the app shows under cx.
+func AppMuxBadTmuxList(cx *core.Scope) string { return textFor(cx, textAppMuxBadTmuxList) }
+
+// AppMuxBadTmuxList is the package's AppMuxBadTmuxList in the language of msgs.
+func (msgs Messages) AppMuxBadTmuxList() string { return msgs.text(textAppMuxBadTmuxList) }
+
+// AppMuxBadZellijList says "无法识别 Zellij 会话列表"
+// in the language the app shows under cx.
+func AppMuxBadZellijList(cx *core.Scope) string { return textFor(cx, textAppMuxBadZellijList) }
+
+// AppMuxBadZellijList is the package's AppMuxBadZellijList in the language of msgs.
+func (msgs Messages) AppMuxBadZellijList() string { return msgs.text(textAppMuxBadZellijList) }
+
+// AppMuxInvalidName says "请输入有效的会话名称"
+// in the language the app shows under cx.
+func AppMuxInvalidName(cx *core.Scope) string { return textFor(cx, textAppMuxInvalidName) }
+
+// AppMuxInvalidName is the package's AppMuxInvalidName in the language of msgs.
+func (msgs Messages) AppMuxInvalidName() string { return msgs.text(textAppMuxInvalidName) }
+
+// AppMuxTmuxNameChars says "tmux 会话名不能含句点或冒号"
+// in the language the app shows under cx.
+func AppMuxTmuxNameChars(cx *core.Scope) string { return textFor(cx, textAppMuxTmuxNameChars) }
+
+// AppMuxTmuxNameChars is the package's AppMuxTmuxNameChars in the language of msgs.
+func (msgs Messages) AppMuxTmuxNameChars() string { return msgs.text(textAppMuxTmuxNameChars) }
+
+// AppMuxTerminalPrefix says "终端 {addr}："
+// in the language the app shows under cx.
+func AppMuxTerminalPrefix(cx *core.Scope, addr string) string {
+	return For(cx).AppMuxTerminalPrefix(addr)
+}
+
+// AppMuxTerminalPrefix is the package's AppMuxTerminalPrefix in the language of msgs.
+func (msgs Messages) AppMuxTerminalPrefix(addr string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxTerminalPrefix(addr))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppMuxTerminalPrefix; f != nil {
+			return f(addr)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "终端 " + msgs.arg(addr) + "："
+		case "en":
+			return "Terminal " + addr + ": "
+		}
+	}
+}
+
+// AppMuxNotListed says "主机尚未列出 {kind} 会话 {name}，请检查启动配置后刷新"
+// in the language the app shows under cx.
+func AppMuxNotListed(cx *core.Scope, kind string, name string) string {
+	return For(cx).AppMuxNotListed(kind, name)
+}
+
+// AppMuxNotListed is the package's AppMuxNotListed in the language of msgs.
+func (msgs Messages) AppMuxNotListed(kind string, name string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxNotListed(kind, name))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppMuxNotListed; f != nil {
+			return f(kind, name)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "主机尚未列出 " + msgs.arg(kind) + " 会话 " + msgs.arg(name) + "，请检查启动配置后刷新"
+		case "en":
+			return "The host hasn't listed " + kind + " session " + name + " yet. Check the startup config, then refresh."
+		}
+	}
+}
+
+// AppMuxBadKeys says "无效按键序列"
+// in the language the app shows under cx.
+func AppMuxBadKeys(cx *core.Scope) string { return textFor(cx, textAppMuxBadKeys) }
+
+// AppMuxBadKeys is the package's AppMuxBadKeys in the language of msgs.
+func (msgs Messages) AppMuxBadKeys() string { return msgs.text(textAppMuxBadKeys) }
+
+// AppMuxPrevWindow says "上一窗口"
+// in the language the app shows under cx.
+func AppMuxPrevWindow(cx *core.Scope) string { return textFor(cx, textAppMuxPrevWindow) }
+
+// AppMuxPrevWindow is the package's AppMuxPrevWindow in the language of msgs.
+func (msgs Messages) AppMuxPrevWindow() string { return msgs.text(textAppMuxPrevWindow) }
+
+// AppMuxNextWindow says "下一窗口"
+// in the language the app shows under cx.
+func AppMuxNextWindow(cx *core.Scope) string { return textFor(cx, textAppMuxNextWindow) }
+
+// AppMuxNextWindow is the package's AppMuxNextWindow in the language of msgs.
+func (msgs Messages) AppMuxNextWindow() string { return msgs.text(textAppMuxNextWindow) }
+
+// AppMuxNewWindow says "新窗口"
+// in the language the app shows under cx.
+func AppMuxNewWindow(cx *core.Scope) string { return textFor(cx, textAppMuxNewWindow) }
+
+// AppMuxNewWindow is the package's AppMuxNewWindow in the language of msgs.
+func (msgs Messages) AppMuxNewWindow() string { return msgs.text(textAppMuxNewWindow) }
+
+// AppMuxSplitH says "左右分屏"
+// in the language the app shows under cx.
+func AppMuxSplitH(cx *core.Scope) string { return textFor(cx, textAppMuxSplitH) }
+
+// AppMuxSplitH is the package's AppMuxSplitH in the language of msgs.
+func (msgs Messages) AppMuxSplitH() string { return msgs.text(textAppMuxSplitH) }
+
+// AppMuxSplitV says "上下分屏"
+// in the language the app shows under cx.
+func AppMuxSplitV(cx *core.Scope) string { return textFor(cx, textAppMuxSplitV) }
+
+// AppMuxSplitV is the package's AppMuxSplitV in the language of msgs.
+func (msgs Messages) AppMuxSplitV() string { return msgs.text(textAppMuxSplitV) }
+
+// AppMuxNextPane says "下一窗格"
+// in the language the app shows under cx.
+func AppMuxNextPane(cx *core.Scope) string { return textFor(cx, textAppMuxNextPane) }
+
+// AppMuxNextPane is the package's AppMuxNextPane in the language of msgs.
+func (msgs Messages) AppMuxNextPane() string { return msgs.text(textAppMuxNextPane) }
+
+// AppMuxDetach says "分离"
+// in the language the app shows under cx.
+func AppMuxDetach(cx *core.Scope) string { return textFor(cx, textAppMuxDetach) }
+
+// AppMuxDetach is the package's AppMuxDetach in the language of msgs.
+func (msgs Messages) AppMuxDetach() string { return msgs.text(textAppMuxDetach) }
+
+// AppMuxPrevTab says "上一标签"
+// in the language the app shows under cx.
+func AppMuxPrevTab(cx *core.Scope) string { return textFor(cx, textAppMuxPrevTab) }
+
+// AppMuxPrevTab is the package's AppMuxPrevTab in the language of msgs.
+func (msgs Messages) AppMuxPrevTab() string { return msgs.text(textAppMuxPrevTab) }
+
+// AppMuxNextTab says "下一标签"
+// in the language the app shows under cx.
+func AppMuxNextTab(cx *core.Scope) string { return textFor(cx, textAppMuxNextTab) }
+
+// AppMuxNextTab is the package's AppMuxNextTab in the language of msgs.
+func (msgs Messages) AppMuxNextTab() string { return msgs.text(textAppMuxNextTab) }
+
+// AppMuxNewTab says "新标签"
+// in the language the app shows under cx.
+func AppMuxNewTab(cx *core.Scope) string { return textFor(cx, textAppMuxNewTab) }
+
+// AppMuxNewTab is the package's AppMuxNewTab in the language of msgs.
+func (msgs Messages) AppMuxNewTab() string { return msgs.text(textAppMuxNewTab) }
+
+// AppMuxNewPane says "新窗格"
+// in the language the app shows under cx.
+func AppMuxNewPane(cx *core.Scope) string { return textFor(cx, textAppMuxNewPane) }
+
+// AppMuxNewPane is the package's AppMuxNewPane in the language of msgs.
+func (msgs Messages) AppMuxNewPane() string { return msgs.text(textAppMuxNewPane) }
+
+// AppMuxSplitDown says "下方分屏"
+// in the language the app shows under cx.
+func AppMuxSplitDown(cx *core.Scope) string { return textFor(cx, textAppMuxSplitDown) }
+
+// AppMuxSplitDown is the package's AppMuxSplitDown in the language of msgs.
+func (msgs Messages) AppMuxSplitDown() string { return msgs.text(textAppMuxSplitDown) }
+
+// AppMuxTab says "标签 {n}"
+// in the language the app shows under cx.
+func AppMuxTab(cx *core.Scope, n string) string { return For(cx).AppMuxTab(n) }
+
+// AppMuxTab is the package's AppMuxTab in the language of msgs.
+func (msgs Messages) AppMuxTab(n string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxTab(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppMuxTab; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "标签 " + msgs.arg(n)
+		case "en":
+			return "Tab " + n
+		}
+	}
+}
+
+// AppMuxLoading says "正在读取会话…"
+// in the language the app shows under cx.
+func AppMuxLoading(cx *core.Scope) string { return textFor(cx, textAppMuxLoading) }
+
+// AppMuxLoading is the package's AppMuxLoading in the language of msgs.
+func (msgs Messages) AppMuxLoading() string { return msgs.text(textAppMuxLoading) }
+
+// AppMuxNoSessions says "主机上没有会话"
+// in the language the app shows under cx.
+func AppMuxNoSessions(cx *core.Scope) string { return textFor(cx, textAppMuxNoSessions) }
+
+// AppMuxNoSessions is the package's AppMuxNoSessions in the language of msgs.
+func (msgs Messages) AppMuxNoSessions() string { return msgs.text(textAppMuxNoSessions) }
+
+// AppMuxSessionCount says "{n, plural, other {# 个会话}}"
+// in the language the app shows under cx.
+func AppMuxSessionCount(cx *core.Scope, n int) string { return For(cx).AppMuxSessionCount(n) }
+
+// AppMuxSessionCount is the package's AppMuxSessionCount in the language of msgs.
+func (msgs Messages) AppMuxSessionCount(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxSessionCount(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppMuxSessionCount; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 个会话")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" session")
+			default:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" sessions")
+			}
+			return b.String()
+		}
+	}
+}
+
+// AppMuxAttaching says "正在接入会话…"
+// in the language the app shows under cx.
+func AppMuxAttaching(cx *core.Scope) string { return textFor(cx, textAppMuxAttaching) }
+
+// AppMuxAttaching is the package's AppMuxAttaching in the language of msgs.
+func (msgs Messages) AppMuxAttaching() string { return msgs.text(textAppMuxAttaching) }
+
+// AppMuxPickerTitle says "主机会话 · {host}"
+// in the language the app shows under cx.
+func AppMuxPickerTitle(cx *core.Scope, host string) string { return For(cx).AppMuxPickerTitle(host) }
+
+// AppMuxPickerTitle is the package's AppMuxPickerTitle in the language of msgs.
+func (msgs Messages) AppMuxPickerTitle(host string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxPickerTitle(host))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppMuxPickerTitle; f != nil {
+			return f(host)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "主机会话 · " + msgs.arg(host)
+		case "en":
+			return "Host sessions · " + host
+		}
+	}
+}
+
+// AppMuxRefresh says "刷新"
+// in the language the app shows under cx.
+func AppMuxRefresh(cx *core.Scope) string { return textFor(cx, textAppMuxRefresh) }
+
+// AppMuxRefresh is the package's AppMuxRefresh in the language of msgs.
+func (msgs Messages) AppMuxRefresh() string { return msgs.text(textAppMuxRefresh) }
+
+// AppMuxSearch says "搜索会话"
+// in the language the app shows under cx.
+func AppMuxSearch(cx *core.Scope) string { return textFor(cx, textAppMuxSearch) }
+
+// AppMuxSearch is the package's AppMuxSearch in the language of msgs.
+func (msgs Messages) AppMuxSearch() string { return msgs.text(textAppMuxSearch) }
+
+// AppMuxResumable says "可恢复"
+// in the language the app shows under cx.
+func AppMuxResumable(cx *core.Scope) string { return textFor(cx, textAppMuxResumable) }
+
+// AppMuxResumable is the package's AppMuxResumable in the language of msgs.
+func (msgs Messages) AppMuxResumable() string { return msgs.text(textAppMuxResumable) }
+
+// AppMuxNewName says "新会话名称"
+// in the language the app shows under cx.
+func AppMuxNewName(cx *core.Scope) string { return textFor(cx, textAppMuxNewName) }
+
+// AppMuxNewName is the package's AppMuxNewName in the language of msgs.
+func (msgs Messages) AppMuxNewName() string { return msgs.text(textAppMuxNewName) }
+
+// AppMuxNewCwd says "新会话工作目录（可选）"
+// in the language the app shows under cx.
+func AppMuxNewCwd(cx *core.Scope) string { return textFor(cx, textAppMuxNewCwd) }
+
+// AppMuxNewCwd is the package's AppMuxNewCwd in the language of msgs.
+func (msgs Messages) AppMuxNewCwd() string { return msgs.text(textAppMuxNewCwd) }
+
+// AppMuxCreate says "创建或接入"
+// in the language the app shows under cx.
+func AppMuxCreate(cx *core.Scope) string { return textFor(cx, textAppMuxCreate) }
+
+// AppMuxCreate is the package's AppMuxCreate in the language of msgs.
+func (msgs Messages) AppMuxCreate() string { return msgs.text(textAppMuxCreate) }
+
+// AppMuxInstanceNotConnected says "实例未连接"
+// in the language the app shows under cx.
+func AppMuxInstanceNotConnected(cx *core.Scope) string {
+	return textFor(cx, textAppMuxInstanceNotConnected)
+}
+
+// AppMuxInstanceNotConnected is the package's AppMuxInstanceNotConnected in the language of msgs.
+func (msgs Messages) AppMuxInstanceNotConnected() string {
+	return msgs.text(textAppMuxInstanceNotConnected)
+}
+
+// AppMuxControlsTitle says "{kind} · 默认快捷键"
+// in the language the app shows under cx.
+func AppMuxControlsTitle(cx *core.Scope, kind string) string {
+	return For(cx).AppMuxControlsTitle(kind)
+}
+
+// AppMuxControlsTitle is the package's AppMuxControlsTitle in the language of msgs.
+func (msgs Messages) AppMuxControlsTitle(kind string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxControlsTitle(kind))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppMuxControlsTitle; f != nil {
+			return f(kind)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return msgs.arg(kind) + " · 默认快捷键"
+		case "en":
+			return kind + " · Default shortcuts"
+		}
+	}
+}
+
+// AppRpcNotFound says "这个终端已经不在了。回首页刷新列表，它可能已被删除或换了地址。"
+// in the language the app shows under cx.
+func AppRpcNotFound(cx *core.Scope) string { return textFor(cx, textAppRpcNotFound) }
+
+// AppRpcNotFound is the package's AppRpcNotFound in the language of msgs.
+func (msgs Messages) AppRpcNotFound() string { return msgs.text(textAppRpcNotFound) }
+
+// AppRpcMachineUnknown says "那台机器没有连上。检查实例与机器列表，必要时重新添加或重连后再试。"
+// in the language the app shows under cx.
+func AppRpcMachineUnknown(cx *core.Scope) string { return textFor(cx, textAppRpcMachineUnknown) }
+
+// AppRpcMachineUnknown is the package's AppRpcMachineUnknown in the language of msgs.
+func (msgs Messages) AppRpcMachineUnknown() string { return msgs.text(textAppRpcMachineUnknown) }
+
+// AppRpcFinished says "程序已经退出，不能再发送。要接着用就重新开一个终端。"
+// in the language the app shows under cx.
+func AppRpcFinished(cx *core.Scope) string { return textFor(cx, textAppRpcFinished) }
+
+// AppRpcFinished is the package's AppRpcFinished in the language of msgs.
+func (msgs Messages) AppRpcFinished() string { return msgs.text(textAppRpcFinished) }
+
+// AppRpcBlocked says "程序正在等一个人操作。先处理当前审批或进终端查看，或按 Ctrl+C 打断后再发。"
+// in the language the app shows under cx.
+func AppRpcBlocked(cx *core.Scope) string { return textFor(cx, textAppRpcBlocked) }
+
+// AppRpcBlocked is the package's AppRpcBlocked in the language of msgs.
+func (msgs Messages) AppRpcBlocked() string { return msgs.text(textAppRpcBlocked) }
+
+// AppRpcStatusMismatch says "程序状态和预期不一致，操作被拒绝。刷新这一屏再决定。"
+// in the language the app shows under cx.
+func AppRpcStatusMismatch(cx *core.Scope) string { return textFor(cx, textAppRpcStatusMismatch) }
+
+// AppRpcStatusMismatch is the package's AppRpcStatusMismatch in the language of msgs.
+func (msgs Messages) AppRpcStatusMismatch() string { return msgs.text(textAppRpcStatusMismatch) }
+
+// AppRpcUnavailable says "核心暂时不可用（多半在重启）。等几秒自动重连即可。"
+// in the language the app shows under cx.
+func AppRpcUnavailable(cx *core.Scope) string { return textFor(cx, textAppRpcUnavailable) }
+
+// AppRpcUnavailable is the package's AppRpcUnavailable in the language of msgs.
+func (msgs Messages) AppRpcUnavailable() string { return msgs.text(textAppRpcUnavailable) }
+
+// AppRpcConfig says "核心的配置拒绝了这次请求。检查远端 ~/.config/herdr-core/config.toml。"
+// in the language the app shows under cx.
+func AppRpcConfig(cx *core.Scope) string { return textFor(cx, textAppRpcConfig) }
+
+// AppRpcConfig is the package's AppRpcConfig in the language of msgs.
+func (msgs Messages) AppRpcConfig() string { return msgs.text(textAppRpcConfig) }
+
+// AppRpcNeedsTarget says "这条命令需要指定机器：用「机器/终端」的形式，例如 vps/t3。"
+// in the language the app shows under cx.
+func AppRpcNeedsTarget(cx *core.Scope) string { return textFor(cx, textAppRpcNeedsTarget) }
+
+// AppRpcNeedsTarget is the package's AppRpcNeedsTarget in the language of msgs.
+func (msgs Messages) AppRpcNeedsTarget() string { return msgs.text(textAppRpcNeedsTarget) }
+
+// AppRpcNeedsFramed says "该操作需要二进制帧复用连接，请重连核心后再试。"
+// in the language the app shows under cx.
+func AppRpcNeedsFramed(cx *core.Scope) string { return textFor(cx, textAppRpcNeedsFramed) }
+
+// AppRpcNeedsFramed is the package's AppRpcNeedsFramed in the language of msgs.
+func (msgs Messages) AppRpcNeedsFramed() string { return msgs.text(textAppRpcNeedsFramed) }
+
+// AppRpcNameTaken says "这个会话名已被占用，换一个名称再启动。"
+// in the language the app shows under cx.
+func AppRpcNameTaken(cx *core.Scope) string { return textFor(cx, textAppRpcNameTaken) }
+
+// AppRpcNameTaken is the package's AppRpcNameTaken in the language of msgs.
+func (msgs Messages) AppRpcNameTaken() string { return msgs.text(textAppRpcNameTaken) }
+
+// AppRpcSpawnFailed says "远端启动程序失败，确认命令或模板与目录存在后重试。"
+// in the language the app shows under cx.
+func AppRpcSpawnFailed(cx *core.Scope) string { return textFor(cx, textAppRpcSpawnFailed) }
+
+// AppRpcSpawnFailed is the package's AppRpcSpawnFailed in the language of msgs.
+func (msgs Messages) AppRpcSpawnFailed() string { return msgs.text(textAppRpcSpawnFailed) }
+
+// AppRpcInvalidParams says "参数不对，这是客户端的问题；检查输入或查看诊断日志。"
+// in the language the app shows under cx.
+func AppRpcInvalidParams(cx *core.Scope) string { return textFor(cx, textAppRpcInvalidParams) }
+
+// AppRpcInvalidParams is the package's AppRpcInvalidParams in the language of msgs.
+func (msgs Messages) AppRpcInvalidParams() string { return msgs.text(textAppRpcInvalidParams) }
+
+// AppRpcCancelled says "操作被取消（可能有别人同时在操作这个终端）。重试一次。"
+// in the language the app shows under cx.
+func AppRpcCancelled(cx *core.Scope) string { return textFor(cx, textAppRpcCancelled) }
+
+// AppRpcCancelled is the package's AppRpcCancelled in the language of msgs.
+func (msgs Messages) AppRpcCancelled() string { return msgs.text(textAppRpcCancelled) }
+
+// AppRpcGeneric says "{method}（RPC {code}）：{err}"
+// in the language the app shows under cx.
+func AppRpcGeneric(cx *core.Scope, method string, code string, err string) string {
+	return For(cx).AppRpcGeneric(method, code, err)
+}
+
+// AppRpcGeneric is the package's AppRpcGeneric in the language of msgs.
+func (msgs Messages) AppRpcGeneric(method string, code string, err string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppRpcGeneric(method, code, err))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppRpcGeneric; f != nil {
+			return f(method, code, err)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return msgs.arg(method) + "（RPC " + msgs.arg(code) + "）：" + msgs.arg(err)
+		case "en":
+			return method + " (RPC " + code + "): " + err
+		}
+	}
+}
+
+// AppRpcRetry says "检查连接后重试。"
+// in the language the app shows under cx.
+func AppRpcRetry(cx *core.Scope) string { return textFor(cx, textAppRpcRetry) }
+
+// AppRpcRetry is the package's AppRpcRetry in the language of msgs.
+func (msgs Messages) AppRpcRetry() string { return msgs.text(textAppRpcRetry) }
+
+// AppSortOldest says "最早活跃"
+// in the language the app shows under cx.
+func AppSortOldest(cx *core.Scope) string { return textFor(cx, textAppSortOldest) }
+
+// AppSortOldest is the package's AppSortOldest in the language of msgs.
+func (msgs Messages) AppSortOldest() string { return msgs.text(textAppSortOldest) }
+
+// AppSortManual says "手动排序"
+// in the language the app shows under cx.
+func AppSortManual(cx *core.Scope) string { return textFor(cx, textAppSortManual) }
+
+// AppSortManual is the package's AppSortManual in the language of msgs.
+func (msgs Messages) AppSortManual() string { return msgs.text(textAppSortManual) }
+
+// AppSortNewest says "最近活跃"
+// in the language the app shows under cx.
+func AppSortNewest(cx *core.Scope) string { return textFor(cx, textAppSortNewest) }
+
+// AppSortNewest is the package's AppSortNewest in the language of msgs.
+func (msgs Messages) AppSortNewest() string { return msgs.text(textAppSortNewest) }
+
+// AppCoreLinkLost says "与核心的连接断了，正在自动重连。"
+// in the language the app shows under cx.
+func AppCoreLinkLost(cx *core.Scope) string { return textFor(cx, textAppCoreLinkLost) }
+
+// AppCoreLinkLost is the package's AppCoreLinkLost in the language of msgs.
+func (msgs Messages) AppCoreLinkLost() string { return msgs.text(textAppCoreLinkLost) }
+
+// AppKeyUnreadable says "私钥读不了（{err}）。重新粘贴完整密钥，或改用密码。"
+// in the language the app shows under cx.
+func AppKeyUnreadable(cx *core.Scope, err string) string { return For(cx).AppKeyUnreadable(err) }
+
+// AppKeyUnreadable is the package's AppKeyUnreadable in the language of msgs.
+func (msgs Messages) AppKeyUnreadable(err string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppKeyUnreadable(err))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].AppKeyUnreadable; f != nil {
+			return f(err)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "私钥读不了（" + msgs.arg(err) + "）。重新粘贴完整密钥，或改用密码。"
+		case "en":
+			return "Can't read the private key (" + err + "). Paste the full key again, or use a password."
+		}
+	}
+}
+
+// AppNoCredentials says "没有凭据：填密码，或使用本机 SSH 密钥 / 粘贴 OpenSSH 私钥"
+// in the language the app shows under cx.
+func AppNoCredentials(cx *core.Scope) string { return textFor(cx, textAppNoCredentials) }
+
+// AppNoCredentials is the package's AppNoCredentials in the language of msgs.
+func (msgs Messages) AppNoCredentials() string { return msgs.text(textAppNoCredentials) }
+
+// SessionImageMarker says "[图片附件]"
+// in the language the app shows under cx.
+//
+// Stands in a sent message for each picture it carried.
+func SessionImageMarker(cx *core.Scope) string { return textFor(cx, textSessionImageMarker) }
+
+// SessionImageMarker is the package's SessionImageMarker in the language of msgs.
+func (msgs Messages) SessionImageMarker() string { return msgs.text(textSessionImageMarker) }
+
+// AppSnippetContinueLabel says "继续完成剩余步骤"
+// in the language the app shows under cx.
+func AppSnippetContinueLabel(cx *core.Scope) string { return textFor(cx, textAppSnippetContinueLabel) }
+
+// AppSnippetContinueLabel is the package's AppSnippetContinueLabel in the language of msgs.
+func (msgs Messages) AppSnippetContinueLabel() string { return msgs.text(textAppSnippetContinueLabel) }
+
+// AppSnippetContinueText says "继续完成剩余步骤，跑完测试后汇报结果。"
+// in the language the app shows under cx.
+func AppSnippetContinueText(cx *core.Scope) string { return textFor(cx, textAppSnippetContinueText) }
+
+// AppSnippetContinueText is the package's AppSnippetContinueText in the language of msgs.
+func (msgs Messages) AppSnippetContinueText() string { return msgs.text(textAppSnippetContinueText) }
+
+// AppSnippetTestsLabel says "运行测试"
+// in the language the app shows under cx.
+func AppSnippetTestsLabel(cx *core.Scope) string { return textFor(cx, textAppSnippetTestsLabel) }
+
+// AppSnippetTestsLabel is the package's AppSnippetTestsLabel in the language of msgs.
+func (msgs Messages) AppSnippetTestsLabel() string { return msgs.text(textAppSnippetTestsLabel) }
+
+// AppSnippetTestsText says "请运行当前项目测试并汇报失败详情。"
+// in the language the app shows under cx.
+func AppSnippetTestsText(cx *core.Scope) string { return textFor(cx, textAppSnippetTestsText) }
+
+// AppSnippetTestsText is the package's AppSnippetTestsText in the language of msgs.
+func (msgs Messages) AppSnippetTestsText() string { return msgs.text(textAppSnippetTestsText) }
+
+// AppSnippetSummaryLabel says "总结改动"
+// in the language the app shows under cx.
+func AppSnippetSummaryLabel(cx *core.Scope) string { return textFor(cx, textAppSnippetSummaryLabel) }
+
+// AppSnippetSummaryLabel is the package's AppSnippetSummaryLabel in the language of msgs.
+func (msgs Messages) AppSnippetSummaryLabel() string { return msgs.text(textAppSnippetSummaryLabel) }
+
+// AppSnippetSummaryText says "用 3 条要点总结你刚才的所有改动与风险。"
+// in the language the app shows under cx.
+func AppSnippetSummaryText(cx *core.Scope) string { return textFor(cx, textAppSnippetSummaryText) }
+
+// AppSnippetSummaryText is the package's AppSnippetSummaryText in the language of msgs.
+func (msgs Messages) AppSnippetSummaryText() string { return msgs.text(textAppSnippetSummaryText) }
+
+// NSCameraUsageDescription says "用于拍摄聊天附件。"
+// in the language the app shows under cx.
+func NSCameraUsageDescription(cx *core.Scope) string {
+	return textFor(cx, textNSCameraUsageDescription)
+}
+
+// NSCameraUsageDescription is the package's NSCameraUsageDescription in the language of msgs.
+func (msgs Messages) NSCameraUsageDescription() string {
+	return msgs.text(textNSCameraUsageDescription)
+}
+
+// NSMicrophoneUsageDescription says "用于将口述内容加入会话草稿。"
+// in the language the app shows under cx.
+func NSMicrophoneUsageDescription(cx *core.Scope) string {
+	return textFor(cx, textNSMicrophoneUsageDescription)
+}
+
+// NSMicrophoneUsageDescription is the package's NSMicrophoneUsageDescription in the language of msgs.
+func (msgs Messages) NSMicrophoneUsageDescription() string {
+	return msgs.text(textNSMicrophoneUsageDescription)
+}
+
+// NSSpeechRecognitionUsageDescription says "使用系统语音识别将口述内容转为文字。"
+// in the language the app shows under cx.
+func NSSpeechRecognitionUsageDescription(cx *core.Scope) string {
+	return textFor(cx, textNSSpeechRecognitionUsageDescription)
+}
+
+// NSSpeechRecognitionUsageDescription is the package's NSSpeechRecognitionUsageDescription in the language of msgs.
+func (msgs Messages) NSSpeechRecognitionUsageDescription() string {
+	return msgs.text(textNSSpeechRecognitionUsageDescription)
+}

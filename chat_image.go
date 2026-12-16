@@ -46,7 +46,7 @@ func readPickedAttachment(f core.File) ([]byte, error) {
 		defer os.Remove(f.Path)
 	}
 	if f.Size > maxAttachmentBytes {
-		return nil, errors.New("文件超过 8 MiB 上传上限")
+		return nil, errors.New(tr().AgentErrFileTooLarge())
 	}
 	reader, err := f.Open()
 	if err != nil {
@@ -58,7 +58,7 @@ func readPickedAttachment(f core.File) ([]byte, error) {
 		return nil, err
 	}
 	if len(data) > maxAttachmentBytes {
-		return nil, errors.New("文件超过 8 MiB 上传上限")
+		return nil, errors.New(tr().AgentErrFileTooLarge())
 	}
 	return data, nil
 }
@@ -66,11 +66,11 @@ func readPickedAttachment(f core.File) ([]byte, error) {
 func (a *App) attachChatImage(key TermKey, name, mediaType string, data []byte) {
 	draft := a.chatImages.Get()[key]
 	if draft.sending {
-		a.notifyToast("正在发送附件，请稍后再添加")
+		a.notifyToast(tr().AgentAttachBusy())
 		return
 	}
 	if len(data) == 0 || len(data) > maxAttachmentBytes {
-		a.notifyToast("附件为空或超过 hc 的 8 MiB 上传上限")
+		a.notifyToast(tr().AgentAttachEmptyOrLarge())
 		return
 	}
 	if name == "" {
@@ -95,9 +95,9 @@ func (a *App) removeChatAttachment(key TermKey, index int) {
 
 func chatSendError(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
-		return "发送回执超时，请先查看远端会话，确认这条消息是否已到达。"
+		return tr().AgentSendReceiptTimeout()
 	}
-	return "发送消息：" + explain(err)
+	return tr().AgentSendFailed(explain(err))
 }
 
 // Keep completed uploads on failure so a retry only transfers the missing files.
@@ -111,10 +111,10 @@ func uploadChatFiles(client *Client, addr string, files []chatAttachment) error 
 		result, err := client.PutFile(ctx, addr, f.name, f.data)
 		cancel()
 		if err != nil {
-			return fmt.Errorf("%s：%w", f.name, err)
+			return fmt.Errorf("%s%w", tr().AgentUploadNamePrefix(f.name), err)
 		}
 		if result.Path == "" || result.Bytes != len(f.data) {
-			return fmt.Errorf("%s：上传回执缺少路径或文件大小不符", f.name)
+			return errors.New(tr().AgentErrUploadReceipt(f.name))
 		}
 		f.remotePath = result.Path
 	}
@@ -165,7 +165,7 @@ func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMod
 	}
 	client, addr, _ := a.ResolveTransport(key)
 	if client == nil {
-		a.notifyToast("实例离线，附件和文字已保留在草稿中。")
+		a.notifyToast(tr().AgentOfflineDraftKept())
 		return
 	}
 	if !a.beginChatSending(key) {
@@ -180,7 +180,8 @@ func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMod
 		var message, problem string
 		var count int
 		if err := uploadChatFiles(client, addr, files); err != nil {
-			problem = "上传附件失败：" + explain(err)
+			problem = tr().AgentUploadFailed(explain(err))
+
 		} else {
 			message, count, err = submitChatFiles(client, addr, prompt, kind, mode, files)
 			if err != nil {

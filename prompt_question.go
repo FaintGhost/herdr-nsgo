@@ -252,11 +252,10 @@ func askPrompt(d AskDialog, screen string) InteractivePrompt {
 	return p
 }
 
-var (
-	errAskOptionGone     = errors.New("所选项已失效，请刷新后重试")
-	errAskScreenMoved    = errors.New("终端界面已变化，请进终端确认")
-	errAskCustomTextMiss = errors.New("请先输入自定义回复内容")
-)
+// The ask errors are made when returned, so they read in the language on screen.
+func errAskOptionGone() error     { return errors.New(tr().AgentErrOptionGone()) }
+func errAskScreenMoved() error    { return errors.New(tr().AgentErrScreenMoved()) }
+func errAskCustomTextMiss() error { return errors.New(tr().AgentErrNeedCustomText()) }
 
 // askKeys are the measured keys that make d's dialog record req: a digit selects a single-select
 // option or toggles a multiSelect box without moving ❯; Tab leaves a multiSelect question of
@@ -266,7 +265,7 @@ var (
 func askKeys(d AskDialog, req PromptSubmitRequest) (keys []string, text string, err error) {
 	if d.review() {
 		if req.OptionIndex != 0 || d.Row != 1 {
-			return nil, "", errAskOptionGone
+			return nil, "", errAskOptionGone()
 		}
 		return []string{"enter"}, "", nil
 	}
@@ -277,7 +276,7 @@ func askKeys(d AskDialog, req PromptSubmitRequest) (keys []string, text string, 
 		want := make([]bool, n)
 		for _, i := range req.SelectedIndices {
 			if i < 0 || i >= n {
-				return nil, "", errAskOptionGone
+				return nil, "", errAskOptionGone()
 			}
 			want[i] = true
 		}
@@ -291,7 +290,7 @@ func askKeys(d AskDialog, req PromptSubmitRequest) (keys []string, text string, 
 		}
 		down, ok := askDown(d.Row, n+2)
 		if !ok {
-			return nil, "", errAskScreenMoved
+			return nil, "", errAskScreenMoved()
 		}
 		return append(append(keys, down...), "enter"), "", nil
 	}
@@ -301,15 +300,15 @@ func askKeys(d AskDialog, req PromptSubmitRequest) (keys []string, text string, 
 	case req.OptionIndex == n && askHarnesses[d.Harness].freeText:
 		text = strings.TrimSpace(req.CustomText)
 		if text == "" {
-			return nil, "", errAskCustomTextMiss
+			return nil, "", errAskCustomTextMiss()
 		}
 		down, ok := askDown(d.Row, n+1)
 		if !ok {
-			return nil, "", errAskScreenMoved
+			return nil, "", errAskScreenMoved()
 		}
 		return down, text, nil
 	}
-	return nil, "", errAskOptionGone
+	return nil, "", errAskOptionGone()
 }
 
 // askDown moves ❯ down from row from to row to. Up was never measured.
@@ -326,27 +325,27 @@ func askDown(from, to int) ([]string, bool) {
 
 // driveAsk re-reads the dialog and, if it still stands where the card showed it, sends the keys
 // that record req.
-func driveAsk(ctx context.Context, tr PromptTransport, addr string, want AskDialog, req PromptSubmitRequest) error {
-	latest, err := tr.Get(ctx, addr)
+func driveAsk(ctx context.Context, pt PromptTransport, addr string, want AskDialog, req PromptSubmitRequest) error {
+	latest, err := pt.Get(ctx, addr)
 	if err != nil {
 		return err
 	}
 	if latest.Finished() {
-		return errors.New("会话已结束，已取消操作")
+		return errors.New(tr().AgentErrSessionEnded())
 	}
 	if !askBlocked(latest) {
-		return errors.New("状态已变化，已取消操作")
+		return errors.New(tr().AgentErrStateChanged())
 	}
-	rr, err := tr.Read(ctx, addr, 0)
+	rr, err := pt.Read(ctx, addr, 0)
 	if err != nil {
 		return err
 	}
 	live, ok := readAskDialog(rr.Text, want.Harness, want.Pending)
 	if !ok {
-		return errAskScreenMoved
+		return errAskScreenMoved()
 	}
 	if live.fingerprint() != want.fingerprint() {
-		return errors.New("选项已变化，已取消操作")
+		return errors.New(tr().AgentErrOptionsChanged())
 	}
 	keys, text, err := askKeys(live, req)
 	if err != nil {
@@ -354,12 +353,13 @@ func driveAsk(ctx context.Context, tr PromptTransport, addr string, want AskDial
 	}
 	// One key per call, as measured: a TUI may read the keys of one call as one chunk of input.
 	for _, k := range keys {
-		if _, err := tr.Keys(ctx, addr, k); err != nil {
+		if _, err := pt.Keys(ctx, addr, k); err != nil {
 			return err
 		}
 	}
 	if text != "" {
-		_, err = tr.SendForced(ctx, addr, text)
+		_, err = pt.SendForced(ctx, addr, text)
+
 	}
 	return err
 }

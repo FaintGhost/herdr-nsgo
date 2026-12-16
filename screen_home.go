@@ -229,7 +229,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 					animateSpringLayout(cx)
 					playSelectionHaptic(cx)
 					a.ReorderSession(fromKey, rootKey(), allVisibleGroupKeys(), after)
-					a.notifyToast("已更新手动排序")
+					a.notifyToast(tr().HomeSortUpdatedToast())
 				}
 			},
 			View: core.View{
@@ -341,9 +341,9 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 											ContentFunc: func() string {
 												g := item()
 												if g.ActiveChildren > 0 {
-													return fmt.Sprintf("%d 个子终端 · %d 个在运行", len(g.Children), g.ActiveChildren)
+													return tr().HomeSubTerminalsActive(len(g.Children), g.ActiveChildren)
 												}
-												return fmt.Sprintf("%d 个子终端", len(g.Children))
+												return tr().HomeSubTerminals(len(g.Children))
 											},
 											StyleFunc: func() core.Style {
 												pal := a.paletteOf(cx)
@@ -424,17 +424,17 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 	}
 
 	headerRight := []core.Node{
-		IconTap(cx, a, "home-sort-btn", "排序方式", iconSort, func() {
+		IconTap(cx, a, "home-sort-btn", tr().HomeSortBtn(), iconSort, func() {
 			playSelectionHaptic(cx)
 			showSortSheet.Set(true)
 		}),
-		IconTap(cx, a, "home-search-btn", "搜索会话", iconSearch, toggleSearch),
-		IconTap(cx, a, "fab-new-session", "新建会话", iconPlus, func() {
+		IconTap(cx, a, "home-search-btn", tr().HomeSearchSessions(), iconSearch, toggleSearch),
+		IconTap(cx, a, "fab-new-session", tr().HomeNewSession(), iconPlus, func() {
 			u.showNewSession.Set(true)
 		}),
 	}
 	if !wide {
-		headerRight = append(headerRight, IconTap(cx, a, "home-settings-btn", "设置", iconSettings, func() {
+		headerRight = append(headerRight, IconTap(cx, a, "home-settings-btn", tr().HomeSettings(), iconSettings, func() {
 			u.subPage.Set("settings")
 		}))
 	}
@@ -476,7 +476,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 						},
 						Children: []core.Node{
 							FilterPill(cx, a, "pill-all", func() string {
-								return fmt.Sprintf("全部 (%d)", activeAllCount())
+								return tr().HomeFilterAll(activeAllCount())
 							}, func() bool {
 								return a.activeInstanceFilter.Get() == ""
 							}, nil, func() {
@@ -510,7 +510,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 								When: func() bool { return a.SessionSort() != SortActiveNewest },
 								Then: func(cx *core.Scope) core.Node {
 									return FilterPill(cx, a, "home-sort-pill", func() string {
-										return "排序 · " + a.SessionSort().Label()
+										return tr().HomeSortPill(a.SessionSort().Label())
 									}, func() bool { return true }, nil, func() {
 										playSelectionHaptic(cx)
 										showSortSheet.Set(true)
@@ -533,9 +533,9 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 						Children: []core.Node{
 							ui.Input{
 								TestID:      "home-search",
-								Label:       "搜索会话",
+								Label:       tr().HomeSearchSessions(),
 								AutoFocus:   a.searchQuery.GetUntracked() == "",
-								Placeholder: "会话名、目录或地址",
+								Placeholder: tr().HomeSearchPlaceholder(),
 								Value:       a.searchQuery.Get,
 								OnChange:    setQuery,
 								StyleFunc: func() core.Style {
@@ -553,7 +553,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 									}
 								},
 							},
-							IconTap(cx, a, "home-search-close", "关闭搜索", iconClose, toggleSearch),
+							IconTap(cx, a, "home-search-close", tr().HomeSearchClose(), iconClose, toggleSearch),
 						},
 					}
 				},
@@ -604,7 +604,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 														ContentFunc: func() string {
 															for _, inst := range a.instances.Get() {
 																if inst.State == stateFailed && inst.Problem != "" {
-																	return fmt.Sprintf("%s 连接异常：%s", inst.InstanceName, inst.Problem)
+																	return tr().HomeInstProblem(inst.InstanceName, inst.Problem)
 																}
 															}
 															return ""
@@ -617,7 +617,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 															}
 														},
 													},
-													ActionButton(cx, a, "home-reconnect-btn", "全部重连", ActionSecondary, func() {
+													ActionButton(cx, a, "home-reconnect-btn", tr().HomeReconnectAll(), ActionSecondary, func() {
 														a.Reconnect()
 													}),
 												},
@@ -645,7 +645,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 																n++
 															}
 														}
-														return fmt.Sprintf("需要你 · %d", n)
+														return tr().HomeNeedsYou(n)
 													}, func(p Palette) core.Color { return p.Warn }, nil),
 													core.Each(
 														func() []AggregatedTerminal {
@@ -682,7 +682,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 									core.Show{
 										When: func() bool { return searching() && len(filtered()) == 0 },
 										Then: func(cx *core.Scope) core.Node {
-											return EmptyStateCard(cx, a, "没有找到匹配的会话", "试试更短的关键词，或切换上方的实例。", "home-search-reset", "清除关键词", func() { setQuery("") })
+											return EmptyStateCard(cx, a, tr().HomeSearchEmptyTitle(), tr().HomeSearchEmptyBody(), "home-search-reset", tr().HomeSearchClear(), func() { setQuery("") })
 										},
 									},
 									// Empty state when neither working nor idle sessions match current filter (and not initial dialing)
@@ -697,9 +697,9 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 										},
 										Then: func(cx *core.Scope) core.Node {
 											return EmptyStateCard(cx, a,
-												"这里还没有活跃会话",
-												"在已连上的实例里启动 Claude、Codex 或 Shell。",
-												"home-empty-new-btn", "新建会话", func() {
+												tr().HomeEmptyTitle(),
+												tr().HomeEmptyBody(),
+												"home-empty-new-btn", tr().HomeNewSession(), func() {
 													u.showNewSession.Set(true)
 												},
 											)
@@ -716,9 +716,9 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 												Children: []core.Node{
 													SectionHeader(cx, a, func() string {
 														if a.SessionSort() == SortManual {
-															return fmt.Sprintf("活跃会话 · %d", len(grouped().working))
+															return tr().HomeActiveSessions(len(grouped().working))
 														}
-														return fmt.Sprintf("运行中 · %d", len(grouped().working))
+														return tr().HomeRunning(len(grouped().working))
 													}, nil),
 													GroupCard(cx, a, "home-group-working", []core.Node{
 														core.Each(
@@ -743,7 +743,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 												Style: core.Style{Gap: Tokens.Space2},
 												Children: []core.Node{
 													SectionHeader(cx, a, func() string {
-														return fmt.Sprintf("就绪与空闲 · %d", len(grouped().rest))
+														return tr().HomeReadyIdle(len(grouped().rest))
 													}, core.View{
 														TestID: "home-idle-toggle",
 														Role:   core.RoleButton,
@@ -760,9 +760,9 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 															core.Text{
 																ContentFunc: func() string {
 																	if showIdle() {
-																		return "收起"
+																		return tr().HomeCollapse()
 																	}
-																	return "展开"
+																	return tr().HomeExpand()
 																},
 																StyleFunc: func() core.Style {
 																	return core.Style{
@@ -837,7 +837,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 															core.Text{
 																ContentFunc: func() string {
 																	// The chevron says open or closed; the title stays a title.
-																	return fmt.Sprintf("已结束会话 · %d", len(grouped().finished))
+																	return tr().HomeFinishedSessions(len(grouped().finished))
 																},
 																StyleFunc: func() core.Style {
 																	return core.Style{
@@ -921,22 +921,22 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 					}
 					modeBadge := func(m SessionSortMode) string {
 						if a.SessionSort() == m {
-							return "当前"
+							return tr().HomeSortCurrent()
 						}
 						return ""
 					}
-					return SheetModal(cx, a, "home-sort-sheet", "会话排序", "支持按活跃时间排序或长按拖拽自由排序", func() { showSortSheet.Set(false) }, []core.Node{
+					return SheetModal(cx, a, "home-sort-sheet", tr().HomeSortSheetTitle(), "home-sort-close", func() { showSortSheet.Set(false) }, []core.Node{
 						GroupCard(cx, a, "", []core.Node{
-							SheetListRow(cx, a, "sort-mode-newest", "最近活跃（新 → 旧）", modeBadge(SortActiveNewest), iconSort, false, false, func() {
-								pickSort(SortActiveNewest, "已按最近活跃排序")
+							SheetListRow(cx, a, "sort-mode-newest", tr().HomeSortNewest(), modeBadge(SortActiveNewest), iconSort, false, false, func() {
+								pickSort(SortActiveNewest, tr().HomeSortNewestToast())
 							}),
 							InsetDivider(cx, a, 14),
-							SheetListRow(cx, a, "sort-mode-oldest", "最早活跃（旧 → 新）", modeBadge(SortActiveOldest), iconSort, false, false, func() {
-								pickSort(SortActiveOldest, "已按最早活跃排序")
+							SheetListRow(cx, a, "sort-mode-oldest", tr().HomeSortOldest(), modeBadge(SortActiveOldest), iconSort, false, false, func() {
+								pickSort(SortActiveOldest, tr().HomeSortOldestToast())
 							}),
 							InsetDivider(cx, a, 14),
-							SheetListRow(cx, a, "sort-mode-manual", "手动拖拽排序", modeBadge(SortManual), iconGrip, false, false, func() {
-								pickSort(SortManual, "长按任意会话行即可拖拽调整顺序")
+							SheetListRow(cx, a, "sort-mode-manual", tr().HomeSortManual(), modeBadge(SortManual), iconGrip, false, false, func() {
+								pickSort(SortManual, tr().HomeSortManualToast())
 							}),
 						}),
 					})

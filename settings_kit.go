@@ -231,7 +231,7 @@ func settingsStepper(cx *core.Scope, a *App, decID, incID string, value func() s
 			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, BorderWidth: 1, BorderColor: pal.Border, CornerRadius: Tokens.RadiusCtrl, Background: pal.Surface, FlexShrink: core.NoShrink}
 		},
 		Children: []core.Node{
-			button(decID, "减小", iconMinus, canDec, dec),
+			button(decID, tr().SettingsDecrease(), iconMinus, canDec, dec),
 			core.View{
 				StyleFunc: func() core.Style {
 					pal := a.paletteOf(cx)
@@ -241,7 +241,7 @@ func settingsStepper(cx *core.Scope, a *App, decID, incID string, value func() s
 					return core.Style{FontSize: Tokens.FontCaption + 0.5, FontWeight: core.FontWeightMedium, Color: a.paletteOf(cx).Text, FontFeatures: map[string]int{"tnum": 1}}
 				}}},
 			},
-			button(incID, "增大", iconPlus, canInc, inc),
+			button(incID, tr().SettingsIncrease(), iconPlus, canInc, inc),
 		},
 	}
 }
@@ -259,7 +259,7 @@ func settingsSubpage(cx *core.Scope, a *App, id, title string, onBack func(), ac
 			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Background: a.paletteOf(cx).Bg}
 		},
 		Children: []core.Node{
-			TopHeader(cx, a, func() string { return title }, IconTap(cx, a, "settings-"+id+"-back-btn", "返回", iconBack, onBack), right),
+			TopHeader(cx, a, func() string { return title }, IconTap(cx, a, "settings-"+id+"-back-btn", tr().CommonBack(), iconBack, onBack), right),
 			core.Scroll{
 				EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
 				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},

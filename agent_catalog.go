@@ -198,18 +198,18 @@ func builtinAgentCatalog(kind string) AgentCatalog {
 	case "claude":
 		return AgentCatalog{
 			Models: []AgentModelOption{
-				{ID: "default", Label: "Default", Detail: "跟随账号默认配置", DirectValue: "default"},
-				{ID: "opus", Label: "Claude Opus", Detail: "最强推理 · 复杂架构与重构", DirectValue: "opus"},
-				{ID: "sonnet", Label: "Claude Sonnet", Detail: "均衡主力 · 日常编码推荐", DirectValue: "sonnet"},
-				{ID: "haiku", Label: "Claude Haiku", Detail: "极速轻量 · 简单修改与问答", DirectValue: "haiku"},
+				{ID: "default", Label: "Default", Detail: tr().AgentModelDefault(), DirectValue: "default"},
+				{ID: "opus", Label: "Claude Opus", Detail: tr().AgentModelOpus(), DirectValue: "opus"},
+				{ID: "sonnet", Label: "Claude Sonnet", Detail: tr().AgentModelSonnet(), DirectValue: "sonnet"},
+				{ID: "haiku", Label: "Claude Haiku", Detail: tr().AgentModelHaiku(), DirectValue: "haiku"},
 			},
 			Efforts: []string{"low", "medium", "high", "max", "auto"},
 		}
 	case "codex":
 		return AgentCatalog{
 			Models: []AgentModelOption{
-				{ID: "gpt-5.4", Label: "GPT-5.4", Detail: "通用编码模型", DirectValue: "gpt-5.4"},
-				{ID: "gpt-5.3-codex", Label: "GPT-5.3 Codex", Detail: "代码专用模型", DirectValue: "gpt-5.3-codex"},
+				{ID: "gpt-5.4", Label: "GPT-5.4", Detail: tr().AgentModelGpt54(), DirectValue: "gpt-5.4"},
+				{ID: "gpt-5.3-codex", Label: "GPT-5.3 Codex", Detail: tr().AgentModelGpt53Codex(), DirectValue: "gpt-5.3-codex"},
 			},
 			Efforts: []string{"low", "medium", "high", "xhigh"},
 		}
@@ -220,11 +220,11 @@ func builtinAgentCatalog(kind string) AgentCatalog {
 	case "antigravity":
 		return AgentCatalog{
 			Models: []AgentModelOption{
-				{ID: "gemini-3.1-pro", Label: "Gemini 3.1 Pro", Detail: "旗舰推理 · 架构与复杂代码", DirectValue: "gemini-3.1-pro"},
-				{ID: "gemini-3-pro", Label: "Gemini 3 Pro", Detail: "均衡主力 · 日常工程任务", DirectValue: "gemini-3-pro"},
-				{ID: "gemini-3-flash", Label: "Gemini 3 Flash", Detail: "高速响应 · 快速迭代修改", DirectValue: "gemini-3-flash"},
-				{ID: "gemini-2.5-pro", Label: "Gemini 2.5 Pro", Detail: "稳定经典 · 长上下文分析", DirectValue: "gemini-2.5-pro"},
-				{ID: "gemini-2.5-flash", Label: "Gemini 2.5 Flash", Detail: "轻量极速 · 简单问答", DirectValue: "gemini-2.5-flash"},
+				{ID: "gemini-3.1-pro", Label: "Gemini 3.1 Pro", Detail: tr().AgentModelGemini31Pro(), DirectValue: "gemini-3.1-pro"},
+				{ID: "gemini-3-pro", Label: "Gemini 3 Pro", Detail: tr().AgentModelGemini3Pro(), DirectValue: "gemini-3-pro"},
+				{ID: "gemini-3-flash", Label: "Gemini 3 Flash", Detail: tr().AgentModelGemini3Flash(), DirectValue: "gemini-3-flash"},
+				{ID: "gemini-2.5-pro", Label: "Gemini 2.5 Pro", Detail: tr().AgentModelGemini25Pro(), DirectValue: "gemini-2.5-pro"},
+				{ID: "gemini-2.5-flash", Label: "Gemini 2.5 Flash", Detail: tr().AgentModelGemini25Flash(), DirectValue: "gemini-2.5-flash"},
 			},
 			Efforts: []string{"low", "medium", "high"},
 		}
@@ -397,23 +397,23 @@ func defaultEffortForKind(kind string) string {
 func EffortDisplay(level string) (label, detail string) {
 	switch strings.ToLower(strings.TrimSpace(level)) {
 	case "off":
-		return "off", "关闭深度思考"
+		return "off", tr().AgentEffortOff()
 	case "minimal":
-		return "minimal", "极简思考 · 最快响应"
+		return "minimal", tr().AgentEffortMinimal()
 	case "low":
-		return "low", "低 · 快速省流"
+		return "low", tr().AgentEffortLow()
 	case "medium":
-		return "medium", "中 · 日常均衡"
+		return "medium", tr().AgentEffortMedium()
 	case "high":
-		return "high", "高 · 深度推理"
+		return "high", tr().AgentEffortHigh()
 	case "xhigh":
-		return "xhigh", "超高 · 复杂攻坚"
+		return "xhigh", tr().AgentEffortXhigh()
 	case "max":
-		return "max", "极限 · 最大思考预算"
+		return "max", tr().AgentEffortMax()
 	case "ultra":
-		return "ultra", "极致 · 最高档推理"
+		return "ultra", tr().AgentEffortUltra()
 	case "auto":
-		return "auto", "自动 · 按任务动态调节"
+		return "auto", tr().AgentEffortAuto()
 	default:
 		return level, ""
 	}

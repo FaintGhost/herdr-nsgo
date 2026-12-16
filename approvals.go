@@ -20,7 +20,8 @@ func inlineApprovalRequest(p InteractivePrompt, allow bool) (PromptSubmitRequest
 			return PromptSubmitRequest{Expected: p, OptionIndex: i, RequireBlocked: true}, nil
 		}
 	}
-	return PromptSubmitRequest{}, errors.New("未找到对应的单次审批选项，请在终端核对")
+	return PromptSubmitRequest{}, errors.New(tr().AgentErrNoSingleApproval())
+
 }
 
 // ApprovalAction identifies an inline approval adapter's key sequences.

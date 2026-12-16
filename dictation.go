@@ -10,23 +10,23 @@ import (
 func dictationSheet(cx *core.Scope, a *App, key TermKey, close func()) core.Node {
 	transcript := core.NewSignal(cx, "")
 	listening := core.NewSignal(cx, true)
-	status := core.NewSignal(cx, "正在启动麦克风…")
-	session, err := cx.StartSpeech(core.SpeechOptions{Interim: true, OnStart: func() { status.Set("正在听写…") }, OnResult: func(s string, _ bool) { transcript.Set(s) }, OnEnd: func(s string, err error) {
+	status := core.NewSignal(cx, tr().SessionDictationStarting())
+	session, err := cx.StartSpeech(core.SpeechOptions{Interim: true, OnStart: func() { status.Set(tr().SessionDictationListening()) }, OnResult: func(s string, _ bool) { transcript.Set(s) }, OnEnd: func(s string, err error) {
 		listening.Set(false)
 		transcript.Set(s)
 		if err != nil {
-			status.Set("听写结束：" + err.Error())
+			status.Set(tr().SessionDictationEnded(err.Error()))
 		} else if strings.TrimSpace(s) == "" {
-			status.Set("没有识别到语音")
+			status.Set(tr().SessionDictationNoSpeech())
 		} else {
-			status.Set("识别结果")
+			status.Set(tr().SessionDictationResult())
 		}
 	}})
 	if err != nil {
 		status.Set(err.Error())
 		listening.Set(false)
 	}
-	return SheetModal(cx, a, "dictation-sheet", "语音输入", "dictation-close", close, []core.Node{
+	return SheetModal(cx, a, "dictation-sheet", tr().SessionVoiceInput(), "dictation-close", close, []core.Node{
 		GroupCard(cx, a, "", []core.Node{
 			core.View{
 				Style: core.Style{Padding: core.All(core.Points(14)), Gap: Tokens.Space2},
@@ -62,15 +62,15 @@ func dictationSheet(cx *core.Scope, a *App, key TermKey, close func()) core.Node
 			},
 		}),
 		core.Show{When: listening.Get, Then: func(cx *core.Scope) core.Node {
-			return ActionButton(cx, a, "dictation-stop", "结束听写", ActionSecondary, func() {
+			return ActionButton(cx, a, "dictation-stop", tr().SessionDictationStop(), ActionSecondary, func() {
 				if session != nil {
 					session.Stop()
-					status.Set("正在完成识别…")
+					status.Set(tr().SessionDictationFinishing())
 				}
 			})
 		}},
 		core.Show{When: func() bool { return !listening.Get() && strings.TrimSpace(transcript.Get()) != "" }, Then: func(cx *core.Scope) core.Node {
-			return ActionButton(cx, a, "dictation-insert", "加入草稿", ActionPrimary, func() {
+			return ActionButton(cx, a, "dictation-insert", tr().SessionDictationInsert(), ActionPrimary, func() {
 				draft := a.Compose(key.String())
 				if draft != "" && !strings.HasSuffix(draft, "\n") {
 					draft += "\n"

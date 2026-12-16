@@ -246,8 +246,8 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Background: a.paletteOf(cx).Bg}
 		},
 		Children: []core.Node{
-			TopHeader(cx, a, func() string { return "主题外观" },
-				IconTap(cx, a, "settings-theme-back-btn", "返回", iconBack, func() {
+			TopHeader(cx, a, func() string { return tr().SettingsThemeTitle() },
+				IconTap(cx, a, "settings-theme-back-btn", tr().CommonBack(), iconBack, func() {
 					u.subPage.Set("settings")
 				}),
 				nil,
@@ -266,7 +266,7 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 									core.View{
 										Style: core.Style{Gap: Tokens.Space2},
 										Children: []core.Node{
-											SectionHeader(cx, a, func() string { return "实时预览 · " + a.themePreset.Get().Label() }, nil),
+											SectionHeader(cx, a, func() string { return tr().SettingsLivePreview(a.themePreset.Get().Label()) }, nil),
 											GroupCard(cx, a, "", []core.Node{
 												core.View{
 													StyleFunc: func() core.Style {
@@ -289,7 +289,7 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 																	},
 																	Children: []core.Node{
 																		core.Text{
-																			Content: "切换一下工作台主题和终端配色",
+																			Content: tr().SettingsThemePreviewPrompt(),
 																			StyleFunc: func() core.Style {
 																				return core.Style{Color: a.paletteOf(cx).Text, FontSize: Tokens.FontCaption, FontFamily: a.BodyFontFamily()}
 																			},
@@ -300,7 +300,7 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 														},
 														ui.TextView{
 															MarkdownFunc: func() string {
-																return fmt.Sprintf("已应用 **%s**，正文、代码块与终端实时联动：\n```go\nfunc Apply(p Preset) { cx.SetTheme(%q) }\n```", a.themePreset.Get().Label(), string(a.themePreset.Get()))
+																return tr().SettingsThemePreviewReply(a.themePreset.Get().Label()) + fmt.Sprintf("\n```go\nfunc Apply(p Preset) { cx.SetTheme(%q) }\n```", string(a.themePreset.Get()))
 															},
 															Highlighter: highlighter,
 															Options:     textview.Options{NoMath: true, NoHTML: true},
@@ -360,9 +360,9 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 												core.View{
 													Style: core.Style{Direction: core.Row, Gap: Tokens.Space2, Padding: core.Symmetric(core.Points(12), core.Points(14))},
 													Children: []core.Node{
-														FilterPill(cx, a, "theme-workshop-light", func() string { return "亮色" }, func() bool { return a.themeMode.Get() == ThemeLight }, nil, func() { a.SetThemeMode(ThemeLight) }),
-														FilterPill(cx, a, "theme-workshop-dark", func() string { return "暗色" }, func() bool { return a.themeMode.Get() == ThemeDark }, nil, func() { a.SetThemeMode(ThemeDark) }),
-														FilterPill(cx, a, "theme-workshop-system", func() string { return "跟随系统" }, func() bool { return a.themeMode.Get() == ThemeSystem }, nil, func() { a.SetThemeMode(ThemeSystem) }),
+														FilterPill(cx, a, "theme-workshop-light", func() string { return tr().SettingsThemeLight() }, func() bool { return a.themeMode.Get() == ThemeLight }, nil, func() { a.SetThemeMode(ThemeLight) }),
+														FilterPill(cx, a, "theme-workshop-dark", func() string { return tr().SettingsThemeDark() }, func() bool { return a.themeMode.Get() == ThemeDark }, nil, func() { a.SetThemeMode(ThemeDark) }),
+														FilterPill(cx, a, "theme-workshop-system", func() string { return tr().SettingsThemeSystem() }, func() bool { return a.themeMode.Get() == ThemeSystem }, nil, func() { a.SetThemeMode(ThemeSystem) }),
 													},
 												},
 											}),
@@ -373,7 +373,7 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 									core.View{
 										Style: core.Style{Gap: Tokens.Space2},
 										Children: []core.Node{
-											SectionHeader(cx, a, func() string { return "工作台主题（4 套亮/暗配对）" }, nil),
+											SectionHeader(cx, a, func() string { return tr().SettingsThemePresets() }, nil),
 											core.View{
 												Style: core.Style{Gap: Tokens.Space2},
 												Children: []core.Node{
@@ -394,7 +394,7 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 									core.View{
 										Style: core.Style{Gap: Tokens.Space2},
 										Children: []core.Node{
-											SectionHeader(cx, a, func() string { return "终端画布配色" }, nil),
+											SectionHeader(cx, a, func() string { return tr().SettingsTerminalColors() }, nil),
 											GroupCard(cx, a, "", []core.Node{
 												core.View{
 													Style: core.Style{Padding: core.All(core.Points(12)), Gap: Tokens.Space2},
@@ -424,13 +424,13 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 															Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: core.Points(2)},
 															Children: []core.Node{
 																core.Text{
-																	Content: "Graphite 始终使用暗色画布",
+																	Content: tr().SettingsGraphiteAlwaysDark(),
 																	StyleFunc: func() core.Style {
 																		return core.Style{Color: a.paletteOf(cx).Text, FontSize: Tokens.FontRowTitle, FontWeight: core.FontWeightMedium}
 																	},
 																},
 																core.Text{
-																	Content: "亮色主题下仍保持深色终端背景",
+																	Content: tr().SettingsTerminalDarkHint(),
 																	StyleFunc: func() core.Style {
 																		return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption}
 																	},
@@ -439,7 +439,7 @@ func (u *uiController) settingsThemeScreen(cx *core.Scope) core.Node {
 														},
 														ui.Switch{
 															TestID:  "theme-vt-dark-switch",
-															Label:   "终端画布始终暗色",
+															Label:   tr().SettingsTerminalAlwaysDark(),
 															Checked: func() bool { return a.vtThemeMode.Get() == VTAlwaysDark },
 															OnChange: func(v bool) {
 																if v {
@@ -524,7 +524,7 @@ func (u *uiController) settingsFontsScreen(cx *core.Scope) core.Node {
 							},
 							Children: []core.Node{
 								core.Text{
-									Content: "已选",
+									Content: tr().SettingsSelected(),
 									StyleFunc: func() core.Style {
 										return core.Style{Color: a.paletteOf(cx).Running, FontSize: core.Points(11), FontWeight: core.FontWeightSemibold}
 									},
@@ -575,8 +575,8 @@ func (u *uiController) settingsFontsScreen(cx *core.Scope) core.Node {
 			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Background: a.paletteOf(cx).Bg}
 		},
 		Children: []core.Node{
-			TopHeader(cx, a, func() string { return "字体与字号" },
-				IconTap(cx, a, "settings-fonts-back-btn", "返回", iconBack, func() {
+			TopHeader(cx, a, func() string { return tr().SettingsFonts() },
+				IconTap(cx, a, "settings-fonts-back-btn", tr().CommonBack(), iconBack, func() {
 					u.subPage.Set("settings")
 				}),
 				nil,
@@ -596,14 +596,14 @@ func (u *uiController) settingsFontsScreen(cx *core.Scope) core.Node {
 										Style: core.Style{Gap: Tokens.Space2},
 										Children: []core.Node{
 											SectionHeader(cx, a, func() string {
-												return fmt.Sprintf("实时预览 · %s + %s", a.bodyFont.Get().ShortLabel(), a.monoFont.Get().ShortLabel())
+												return tr().SettingsLivePreview(a.bodyFont.Get().ShortLabel() + " + " + a.monoFont.Get().ShortLabel())
 											}, nil),
 											GroupCard(cx, a, "", []core.Node{
 												core.View{
 													Style: core.Style{Padding: core.All(core.Points(14)), Gap: Tokens.Space3},
 													Children: []core.Node{
 														core.Text{
-															Content: "重构完成：收件箱已新增「汇报完成」提醒，聊天正文、代码块与终端均按所选字体实时渲染。",
+															Content: tr().SettingsFontsPreviewText(),
 															StyleFunc: func() core.Style {
 																fs := a.BodyFontSize()
 																return core.Style{
@@ -644,7 +644,7 @@ func (u *uiController) settingsFontsScreen(cx *core.Scope) core.Node {
 									core.View{
 										Style: core.Style{Gap: Tokens.Space2},
 										Children: []core.Node{
-											SectionHeader(cx, a, func() string { return "阅读与聊天字体（UI 正文）" }, nil),
+											SectionHeader(cx, a, func() string { return tr().SettingsBodyFonts() }, nil),
 											GroupCard(cx, a, "", bodyRows),
 										},
 									},
@@ -653,7 +653,7 @@ func (u *uiController) settingsFontsScreen(cx *core.Scope) core.Node {
 									core.View{
 										Style: core.Style{Gap: Tokens.Space2},
 										Children: []core.Node{
-											SectionHeader(cx, a, func() string { return "代码与终端等宽字体" }, nil),
+											SectionHeader(cx, a, func() string { return tr().SettingsMonoFonts() }, nil),
 											GroupCard(cx, a, "", monoRows),
 										},
 									},
@@ -662,7 +662,7 @@ func (u *uiController) settingsFontsScreen(cx *core.Scope) core.Node {
 									core.View{
 										Style: core.Style{Gap: Tokens.Space2},
 										Children: []core.Node{
-											SectionHeader(cx, a, func() string { return "字号调节" }, nil),
+											SectionHeader(cx, a, func() string { return tr().SettingsFontSizes() }, nil),
 											GroupCard(cx, a, "", []core.Node{
 												core.View{
 													Style: core.Style{
@@ -674,7 +674,7 @@ func (u *uiController) settingsFontsScreen(cx *core.Scope) core.Node {
 													},
 													Children: []core.Node{
 														core.Text{
-															Content: "聊天正文字号",
+															Content: tr().SettingsChatFontSize(),
 															StyleFunc: func() core.Style {
 																return core.Style{Color: a.paletteOf(cx).Text, FontSize: Tokens.FontRowTitle, FontWeight: core.FontWeightMedium}
 															},
@@ -698,7 +698,7 @@ func (u *uiController) settingsFontsScreen(cx *core.Scope) core.Node {
 													},
 													Children: []core.Node{
 														core.Text{
-															Content: "代码与终端字号",
+															Content: tr().SettingsCodeFontSize(),
 															StyleFunc: func() core.Style {
 																return core.Style{Color: a.paletteOf(cx).Text, FontSize: Tokens.FontRowTitle, FontWeight: core.FontWeightMedium}
 															},

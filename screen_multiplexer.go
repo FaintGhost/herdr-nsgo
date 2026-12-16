@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -35,7 +34,7 @@ func (u *uiController) muxPicker(cx *core.Scope, instance, machine, initialDir s
 		kind.Set(next)
 		ready.Set(false)
 		rows.Set(nil)
-		status.Set("正在读取会话…")
+		status.Set(tr().AppMuxLoading())
 		go func() {
 			ctx, cancel := context.WithTimeout(life, 9*time.Second)
 			defer cancel()
@@ -51,9 +50,9 @@ func (u *uiController) muxPicker(cx *core.Scope, instance, machine, initialDir s
 				rows.Set(items)
 				ready.Set(true)
 				if len(items) == 0 {
-					status.Set("主机上没有会话")
+					status.Set(tr().AppMuxNoSessions())
 				} else {
-					status.Set(fmt.Sprintf("%d 个会话", len(items)))
+					status.Set(tr().AppMuxSessionCount(len(items)))
 				}
 			})
 		}()
@@ -70,7 +69,7 @@ func (u *uiController) muxPicker(cx *core.Scope, instance, machine, initialDir s
 			return
 		}
 		opening.Set(true)
-		status.Set("正在接入会话…")
+		status.Set(tr().AppMuxAttaching())
 		go func() {
 			ctx, cancel := context.WithTimeout(life, 15*time.Second)
 			defer cancel()
@@ -128,7 +127,7 @@ func (u *uiController) muxPicker(cx *core.Scope, instance, machine, initialDir s
 		}
 		return found
 	}
-	sheet := SheetModal(cx, a, "mux-picker", "主机会话 · "+host, "mux-back", back, []core.Node{
+	sheet := SheetModal(cx, a, "mux-picker", tr().AppMuxPickerTitle(host), "mux-back", back, []core.Node{
 		core.View{
 			Style: core.Style{
 				Direction:      core.Row,
@@ -138,7 +137,7 @@ func (u *uiController) muxPicker(cx *core.Scope, instance, machine, initialDir s
 			},
 			Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, Gap: Tokens.Space2}, Children: tabs},
-				IconTap(cx, a, "mux-refresh", "刷新", iconRefresh, func() { load(kind.Get()) }),
+				IconTap(cx, a, "mux-refresh", tr().AppMuxRefresh(), iconRefresh, func() { load(kind.Get()) }),
 			},
 		},
 		core.Text{
@@ -147,7 +146,7 @@ func (u *uiController) muxPicker(cx *core.Scope, instance, machine, initialDir s
 				return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption}
 			},
 		},
-		styledInput("mux-search", "搜索会话", query.Get, query.Set),
+		styledInput("mux-search", tr().AppMuxSearch(), query.Get, query.Set),
 		core.Show{
 			When: func() bool { return len(filteredSessions()) > 0 },
 			Then: func(cx *core.Scope) core.Node {
@@ -162,7 +161,7 @@ func (u *uiController) muxPicker(cx *core.Scope, instance, machine, initialDir s
 								SheetListRowFunc(cx, a, "mux-session-"+item().target, func() string {
 									s := item()
 									if s.resumable {
-										return s.name + " · 可恢复"
+										return s.name + " · " + tr().AppMuxResumable()
 									}
 									return s.name
 								}, nil, iconTerminal, false, true, func() { connect(item(), false) }),
@@ -177,9 +176,9 @@ func (u *uiController) muxPicker(cx *core.Scope, instance, machine, initialDir s
 				core.View{
 					Style: core.Style{Padding: core.All(core.Points(14)), Gap: Tokens.Space2},
 					Children: []core.Node{
-						styledInput("mux-name", "新会话名称", name.Get, name.Set),
-						styledInput("mux-cwd", "新会话工作目录（可选）", cwd.Get, cwd.Set),
-						ActionButton(cx, a, "mux-create", "创建或接入", ActionPrimary, func() { connect(muxSession{name: strings.TrimSpace(name.Get())}, true) }),
+						styledInput("mux-name", tr().AppMuxNewName(), name.Get, name.Set),
+						styledInput("mux-cwd", tr().AppMuxNewCwd(), cwd.Get, cwd.Set),
+						ActionButton(cx, a, "mux-create", tr().AppMuxCreate(), ActionPrimary, func() { connect(muxSession{name: strings.TrimSpace(name.Get())}, true) }),
 					},
 				},
 			})
@@ -204,7 +203,7 @@ func muxControls(cx *core.Scope, a *App, kind string, key TermKey, close func())
 			}
 			c := a.pool.ClientFor(key.InstanceID)
 			if c == nil {
-				a.notifyToast("实例未连接")
+				a.notifyToast(tr().AppMuxInstanceNotConnected())
 				return
 			}
 			busy = true
@@ -223,7 +222,7 @@ func muxControls(cx *core.Scope, a *App, kind string, key TermKey, close func())
 			}()
 		}))
 	}
-	sheet := SheetModal(cx, a, "mux-controls", kind+" · 默认快捷键", "mux-controls-close", close, []core.Node{
+	sheet := SheetModal(cx, a, "mux-controls", tr().AppMuxControlsTitle(kind), "mux-controls-close", close, []core.Node{
 		GroupCard(cx, a, "", rows),
 	})
 	sheet.CloseOnSwipe = false

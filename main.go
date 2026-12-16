@@ -398,7 +398,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 																return core.View{
 																	Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.All(Tokens.Space6)},
 																	Children: []core.Node{
-																		EmptyStateCard(cx, app, "选一个会话", "点左侧的会话，就能在这里看对话和终端。", "", "", nil),
+																		EmptyStateCard(cx, app, tr().HomePickSessionTitle(), tr().HomePickSessionBody(), "", "", nil),
 																	},
 																}
 															},
@@ -772,7 +772,7 @@ func (u *uiController) migrateActiveSession(oldKey, nextKey TermKey, nextTerm Ag
 	if via == "" {
 		via = nextKey.InstanceID
 	}
-	u.app.notifyToast("直连离线，已自动切换至中继 · " + via)
+	u.app.notifyToast(tr().HomeRelayFailover(via))
 }
 
 // failoverToastGap spaces out relay-fallback notices for one session.
@@ -903,7 +903,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 		curKey := st.Key()
 		client, effAddr, effKey := u.app.ResolveTransport(curKey)
 		if client == nil {
-			st.SetDiag("实例未在线（client=nil），等待重连…")
+			st.SetDiag(tr().HomeDiagOffline())
 			settled()
 			return
 		}
@@ -913,7 +913,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 		if rows <= 0 {
 			rows = 32
 		}
-		st.SetDiag("正在连接 " + effAddr + "…")
+		st.SetDiag(tr().HomeDiagConnecting(effAddr))
 		initHist := vtInitialHistory
 		if u.sessionMode.Get() == "chat" {
 			initHist = 250
@@ -938,7 +938,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 					u.app.pool.RefreshInstance(attachKey.InstanceID)
 					u.app.post(func() {
 						if u.attachGen.Load() == gen && st.diag != nil {
-							st.diag.Set("远端找不到终端 " + attachAddr + "。")
+							st.diag.Set(tr().HomeDiagNotFound(attachAddr))
 						}
 					})
 					return
@@ -950,7 +950,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 					ended = true
 					st.SetDiag("")
 				} else {
-					st.SetDiag("正在读取终端快照…")
+					st.SetDiag(tr().HomeDiagSnapshot())
 				}
 				if r, rerr := client.Read(ctx, attachAddr, 200); rerr == nil && r.Text != "" {
 					if !ended {
@@ -961,7 +961,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 					return
 				}
 				if u.attachGen.Load() == gen {
-					st.SetDiag("无法接入终端流：" + explain(err))
+					st.SetDiag(tr().HomeDiagAttachFailed(explain(err)))
 				}
 				return
 			}
@@ -984,9 +984,9 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 						st.FeedPlaintextFallback([]byte(strings.ReplaceAll(r.Text, "\n", "\r\n")))
 						u.app.post(func() { st.ScrollToBottom() })
 					} else if rerr != nil {
-						st.SetDiag("已接入流，但读取初始快照失败：" + rerr.Error())
+						st.SetDiag(tr().HomeDiagSnapshotFailed(rerr.Error()))
 					} else if !st.HasReceivedBytes() {
-						st.SetDiag("已接入流（当前屏幕无输出）")
+						st.SetDiag(tr().HomeDiagNoOutput())
 					}
 				} else {
 					u.app.post(func() { st.ScrollToBottom() })
@@ -1007,13 +1007,13 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 			nextLines = 16000
 		}
 		historyDepth.Store(int32(nextLines))
-		st.SetHistoryHint("正在加载更早历史…")
+		st.SetHistoryHint(tr().HomeHistoryLoading())
 		go func(readAddr string) {
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 			defer cancel()
 			r, err := client.Read(ctx, readAddr, nextLines)
 			if err != nil {
-				st.SetHistoryHint("加载失败，点此重试")
+				st.SetHistoryHint(tr().HomeHistoryFailed())
 				return
 			}
 			if r.Text != "" {
@@ -1021,9 +1021,9 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 				st.bumpRevImmediate()
 			}
 			if r.Complete || nextLines >= 16000 {
-				st.SetHistoryHint("已加载全部可用历史")
+				st.SetHistoryHint(tr().HomeHistoryAll())
 			} else {
-				st.SetHistoryHint("↑ 继续加载更早历史")
+				st.SetHistoryHint(tr().HomeHistoryMore())
 			}
 		}(effAddr)
 	})

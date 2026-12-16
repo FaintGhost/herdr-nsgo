@@ -131,7 +131,7 @@ func (u *uiController) openSubagent(id, title string) {
 	u.closeSubagent()
 	c := NewSubagentChatController(u.app.cx, parent.Key(), u.app.TranscriptBackend(), path, on)
 	c.StartLoop()
-	u.subagentChat.Set(&subagentChat{ctrl: c, title: nonEmpty(title, "子 agent")})
+	u.subagentChat.Set(&subagentChat{ctrl: c, title: nonEmpty(title, tr().SessionSubagent())})
 }
 
 func (u *uiController) closeSubagent() {

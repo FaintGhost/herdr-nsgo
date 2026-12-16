@@ -19,12 +19,43 @@ var chatCommandNames = map[string][]string{
 	"antigravity": {"help", "model"},
 }
 
-// Short descriptions for built-ins shared by the supported agents. Discovered entries carry their own descriptions.
-var slashCommandHints = map[string]string{
-	"help": "查看帮助", "model": "切换模型", "compact": "压缩上下文", "status": "会话状态",
-	"clear": "清空上下文", "context": "上下文用量", "resume": "继续已有会话", "settings": "会话设置",
-	"thinking": "思考强度", "effort": "思考强度", "new": "新建会话", "diff": "查看改动",
-	"tree": "浏览会话分支", "skills": "查看技能", "permissions": "权限设置", "fork": "从此处分支",
+// slashCommandHint is the short description of a built-in shared by the supported agents, in the
+// language on screen; "" for others. Discovered entries carry their own descriptions.
+func slashCommandHint(name string) string {
+	m := tr()
+	switch name {
+	case "help":
+		return m.SessionSlashHelp()
+	case "model":
+		return m.SessionSlashModel()
+	case "compact":
+		return m.SessionSlashCompact()
+	case "status":
+		return m.SessionSlashStatus()
+	case "clear":
+		return m.SessionSlashClear()
+	case "context":
+		return m.SessionContextUsage()
+	case "resume":
+		return m.SessionSlashResume()
+	case "settings":
+		return m.SessionSlashSettings()
+	case "thinking", "effort":
+		return m.SessionEffort()
+	case "new":
+		return m.SessionSlashNew()
+	case "diff":
+		return m.SessionSlashDiff()
+	case "tree":
+		return m.SessionSlashTree()
+	case "skills":
+		return m.SessionSlashSkills()
+	case "permissions":
+		return m.SessionSlashPermissions()
+	case "fork":
+		return m.SessionSlashFork()
+	}
+	return ""
 }
 
 type slashEntry struct {
@@ -115,7 +146,7 @@ func slashCommandBar(cx *core.Scope, a *App, draft func() string, term func() Ag
 		var found []slashEntry
 		for _, name := range chatCommandNames[kind] {
 			if strings.HasPrefix(name, query) {
-				found = append(found, slashEntry{Name: name, Description: slashCommandHints[name]})
+				found = append(found, slashEntry{Name: name, Description: slashCommandHint(name)})
 			}
 		}
 		if c := controller(); c != nil {
@@ -151,7 +182,7 @@ func slashCommandBar(cx *core.Scope, a *App, draft func() string, term func() Ag
 			if strings.HasPrefix(entry.Name, "$") {
 				label = entry.Name
 			}
-			hasLongDescription := strings.HasPrefix(entry.Name, "skill:") || strings.HasPrefix(entry.Name, "$") || len([]rune(entry.Description)) > 12
+			hasLongDescription := strings.HasPrefix(entry.Name, "skill:") || strings.HasPrefix(entry.Name, "$") || textWidthCols(entry.Description) > 24
 			style := core.Style{Height: core.Pt(rowHeight), FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space2, Padding: core.Symmetric(0, Tokens.Space3)}
 			if hasLongDescription {
 				style.Direction, style.AlignItems, style.JustifyContent, style.Gap = core.Column, core.AlignStretch, core.JustifyCenter, 2
@@ -179,4 +210,18 @@ func slashCommandBar(cx *core.Scope, a *App, draft func() string, term func() Ag
 				}}
 		})}}
 	}}
+}
+
+// textWidthCols is how many monospace columns text takes: a CJK character two, anything else one,
+// so a description is long or short alike in either language.
+func textWidthCols(s string) int {
+	n := 0
+	for _, r := range s {
+		if unicode.Is(unicode.Han, r) || unicode.In(r, unicode.Hiragana, unicode.Katakana, unicode.Hangul) || (r >= 0xFF00 && r <= 0xFFEF) || (r >= 0x3000 && r <= 0x303F) {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return n
 }

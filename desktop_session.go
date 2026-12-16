@@ -117,11 +117,11 @@ func (c *Client) desktopHasPane(ctx context.Context, addr string) (bool, error) 
 func (a *App) addToDesktop(ctx context.Context, target AggregatedTerminal) (bool, error) {
 	key, current, _ := a.ResolveRouteKey(target.Key)
 	if current.CanonicalID() != target.CanonicalID() || key.Addr == "" {
-		return false, errors.New("会话已变化，请刷新后重试")
+		return false, errors.New(tr().SessionDesktopChanged())
 	}
 	c := a.pool.ClientFor(key.InstanceID)
 	if c == nil {
-		return false, errors.New("实例未连接，请稍后重试")
+		return false, errors.New(tr().SessionInstanceOfflineRetry())
 	}
 	readLive := func() (Terminal, error) {
 		t, err := c.Get(ctx, key.Addr)
@@ -129,7 +129,7 @@ func (a *App) addToDesktop(ctx context.Context, target AggregatedTerminal) (bool
 			return Terminal{}, err
 		}
 		if t.Address != key.Addr || t.Finished() || t.CreatedMS != target.Terminal.CreatedMS {
-			return Terminal{}, errors.New("会话已变化或结束，请刷新后重试")
+			return Terminal{}, errors.New(tr().SessionDesktopChangedOrEnded())
 		}
 		return t, nil
 	}
@@ -161,7 +161,7 @@ func (a *App) addToDesktop(ctx context.Context, target AggregatedTerminal) (bool
 			return false, err
 		}
 		if updated.Labels[desktopSpaceLabel] != space || updated.Finished() {
-			return false, errors.New("未能确认桌面工作区，请刷新后核对")
+			return false, errors.New(tr().SessionDesktopUnconfirmed())
 		}
 		t = updated
 	}
@@ -170,10 +170,10 @@ func (a *App) addToDesktop(ctx context.Context, target AggregatedTerminal) (bool
 		var kept Terminal
 		params := map[string]any{"terminal": key.Addr, "keep": true}
 		if err := c.Call(ctx, "terminal.keep", params, &kept); err != nil {
-			return true, fmt.Errorf("已关联桌面，但未能开启会话恢复：%w", err)
+			return true, fmt.Errorf("%s%w", tr().SessionDesktopResumeFailed(), err)
 		}
 		if !kept.Keep {
-			return true, errors.New("已关联桌面，但未能确认会话恢复已开启")
+			return true, errors.New(tr().SessionDesktopResumeUnconfirmed())
 		}
 	}
 	return true, nil
@@ -188,9 +188,9 @@ func (a *App) showOnDesktop(target AggregatedTerminal) {
 		case err != nil:
 			a.notifyToast(err.Error())
 		case changed:
-			a.notifyToast("已关联 Herdr 工作区，打开电脑端即可查看")
+			a.notifyToast(tr().SessionDesktopLinked())
 		default:
-			a.notifyToast("会话已在 Herdr 工作区中")
+			a.notifyToast(tr().SessionDesktopAlready())
 		}
 	}()
 }
