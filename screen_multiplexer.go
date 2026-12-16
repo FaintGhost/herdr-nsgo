@@ -203,7 +203,7 @@ func muxControls(cx *core.Scope, a *App, kind string, key TermKey, close func())
 			}
 			c := a.pool.ClientFor(key.InstanceID)
 			if c == nil {
-				a.notifyToast(tr().AppMuxInstanceNotConnected())
+				a.notifyToastWithKind(tr().AppMuxInstanceNotConnected(), toastError)
 				return
 			}
 			busy = true
@@ -214,7 +214,7 @@ func muxControls(cx *core.Scope, a *App, kind string, key TermKey, close func())
 				cx.Post(func() {
 					busy = false
 					if err != nil {
-						a.notifyToast(explain(err))
+						a.notifyToastWithKind(explain(err), toastError)
 						return
 					}
 					close()

@@ -966,7 +966,7 @@ func renderInlineOtherInputRow(
 		p := promptFn()
 		txt := strings.TrimSpace(otherDraft.Get())
 		if txt == "" && opt.Tone != ToneDanger {
-			a.notifyToast(tr().AgentPromptEnterText())
+			a.notifyToastWithKind(tr().AgentPromptEnterText(), toastWarn)
 			return
 		}
 		playSelectionHaptic(cx)

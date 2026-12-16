@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -118,38 +120,6 @@ type toastNotice struct {
 	Seq  uint64
 }
 
-func classifyToastKind(msg string) toastKind {
-	s := strings.TrimSpace(msg)
-	low := strings.ToLower(s)
-	words := toastWords(low)
-	// English warnings that would otherwise read as errors ("deny sent" holds "deny").
-	if words.hasAny("deny sent", "sent deny", "denial sent") || words.text == " denied " {
-		return toastWarn
-	}
-	for _, kw := range []string{"失败", "错误", "无法", "超过", "尚未连上", "已断连", "不在", "未连接", "尚未接入", "error", "failed", "timeout", "refused", "denied"} {
-		if strings.Contains(low, kw) {
-			return toastError
-		}
-	}
-	if words.hasAny("fail", "fails", "couldn't", "could not", "cannot", "can't", "unable", "timed out",
-		"not connected", "isn't connected", "disconnected", "no longer", "exceeds", "not found") {
-		return toastError
-	}
-	for _, kw := range []string{"已发送拒绝", "已经变了", "离线", "请先", "剪贴板中没有", "未连上"} {
-		if strings.Contains(low, kw) {
-			return toastWarn
-		}
-	}
-	if words.hasAny("offline", "first", "nothing was sent", "nothing sent", "clipboard is empty",
-		"nothing in the clipboard", "not in the clipboard") {
-		return toastWarn
-	}
-	if strings.HasPrefix(s, "已") || englishDoneToast(words.list) {
-		return toastSuccess
-	}
-	return toastInfo
-}
-
 // toastText is a lowercased toast split into words, so English keywords match whole words only.
 type toastText struct {
 	list []string
@@ -160,39 +130,6 @@ func toastWords(low string) toastText {
 	low = strings.ReplaceAll(low, "’", "'")
 	list := strings.FieldsFunc(low, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' })
 	return toastText{list: list, text: " " + strings.Join(list, " ") + " "}
-}
-
-func (t toastText) hasAny(phrases ...string) bool {
-	for _, p := range phrases {
-		if strings.Contains(t.text, " "+p+" ") {
-			return true
-		}
-	}
-	return false
-}
-
-// englishDoneWords are past participles an English success toast leads or ends with
-// ("Copied", "Uploaded: …", "Terminal stopped"), the counterpart of the Chinese 已 prefix.
-var englishDoneWords = map[string]bool{
-	"copied": true, "saved": true, "sent": true, "uploaded": true, "selected": true, "deleted": true,
-	"removed": true, "switched": true, "added": true, "updated": true, "enabled": true, "disabled": true,
-	"cleared": true, "moved": true, "renamed": true, "recorded": true, "stopped": true, "created": true,
-	"pinned": true, "unpinned": true, "restored": true, "applied": true, "allowed": true, "queued": true,
-}
-
-func englishDoneToast(words []string) bool {
-	if len(words) == 0 {
-		return false
-	}
-	switch words[0] {
-	case "no", "not", "nothing":
-		return false
-	}
-	if englishDoneWords[words[0]] || englishDoneWords[words[len(words)-1]] {
-		return true
-	}
-	n := len(words)
-	return n >= 2 && words[n-2] == "turned" && (words[n-1] == "on" || words[n-1] == "off")
 }
 
 // toastInProgress reports a toast about work under way (正在…, "Uploading …"), which stays up longer.
@@ -329,6 +266,12 @@ type App struct {
 // NewApp wires state, secrets, TOFU store, preferences, snippets, and starts CorePool.
 func NewApp(cx *core.Scope) *App {
 	prefs := loadPrefs(cx)
+	// The chosen language first: the phrases a fresh install offers are read in it just below.
+	if cx != nil {
+		if l := normalizeLanguage(prefs.Language); l != "" {
+			cx.SetLocale(l)
+		}
+	}
 	a := &App{
 		cx:                   cx,
 		secrets:              NewSecretStore(cx),
@@ -399,9 +342,6 @@ func NewApp(cx *core.Scope) *App {
 	if cx != nil {
 		cx.SetTheme(AppThemeFor(prefs.ThemePreset))
 		ApplyAppearance(cx, prefs.ThemeMode)
-		if l := normalizeLanguage(prefs.Language); l != "" {
-			cx.SetLocale(l)
-		}
 	}
 	a.transcriptResolver.SetSnapshotStore(a.snapshots)
 
@@ -720,14 +660,14 @@ func (a *App) RequestNotificationPermissionIfNeeded(force bool) {
 						a.post(func() {
 							a.notifPerm.Set(next)
 							if next == core.NotificationsGranted && force {
-								a.notifyToast(tr().AppNotifyGranted())
+								a.notifyToastWithKind(tr().AppNotifyGranted(), toastSuccess)
 							}
 						})
 					})
 				case core.NotificationsDenied:
 					if force {
 						a.cx.OpenPermissionSettings(core.PermissionNotifications, nil)
-						a.notifyToast(tr().AppNotifyOpenSettings())
+						a.notifyToastWithKind(tr().AppNotifyOpenSettings(), toastInfo)
 					}
 				}
 			})
@@ -1996,7 +1936,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 		return
 	}
 	if !a.beginChatSending(key) {
-		a.notifyToast(errChatSendInFlight.Error())
+		a.notifyToastWithKind(errChatSendInFlight.Error(), toastWarn)
 		if onDone != nil {
 			onDone(errChatSendInFlight)
 		}
@@ -2007,7 +1947,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 	if c == nil && !a.instanceKnown(key.InstanceID) {
 		a.endChatSending(key)
 		err := errors.New(tr().AppInstanceNotConnectedCheck())
-		a.notifyToast(err.Error())
+		a.notifyToastWithKind(err.Error(), toastError)
 		if onDone != nil {
 			onDone(err)
 		}
@@ -2017,7 +1957,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 		// The link dropped a moment ago (a network switch, the core restarting) and the pool is
 		// already bringing it back: hold the message briefly and send it once the link is up,
 		// rather than make the person press Send again.
-		a.notifyToast(tr().AppReconnectingAutoSend())
+		a.notifyToastWithKind(tr().AppReconnectingAutoSend(), toastInfo)
 	}
 	go func() {
 		defer a.endChatSending(key)
@@ -2025,7 +1965,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 			c, effAddr = a.awaitTransport(key, sendReconnectWait)
 			if c == nil {
 				err := errors.New(tr().AppNotSentNotConnected())
-				a.notifyToast(err.Error())
+				a.notifyToastWithKind(err.Error(), toastError)
 				if onDone != nil {
 					onDone(err)
 				}
@@ -2038,7 +1978,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 		defer cancel()
 		err := c.submitChat(ctx, effAddr, text, kind, mode)
 		if err != nil {
-			a.notifyToast(chatSendError(err))
+			a.notifyToastWithKind(chatSendError(err), toastError)
 		}
 		if onDone != nil {
 			onDone(err)
@@ -2081,14 +2021,14 @@ func (a *App) awaitTransport(key TermKey, d time.Duration) (*Client, string) {
 func (a *App) PressTo(key TermKey, keys ...string) {
 	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil {
-		a.notifyToast(tr().AppInstanceNotConnected())
+		a.notifyToastWithKind(tr().AppInstanceNotConnected(), toastError)
 		return
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		if _, err := c.Keys(ctx, effAddr, keys...); err != nil {
-			a.notifyToast(explain(err))
+			a.notifyToastWithKind(explain(err), toastError)
 		}
 	}()
 }
@@ -2278,7 +2218,7 @@ func (a *App) SubmitPromptChoice(key TermKey, req PromptSubmitRequest, onDone fu
 	c, effAddr, effKey := a.ResolveTransport(key)
 	if c == nil {
 		err := errors.New(tr().AppInstanceDisconnected())
-		a.notifyToast(err.Error())
+		a.notifyToastWithKind(err.Error(), toastError)
 		if onDone != nil {
 			onDone(err)
 		}
@@ -2298,17 +2238,17 @@ func (a *App) SubmitPromptChoice(key TermKey, req PromptSubmitRequest, onDone fu
 			})
 		}
 		if err != nil {
-			a.notifyToast(explain(err))
+			a.notifyToastWithKind(explain(err), toastError)
 			if onDone != nil {
 				a.post(func() { onDone(err) })
 			}
 			return
 		}
 		if req.Expected.MultiSelect {
-			a.notifyToast(tr().AppChoiceRecorded())
+			a.notifyToastWithKind(tr().AppChoiceRecorded(), toastSuccess)
 		} else if req.OptionIndex >= 0 && req.OptionIndex < len(req.Expected.Options) {
 			lbl := singleLineClip(req.Expected.Options[req.OptionIndex].Label, 28)
-			a.notifyToast(tr().AppChoiceSelected(lbl))
+			a.notifyToastWithKind(tr().AppChoiceSelected(lbl), toastSuccess)
 		}
 		if onDone != nil {
 			a.post(func() { onDone(nil) })
@@ -2323,22 +2263,22 @@ func (a *App) InlineApprove(key TermKey, allow bool) {
 	}
 	cur, ok := a.FindTerminal(key)
 	if !ok {
-		a.notifyToast(tr().AppTerminalGone())
+		a.notifyToastWithKind(tr().AppTerminalGone(), toastError)
 		return
 	}
 	if !CanInlineApprove(cur.Terminal) {
-		a.notifyToast(tr().AppCheckInTerminal())
+		a.notifyToastWithKind(tr().AppCheckInTerminal(), toastInfo)
 		return
 	}
 	shown, ok, _ := a.CachedPrompt(key, nil)
 	if !ok {
 		a.InspectPrompt(key, cur.Terminal, true)
-		a.notifyToast(tr().AppPromptNotRecognized())
+		a.notifyToastWithKind(tr().AppPromptNotRecognized(), toastWarn)
 		return
 	}
 	req, err := inlineApprovalRequest(shown, allow)
 	if err != nil {
-		a.notifyToast(err.Error())
+		a.notifyToastWithKind(err.Error(), toastError)
 		return
 	}
 	a.SubmitPromptChoice(key, req, func(err error) {
@@ -2358,7 +2298,7 @@ func (a *App) InterruptTo(key TermKey) {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
 		if err := c.Interrupt(ctx, effAddr); err != nil {
-			a.notifyToast(explain(err))
+			a.notifyToastWithKind(explain(err), toastError)
 		}
 	}()
 }
@@ -2373,10 +2313,10 @@ func (a *App) KillTerminal(key TermKey) {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
 		if _, err := c.Kill(ctx, effAddr); err != nil {
-			a.notifyToast(explain(err))
+			a.notifyToastWithKind(explain(err), toastError)
 			return
 		}
-		a.notifyToast(tr().AppTerminalKilled())
+		a.notifyToastWithKind(tr().AppTerminalKilled(), toastSuccess)
 	}()
 }
 
@@ -2390,10 +2330,10 @@ func (a *App) RemoveTerminal(key TermKey) {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
 		if err := c.Rm(ctx, effAddr); err != nil {
-			a.notifyToast(explain(err))
+			a.notifyToastWithKind(explain(err), toastError)
 			return
 		}
-		a.notifyToast(tr().AppTerminalRemoved())
+		a.notifyToastWithKind(tr().AppTerminalRemoved(), toastSuccess)
 	}()
 }
 
@@ -2414,16 +2354,16 @@ func (a *App) CreateTerminal(ctx context.Context, instanceID string, p RunParams
 func (a *App) UploadFileTo(key TermKey, name string, data []byte) {
 	c, effAddr, effKey := a.ResolveTransport(key)
 	if c == nil {
-		a.notifyToast(tr().AppUploadNotConnected())
+		a.notifyToastWithKind(tr().AppUploadNotConnected(), toastError)
 		return
 	}
-	a.notifyToast(tr().AppUploading(name))
+	a.notifyToastWithKind(tr().AppUploading(name), toastInfo)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 		res, err := c.PutFile(ctx, effAddr, name, data)
 		if err != nil {
-			a.notifyToast(explain(err))
+			a.notifyToastWithKind(explain(err), toastError)
 			return
 		}
 		a.post(func() {
@@ -2432,7 +2372,7 @@ func (a *App) UploadFileTo(key TermKey, name string, data []byte) {
 				prev += " "
 			}
 			a.setCompose(effKey.String(), prev+res.Path)
-			a.notifyToast(tr().AppUploaded(res.Path))
+			a.notifyToastWithKind(tr().AppUploaded(res.Path), toastSuccess)
 		})
 	}()
 }
@@ -2456,10 +2396,8 @@ func (a *App) setCompose(key, text string) {
 	a.composes.Set(next)
 }
 
-func (a *App) notifyToast(msg string) {
-	a.notifyToastWithKind(msg, classifyToastKind(msg))
-}
-
+// notifyToastWithKind shows msg as a toast of the kind its caller states. The kind is never read
+// off the words: they change with the language, and a guess that fits one misses in the other.
 func (a *App) notifyToastWithKind(msg string, kind toastKind) {
 	clean := strings.TrimSpace(msg)
 	if clean == "" {
@@ -2969,6 +2907,18 @@ func explain(err error) string {
 			return tr().AppErrHcConnect()
 		}
 		return tr().AppErrHcExited(exit.Said)
+	}
+	// What the error is, where its type says so; the words below catch the same failures when
+	// they arrive as text from the host or the SSH library.
+	var dns *net.DNSError
+	var timeout net.Error
+	switch {
+	case errors.As(err, &dns) && dns.IsNotFound:
+		return tr().AppErrDNS()
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return tr().AppErrRefused()
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout():
+		return tr().AppErrTimeout()
 	}
 	msg := err.Error()
 	switch {

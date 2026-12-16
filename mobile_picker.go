@@ -464,11 +464,11 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 					if page.Get().effort {
 						a.SetSessionEffort(t.Key, chosen.Get())
 						cx.Announce(tr().HomeEffortSubmitted(chosen.Get()))
-						a.notifyToast(tr().HomeEffortSwitchedToast(chosen.Get()))
+						a.notifyToastWithKind(tr().HomeEffortSwitchedToast(chosen.Get()), toastSuccess)
 					} else {
 						a.SetSessionModel(t.Key, chosen.Get())
 						cx.Announce(tr().HomeModelSubmitted(chosen.Get()))
-						a.notifyToast(tr().HomeModelSwitchedToast(chosen.Get()))
+						a.notifyToastWithKind(tr().HomeModelSwitchedToast(chosen.Get()), toastSuccess)
 					}
 					closeSheet()
 					return
@@ -506,7 +506,7 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 				if err != nil {
 					msg := tr().HomePickSwitchFailed(explain(err))
 					notice.Set(msg)
-					a.notifyToast(msg)
+					a.notifyToastWithKind(msg, toastError)
 					return
 				}
 				display := targetLabel
@@ -516,11 +516,11 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 				if effort {
 					a.SetSessionEffort(t.Key, targetID)
 					cx.Announce(tr().HomeEffortSwitchedAnnounce(display))
-					a.notifyToast(tr().HomeEffortSwitchedToast(display))
+					a.notifyToastWithKind(tr().HomeEffortSwitchedToast(display), toastSuccess)
 				} else {
 					a.SetSessionModel(t.Key, targetID)
 					cx.Announce(tr().HomeModelSwitchedAnnounce(display))
-					a.notifyToast(tr().HomeModelSwitchedToast(ShortModelLabel(display)))
+					a.notifyToastWithKind(tr().HomeModelSwitchedToast(ShortModelLabel(display)), toastSuccess)
 				}
 				closeSheet()
 			})

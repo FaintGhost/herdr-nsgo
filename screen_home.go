@@ -229,7 +229,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 					animateSpringLayout(cx)
 					playSelectionHaptic(cx)
 					a.ReorderSession(fromKey, rootKey(), allVisibleGroupKeys(), after)
-					a.notifyToast(tr().HomeSortUpdatedToast())
+					a.notifyToastWithKind(tr().HomeSortUpdatedToast(), toastSuccess)
 				}
 			},
 			View: core.View{
@@ -916,7 +916,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 						a.SetSessionSort(mode)
 						showSortSheet.Set(false)
 						if toast != "" {
-							a.notifyToast(toast)
+							a.notifyToastWithKind(toast, toastSuccess)
 						}
 					}
 					modeBadge := func(m SessionSortMode) string {

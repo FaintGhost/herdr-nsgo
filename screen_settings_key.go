@@ -19,7 +19,7 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 
 	copyText := func(text, done string) {
 		cx.SetClipboard(text)
-		a.notifyToast(done)
+		a.notifyToastWithKind(done, toastSuccess)
 	}
 	mono := func(content func() string, testID string, maxLines int) core.Node {
 		return core.View{
@@ -107,10 +107,10 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 			ActionButton(cx, a, "key-regenerate-confirm", tr().SettingsKeyRegenerate(), ActionDanger, func() {
 				closeConfirm()
 				if err := a.RegenerateLocalKey(); err != nil {
-					a.notifyToast(tr().SettingsKeyRegenerateFailed(err.Error()))
+					a.notifyToastWithKind(tr().SettingsKeyRegenerateFailed(err.Error()), toastError)
 					return
 				}
-				a.notifyToast(tr().SettingsKeyRegenerated())
+				a.notifyToastWithKind(tr().SettingsKeyRegenerated(), toastSuccess)
 			}),
 			ActionButton(cx, a, "key-regenerate-cancel", tr().CommonCancel(), ActionSecondary, closeConfirm),
 		})

@@ -8,31 +8,6 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
-func TestClassifyToastKind(t *testing.T) {
-	cases := []struct {
-		msg  string
-		want toastKind
-	}{
-		{"已发送允许", toastSuccess},
-		{"已插队优先处理", toastSuccess},
-		{"已复制链接：https://example.com", toastSuccess},
-		{"已切换模型：Claude Opus 4.7", toastSuccess},
-		{"已发送拒绝", toastWarn},
-		{"电脑上的请求已经变了，这次什么都没发送；请进终端确认。", toastWarn},
-		{"实例离线，附件和文字已保留在草稿中。", toastWarn},
-		{"插队失败：connection reset", toastError},
-		{"无法拍照：permission denied", toastError},
-		{"该实例尚未连上。", toastError},
-		{"正在上传 demo.png…", toastInfo},
-		{"Ctrl 已双击锁定（再点一次解除）", toastInfo},
-	}
-	for _, tc := range cases {
-		if got := classifyToastKind(tc.msg); got != tc.want {
-			t.Errorf("classifyToastKind(%q) = %v, want %v", tc.msg, got, tc.want)
-		}
-	}
-}
-
 func TestFloatingToastAutoDismissAndSupersede(t *testing.T) {
 	var app *App
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
@@ -45,7 +20,7 @@ func TestFloatingToastAutoDismissAndSupersede(t *testing.T) {
 		t.Fatal("toast-banner should not be visible initially")
 	}
 
-	app.notifyToast("已发送允许")
+	app.notifyToastWithKind("已发送允许", toastSuccess)
 	h.Settle()
 	h.Find("id:toast-banner")
 	h.Find("text:已发送允许")
@@ -68,11 +43,11 @@ func TestFloatingToastAutoDismissAndSupersede(t *testing.T) {
 
 	// Superseding toast must cancel the previous timer and stay visible until its own timeout.
 	app.toastDurationOverride = 160 * time.Millisecond
-	app.notifyToast("已发送允许")
+	app.notifyToastWithKind("已发送允许", toastSuccess)
 	h.Settle()
 	h.Find("text:已发送允许")
 	time.Sleep(90 * time.Millisecond)
-	app.notifyToast("已切换为观察模式")
+	app.notifyToastWithKind("已切换为观察模式", toastSuccess)
 	h.Settle()
 	h.Find("text:已切换为观察模式")
 	time.Sleep(90 * time.Millisecond)

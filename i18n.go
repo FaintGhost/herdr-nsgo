@@ -1,9 +1,12 @@
 package main
 
 import (
+	"strings"
 	"sync/atomic"
 
 	"github.com/herdr/herdr-nsgo/locales"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/i18n"
 )
 
 // The app speaks Simplified Chinese (the source) and English; locales/*.yaml hold the words.
@@ -21,6 +24,28 @@ func normalizeLanguage(l string) string {
 	}
 	return langSystem
 }
+
+// matchLanguage is the language the app shows in a locale. Chinese of any script or region reads
+// the Simplified Chinese there is; every other language gets English, not the catalog's source
+// language, which a French or Japanese reader could not read at all. No locale at all (a test,
+// a host that reports none) keeps the source language.
+func matchLanguage(locale string) string {
+	if locale == "" || i18n.IsPseudo(locale) {
+		return locales.Catalog.Match(locale)
+	}
+	base := strings.ToLower(locale)
+	if i := strings.IndexAny(base, "-_"); i >= 0 {
+		base = base[:i]
+	}
+	if base == "zh" {
+		return langZh
+	}
+	return langEn
+}
+
+// The catalog's own match (set as package locales initializes) falls back to the source language;
+// the app's replaces it.
+func init() { core.SetLanguageMatch(matchLanguage) }
 
 // shownLang is the language the root view was last built in (main.go sets it from
 // i18n.Language). Code with no scope at hand, such as a toast or a time label built in a

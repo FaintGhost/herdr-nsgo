@@ -475,7 +475,7 @@ func (u *uiController) followTranscriptAvailability(cx *core.Scope) {
 		switch {
 		case reason != "" && mode == "chat":
 			if u.autoTerminal[key] != reason {
-				u.app.notifyToast(reason)
+				u.app.notifyToastWithKind(reason, toastInfo)
 			}
 			u.autoTerminal[key] = reason
 			u.showMode("vt")
@@ -772,7 +772,7 @@ func (u *uiController) migrateActiveSession(oldKey, nextKey TermKey, nextTerm Ag
 	if via == "" {
 		via = nextKey.InstanceID
 	}
-	u.app.notifyToast(tr().HomeRelayFailover(via))
+	u.app.notifyToastWithKind(tr().HomeRelayFailover(via), toastWarn)
 }
 
 // failoverToastGap spaces out relay-fallback notices for one session.

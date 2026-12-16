@@ -204,7 +204,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 													if cx != nil {
 														cx.SetClipboard(cmd)
 													}
-													a.notifyToast(tr().HomeOnbCopiedToast())
+													a.notifyToastWithKind(tr().HomeOnbCopiedToast(), toastSuccess)
 												}),
 											},
 										},

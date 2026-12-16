@@ -353,7 +353,7 @@ func RenderChatSessionWithCallbacks(
 														OnPress: func(core.PressEvent) {
 															playSelectionHaptic(cx)
 															if lbl := chatCtrl.ContextUsage().DetailLabel(); lbl != "" {
-																a.notifyToast(lbl)
+																a.notifyToastWithKind(lbl, toastInfo)
 															}
 														},
 														StyleFunc: func() core.Style {
@@ -1805,7 +1805,7 @@ func renderChatAssistantCard(
 							}
 						} else if u != "" && cx != nil {
 							cx.SetClipboard(u)
-							a.notifyToast(tr().SessionCopiedLink(u))
+							a.notifyToastWithKind(tr().SessionCopiedLink(u), toastSuccess)
 						}
 					},
 				}

@@ -701,7 +701,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 							}
 							a.SaveHost(h)
 							u.showAddInstance.Set(false)
-							a.notifyToast(tr().HomeFormSavedToast(h.Label))
+							a.notifyToastWithKind(tr().HomeFormSavedToast(h.Label), toastSuccess)
 						}),
 					},
 				},
@@ -755,7 +755,7 @@ func (u *uiController) suggestionRow(cx *core.Scope, sg func() Suggestion) core.
 				a.post(func() {
 					looking.Set(false)
 					if err != nil {
-						a.notifyToast(err.Error())
+						a.notifyToastWithKind(err.Error(), toastError)
 						return
 					}
 					u.editingHost.Set(h)

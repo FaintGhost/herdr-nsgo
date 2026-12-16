@@ -27,7 +27,7 @@ func openSettings(t *testing.T) (*nsgotest.App, *App) {
 func TestSettingsHomeReadsInOrder(t *testing.T) {
 	h, _ := openSettings(t)
 	var lastY core.Points = -1
-	for _, title := range []string{"外观", "聊天与终端", "通知", "常用短语", "安全", "更新", "关于"} {
+	for _, title := range []string{"appearance", "chat", "notifications", "snippets", "security", "updates", "about"} {
 		v := h.Find("id:settings-section-" + title)
 		h.ScrollIntoView("id:settings-section-" + title)
 		y := v.WindowFrame().Origin.Y + h.Find("id:settings-scroll").Offset.Y

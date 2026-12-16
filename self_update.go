@@ -137,12 +137,12 @@ func (a *App) CheckForAppUpdates(cx *core.Scope, background bool) {
 	}
 	if cx.UpdateActive() || a.selfUpdate.GetUntracked().Phase != updater.PhaseIdle {
 		if !background {
-			a.notifyToast(tr().SettingsUpdateBusy())
+			a.notifyToastWithKind(tr().SettingsUpdateBusy(), toastInfo)
 		}
 		return
 	}
 	if !background {
-		a.notifyToast(tr().SettingsUpdateChecking())
+		a.notifyToastWithKind(tr().SettingsUpdateChecking(), toastInfo)
 	}
 
 	go func() {
@@ -151,7 +151,7 @@ func (a *App) CheckForAppUpdates(cx *core.Scope, background bool) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, androidAppcastURL, nil)
 		if err != nil {
 			if !background {
-				a.notifyToast(tr().SettingsUpdateCheckFailed(err.Error()))
+				a.notifyToastWithKind(tr().SettingsUpdateCheckFailed(err.Error()), toastError)
 			}
 			return
 		}
@@ -159,34 +159,34 @@ func (a *App) CheckForAppUpdates(cx *core.Scope, background bool) {
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			if !background {
-				a.notifyToast(tr().SettingsUpdateCheckOffline())
+				a.notifyToastWithKind(tr().SettingsUpdateCheckOffline(), toastError)
 			}
 			return
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
 			if !background {
-				a.notifyToast(tr().SettingsUpdateCheckHTTP(resp.StatusCode))
+				a.notifyToastWithKind(tr().SettingsUpdateCheckHTTP(resp.StatusCode), toastError)
 			}
 			return
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
 		if err != nil {
 			if !background {
-				a.notifyToast(tr().SettingsUpdateReadFailed())
+				a.notifyToastWithKind(tr().SettingsUpdateReadFailed(), toastError)
 			}
 			return
 		}
 		check, err := parseAndroidAppcast(body, appBuildVersion)
 		if err != nil {
 			if !background {
-				a.notifyToast(err.Error())
+				a.notifyToastWithKind(err.Error(), toastError)
 			}
 			return
 		}
 		if compareSemVer(check.Version, appBuildVersion) <= 0 {
 			if !background {
-				a.notifyToast(tr().SettingsUpdateLatest(strings.TrimPrefix(appBuildVersion, "v")))
+				a.notifyToastWithKind(tr().SettingsUpdateLatest(strings.TrimPrefix(appBuildVersion, "v")), toastInfo)
 			}
 			return
 		}
@@ -250,7 +250,7 @@ func (a *App) startAndroidUpdateInstall(cx *core.Scope, check core.UpdateCheck) 
 	staging := filepath.Join(dir, "nsgo.updater")
 	_ = os.RemoveAll(staging)
 
-	a.notifyToast(tr().SettingsUpdateDownloadingVersion(strings.TrimPrefix(check.Version, "v")))
+	a.notifyToastWithKind(tr().SettingsUpdateDownloadingVersion(strings.TrimPrefix(check.Version, "v")), toastInfo)
 	a.selfUpdate.Set(selfUpdateState{Phase: updater.PhaseDownloading, Total: check.Size})
 	failed := func(err error) {
 		a.selfUpdate.Set(selfUpdateState{})
@@ -293,7 +293,7 @@ func (a *App) startAndroidUpdateInstall(cx *core.Scope, check core.UpdateCheck) 
 					return
 				}
 				a.selfUpdate.Set(selfUpdateState{})
-				a.notifyToast(tr().SettingsUpdateVerified())
+				a.notifyToastWithKind(tr().SettingsUpdateVerified(), toastSuccess)
 			})
 		})
 	}()

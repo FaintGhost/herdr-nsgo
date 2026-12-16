@@ -14,7 +14,7 @@ func TestThemeSegmentedSitsCentredInItsCard(t *testing.T) {
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node { _, n := testSeededApp(cx); return n }, nsgotest.Size(390, 844))
 	h.Press("id:home-settings-btn")
 
-	card := h.Find("id:settings-card-外观").Bounds()
+	card := h.Find("id:settings-card-appearance").Bounds()
 	seg := h.Find("id:theme-light-group").Bounds()
 	next := h.Find("id:settings-open-theme").Bounds()
 

@@ -12,7 +12,9 @@ import (
 // actions inside sheets, never to a list.
 
 // settingsGroup is a titled card of rows, a hairline between each.
-func settingsGroup(cx *core.Scope, a *App, title string, rows ...core.Node) core.Node {
+// settingsGroup is a titled card of rows. id names it in TestIDs, which stay the same in every
+// language; title is what the screen shows.
+func settingsGroup(cx *core.Scope, a *App, id, title string, rows ...core.Node) core.Node {
 	var children []core.Node
 	for i, r := range rows {
 		if i > 0 {
@@ -23,8 +25,8 @@ func settingsGroup(cx *core.Scope, a *App, title string, rows ...core.Node) core
 	return core.View{
 		Style: core.Style{Gap: Tokens.Space2},
 		Children: []core.Node{
-			core.View{TestID: "settings-section-" + title, Children: []core.Node{SectionHeader(cx, a, func() string { return title }, nil)}},
-			GroupCard(cx, a, "settings-card-"+title, children),
+			core.View{TestID: "settings-section-" + id, Children: []core.Node{SectionHeader(cx, a, func() string { return title }, nil)}},
+			GroupCard(cx, a, "settings-card-"+id, children),
 		},
 	}
 }

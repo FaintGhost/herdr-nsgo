@@ -455,7 +455,7 @@ func (c *ChatSessionController) promote(a *App, id string) {
 		}
 		c.mu.Unlock()
 		if err != nil {
-			a.notifyToast(tr().AgentSteerUnconfirmed(explain(err)))
+			a.notifyToastWithKind(tr().AgentSteerUnconfirmed(explain(err)), toastWarn)
 		}
 		c.bumpRev(false)
 		c.RefreshAsync()

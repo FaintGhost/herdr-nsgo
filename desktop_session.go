@@ -186,11 +186,11 @@ func (a *App) showOnDesktop(target AggregatedTerminal) {
 		changed, err := a.addToDesktop(ctx, target)
 		switch {
 		case err != nil:
-			a.notifyToast(err.Error())
+			a.notifyToastWithKind(err.Error(), toastError)
 		case changed:
-			a.notifyToast(tr().SessionDesktopLinked())
+			a.notifyToastWithKind(tr().SessionDesktopLinked(), toastSuccess)
 		default:
-			a.notifyToast(tr().SessionDesktopAlready())
+			a.notifyToastWithKind(tr().SessionDesktopAlready(), toastInfo)
 		}
 	}()
 }

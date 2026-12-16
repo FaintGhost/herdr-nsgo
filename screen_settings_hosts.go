@@ -113,7 +113,7 @@ func (u *uiController) settingsHostsScreen(cx *core.Scope) core.Node {
 					ActionButton(cx, a, "host-revoke-btn", tr().SettingsHostRevoke(), ActionDanger, func() {
 						a.tofu.Revoke(id)
 						closeSheet()
-						a.notifyToast(tr().SettingsHostRevoked(a.hostLabel(id)))
+						a.notifyToastWithKind(tr().SettingsHostRevoked(a.hostLabel(id)), toastSuccess)
 					}),
 				}
 				return SheetModal(cx, a, "host-sheet", a.hostLabel(id), "host-sheet-close", closeSheet, body)

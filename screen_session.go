@@ -294,7 +294,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		}
 		if isChatMode() && a.chatSendInFlight(k) {
 			// The previous message is still on its way: keep this draft rather than race it in.
-			a.notifyToast(errChatSendInFlight.Error())
+			a.notifyToastWithKind(errChatSendInFlight.Error(), toastWarn)
 			return
 		}
 		if isChatMode() && len(a.chatImages.Get()[k].files) > 0 {
@@ -362,7 +362,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		// Several lines would each run as a command: ask for a second press first.
 		if !vtSendGuard.allow(text, time.Now().UnixMilli()) {
 			playSelectionHaptic(cx)
-			a.notifyToast(vtSendGuard.notice(text))
+			a.notifyToastWithKind(vtSendGuard.notice(text), toastWarn)
 			return
 		}
 		st := curST()
@@ -401,7 +401,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				if ctrlArmed.Get() && now.Sub(lastCtrlTap) < 480*time.Millisecond {
 					ctrlLocked.Set(true)
 					ctrlArmed.Set(false)
-					a.notifyToast(tr().SessionCtrlLocked())
+					a.notifyToastWithKind(tr().SessionCtrlLocked(), toastInfo)
 					return
 				}
 				ctrlArmed.Set(!ctrlArmed.Get())
@@ -426,9 +426,9 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					return
 				}
 				if st.ToggleRightClickArmed() {
-					a.notifyToast(tr().SessionRightClickArmed())
+					a.notifyToastWithKind(tr().SessionRightClickArmed(), toastSuccess)
 				} else {
-					a.notifyToast(tr().SessionRightClickDisarmed())
+					a.notifyToastWithKind(tr().SessionRightClickDisarmed(), toastSuccess)
 				}
 			},
 		},
@@ -1009,7 +1009,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							OnPress: func(core.PressEvent) {
 								playSelectionHaptic(cx)
 								if lbl := usage().DetailLabel(); lbl != "" {
-									a.notifyToast(lbl)
+									a.notifyToastWithKind(lbl, toastInfo)
 								}
 							},
 							StyleFunc: chipStyle,
@@ -1259,7 +1259,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 										func(targetKey TermKey) { u.openSession(cx, targetKey) },
 										func(replyText string) {
 											quotedText.Set(replyText)
-											a.notifyToast(tr().SessionQuotedToComposer())
+											a.notifyToastWithKind(tr().SessionQuotedToComposer(), toastSuccess)
 										}, composerInset.Get,
 									)
 								},
@@ -1353,9 +1353,9 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 										nextObserve := !st.Observe()
 										st.SetObserve(nextObserve, a.vtFontSize.Get())
 										if nextObserve {
-											a.notifyToast(tr().SessionSwitchedToObserve())
+											a.notifyToastWithKind(tr().SessionSwitchedToObserve(), toastSuccess)
 										} else {
-											a.notifyToast(tr().SessionFittedToWindow())
+											a.notifyToastWithKind(tr().SessionFittedToWindow(), toastSuccess)
 										}
 									}),
 								},
@@ -1785,7 +1785,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							close()
 							cx.TakePhoto(core.PhotoOptions{MaxDimension: 2400}, func(f *core.PickedFile, err error) {
 								if err != nil {
-									a.notifyToast(tr().SessionCameraFailed(err.Error()))
+									a.notifyToastWithKind(tr().SessionCameraFailed(err.Error()), toastError)
 									return
 								}
 								if f != nil {
@@ -1798,11 +1798,11 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							close()
 							cx.ReadClipboardImage(func(im core.ClipboardImage, ok bool, err error) {
 								if err != nil {
-									a.notifyToast(err.Error())
+									a.notifyToastWithKind(err.Error(), toastError)
 									return
 								}
 								if !ok {
-									a.notifyToast(tr().SessionClipboardNoImage())
+									a.notifyToastWithKind(tr().SessionClipboardNoImage(), toastWarn)
 									return
 								}
 								a.attachChatImage(key, "clipboard.png", "image/png", im.PNG)
@@ -1813,7 +1813,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							close()
 							cx.PickFiles(core.PickFilesOptions{}, func(files []core.File, err error) {
 								if err != nil {
-									a.notifyToast(err.Error())
+									a.notifyToastWithKind(err.Error(), toastError)
 									return
 								}
 								if len(files) == 0 {
@@ -1824,7 +1824,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									data, err := readPickedAttachment(f)
 									a.post(func() {
 										if err != nil {
-											a.notifyToast(err.Error())
+											a.notifyToastWithKind(err.Error(), toastError)
 											return
 										}
 										a.attachChatImage(key, f.Name, f.MIME, data)
@@ -1889,16 +1889,16 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 													if sn.Binding {
 														seq, err := terminalBinding(sn.Text)
 														if err != nil {
-															a.notifyToast(err.Error())
+															a.notifyToastWithKind(err.Error(), toastError)
 															return
 														}
 														st := curST()
 														if st == nil || !st.Attached() {
-															a.notifyToast(tr().SessionTerminalNotAttached())
+															a.notifyToastWithKind(tr().SessionTerminalNotAttached(), toastError)
 															return
 														}
 														if err := st.SendInput(seq, a.vtFontSize.Get()); err != nil {
-															a.notifyToast(err.Error())
+															a.notifyToastWithKind(err.Error(), toastError)
 															return
 														}
 													} else {
@@ -1982,7 +1982,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							if st := curST(); st != nil && cx != nil {
 								clean := StripHerdrScrollbar(st.Screen().PlainText())
 								cx.SetClipboard(clean)
-								a.notifyToast(tr().SessionCopiedScreenText())
+								a.notifyToastWithKind(tr().SessionCopiedScreenText(), toastSuccess)
 							}
 							showTools.Set(false)
 						}),
@@ -1998,12 +1998,12 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 								}
 								f := files[0]
 								if f.Path == "" {
-									a.notifyToast(tr().SessionFilePathUnreadable())
+									a.notifyToastWithKind(tr().SessionFilePathUnreadable(), toastError)
 									return
 								}
 								data, rerr := os.ReadFile(f.Path)
 								if rerr != nil {
-									a.notifyToast(tr().SessionReadFileFailed(rerr.Error()))
+									a.notifyToastWithKind(tr().SessionReadFileFailed(rerr.Error()), toastError)
 									return
 								}
 								a.UploadFileTo(curKey(), f.Name, data)
@@ -2073,7 +2073,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									}
 								} else if cx != nil {
 									cx.SetClipboard(link)
-									a.notifyToast(tr().SessionCopiedPath(link))
+									a.notifyToastWithKind(tr().SessionCopiedPath(link), toastSuccess)
 								}
 								showTools.Set(false)
 							}))
