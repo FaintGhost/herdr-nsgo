@@ -75,20 +75,20 @@ func (u *uiController) inboxScreen(cx *core.Scope, wide bool) core.Node {
 			TopHeaderSyncing(cx, a, func() string {
 				n := totalInbox()
 				if n == 0 {
-					return "待办"
+					return tr().HomeInboxTitle()
 				}
-				return fmt.Sprintf("待办 · %d", n)
+				return tr().HomeInboxTitleCount(n)
 			}, []core.Node{
 				core.Show{
 					When: func() bool { return len(a.AggregatedCompleted()) > 0 },
 					Then: func(cx *core.Scope) core.Node {
-						return FilterPill(cx, a, "inbox-mark-all-read", func() string { return "全部已读" }, func() bool { return false }, nil, func() {
+						return FilterPill(cx, a, "inbox-mark-all-read", func() string { return tr().HomeInboxMarkAllRead() }, func() bool { return false }, nil, func() {
 							animateSpringLayout(cx)
 							a.AcknowledgeAllCompleted()
 						})
 					},
 				},
-				IconTap(cx, a, "inbox-refresh-btn", "刷新", iconRefresh, func() {
+				IconTap(cx, a, "inbox-refresh-btn", tr().HomeRefresh(), iconRefresh, func() {
 					a.BeginResumeSync()
 				}),
 			}),
@@ -100,7 +100,7 @@ func (u *uiController) inboxScreen(cx *core.Scope, wide bool) core.Node {
 				Children: []core.Node{
 					ui.Input{
 						TestID:      "inbox-search",
-						Placeholder: "按会话名、目录或实例筛选…",
+						Placeholder: tr().HomeInboxFilterPlaceholder(),
 						Value:       a.inboxFilter.Get,
 						OnChange:    func(s string) { a.inboxFilter.Set(s) },
 						StyleFunc: func() core.Style {
@@ -152,21 +152,21 @@ func (u *uiController) inboxScreen(cx *core.Scope, wide bool) core.Node {
 								},
 								Then: func(cx *core.Scope) core.Node {
 									return EmptyStateCard(cx, a,
-										"一切顺利，暂无待办或未读汇报",
-										"当任何实例上的 Agent 请求权限、提问、报错或汇报完成时，都会立刻显示在这里并通知你。",
+										tr().HomeInboxEmptyTitle(),
+										tr().HomeInboxEmptyBody(),
 										"", "", nil,
 									)
 								},
 							},
-							renderBucket("权限审批", func() []AggregatedTerminal {
+							renderBucket(tr().HomeInboxPermissions(), func() []AggregatedTerminal {
 								p, _, _ := buckets()
 								return p
 							}, func(p Palette) core.Color { return p.Warn }),
-							renderBucket("等待回答与认证", func() []AggregatedTerminal {
+							renderBucket(tr().HomeInboxWaiting(), func() []AggregatedTerminal {
 								_, w, _ := buckets()
 								return w
 							}, func(p Palette) core.Color { return p.Warn }),
-							renderBucket("异常与限流", func() []AggregatedTerminal {
+							renderBucket(tr().HomeInboxErrors(), func() []AggregatedTerminal {
 								_, _, e := buckets()
 								return e
 							}, func(p Palette) core.Color { return p.Danger }),
@@ -178,7 +178,7 @@ func (u *uiController) inboxScreen(cx *core.Scope, wide bool) core.Node {
 										Style:  core.Style{Gap: Tokens.Space2},
 										Children: []core.Node{
 											SectionHeaderTinted(cx, a, func() string {
-												return fmt.Sprintf("汇报完成 · %d", len(a.AggregatedCompleted()))
+												return tr().HomeInboxCompleted(len(a.AggregatedCompleted()))
 											}, func(p Palette) core.Color { return p.Running }, nil),
 											core.Each(
 												a.AggregatedCompleted,

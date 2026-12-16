@@ -273,7 +273,7 @@ func RenderChatSessionWithCallbacks(
 								Then: func(cx *core.Scope) core.Node {
 									return ActionButtonFunc(cx, a, "chat-back-parent-btn", func() string {
 										_, lbl, _ := parentKeyOfCurrent()
-										return "← 返回父会话 · " + lbl
+										return tr().SessionBackToParent(lbl)
 									}, ActionSecondary, func() {
 										if pk, _, ok := parentKeyOfCurrent(); ok && onOpenSession != nil {
 											onOpenSession(pk)
@@ -296,7 +296,7 @@ func RenderChatSessionWithCallbacks(
 											t := termFn()
 											parts := []string{t.Key.Addr}
 											if t.Relayed && t.RelayVia != "" {
-												parts = append(parts, "中继 "+t.RelayVia)
+												parts = append(parts, tr().SessionRelayVia(t.RelayVia))
 											}
 											if d := shortPath(t.Terminal.CurrentDir()); d != "" {
 												parts = append(parts, d)
@@ -348,7 +348,7 @@ func RenderChatSessionWithCallbacks(
 															if lbl := chatCtrl.ContextUsage().DetailLabel(); lbl != "" {
 																return lbl
 															}
-															return "上下文用量"
+															return tr().SessionContextUsage()
 														},
 														OnPress: func(core.PressEvent) {
 															playSelectionHaptic(cx)
@@ -427,7 +427,7 @@ func RenderChatSessionWithCallbacks(
 											// so the row never changes width.
 											base.Button{
 												TestID: "chat-source-pill",
-												Label:  "刷新记录",
+												Label:  tr().SessionRefreshTranscript(),
 												OnPress: func(core.PressEvent) {
 													playSelectionHaptic(cx)
 													chatCtrl.ManualRefreshAsync()
@@ -454,7 +454,7 @@ func RenderChatSessionWithCallbacks(
 															return ui.Spinner{
 																TestID: "chat-source-spinner",
 																Size:   12,
-																Label:  "同步中",
+																Label:  tr().SessionSyncing(),
 															}
 														},
 														Else: func(cx *core.Scope) core.Node {
@@ -474,14 +474,14 @@ func RenderChatSessionWithCallbacks(
 									return ActionButtonFunc(cx, a, "chat-load-older-btn", func() string {
 										if hid := hiddenLocalCount(); hid > 0 {
 											if query() != "" {
-												return fmt.Sprintf("展开更早的匹配结果（还有 %d 条）", hid)
+												return tr().SessionExpandOlderMatches(hid)
 											}
-											return fmt.Sprintf("↑ 展开更早消息（已缓存 %d 条）", hid)
+											return tr().SessionExpandOlderCached(hid)
 										}
 										if chatCtrl.IsLoadingOlder() {
-											return "正在加载更早对话…"
+											return tr().SessionLoadingOlder()
 										}
-										return fmt.Sprintf("↑ 加载更早对话（剩余 %d 行）", chatCtrl.OlderRemaining())
+										return tr().SessionLoadOlderRemaining(chatCtrl.OlderRemaining())
 									}, ActionSecondary, func() {
 										animateSpringLayout(cx)
 										showEarlier()
@@ -492,7 +492,7 @@ func RenderChatSessionWithCallbacks(
 							core.Show{
 								When: func() bool { return query() != "" && len(matches()) == 0 && chatCtrl.itemCount() > 0 },
 								Then: func(cx *core.Scope) core.Node {
-									return EmptyStateCard(cx, a, "没有找到匹配的消息", "只搜索已加载的记录。试试更短的关键词。", "chat-search-reset", "清除关键词", func() {
+									return EmptyStateCard(cx, a, tr().SessionSearchNoResultsTitle(), tr().SessionSearchNoResultsBody(), "chat-search-reset", tr().SessionClearKeyword(), func() {
 										chatCtrl.searchQuery.Set("")
 									})
 								},
@@ -501,7 +501,7 @@ func RenderChatSessionWithCallbacks(
 							core.Show{
 								When: func() bool { return chatCtrl.Source() == SourceLoading && chatCtrl.itemCount() == 0 },
 								Then: func(cx *core.Scope) core.Node {
-									return ui.Skeleton{TestID: "chat-history-skeleton", Label: "正在同步会话记录", Lines: 3, Style: core.Style{Padding: core.All(Tokens.Space3)}}
+									return ui.Skeleton{TestID: "chat-history-skeleton", Label: tr().SessionSyncingTranscript(), Lines: 3, Style: core.Style{Padding: core.All(Tokens.Space3)}}
 								},
 							},
 							core.Show{
@@ -510,11 +510,11 @@ func RenderChatSessionWithCallbacks(
 									// The title says which of three cases this is: an agent with nothing said yet,
 									// a shell (which never keeps a conversation), or an agent whose transcript
 									// cannot be found (the body says why).
-									title, body := "还没有对话", "在下面发一条消息开始，或切到「终端」看原始屏幕。"
+									title, body := tr().SessionEmptyTitle(), tr().SessionEmptyBody()
 									if isPlainTerminal(termFn()) {
-										title, body = "Shell 没有对话记录", "Shell 不记对话，发出的命令和输出都在「终端」里。"
+										title, body = tr().SessionShellEmptyTitle(), tr().SessionShellEmptyBody()
 									} else if reason := chatCtrl.NoTranscriptReason(); reason != "" {
-										title, body = "看不到对话记录", reason
+										title, body = tr().SessionNoTranscriptTitle(), reason
 									}
 									return EmptyStateCard(
 										cx,
@@ -522,7 +522,7 @@ func RenderChatSessionWithCallbacks(
 										title,
 										body,
 										"chat-empty-switch-vt",
-										"切到终端视图",
+										tr().SessionSwitchToTerminal(),
 										onSwitchToVT,
 									)
 								},
@@ -542,7 +542,7 @@ func RenderChatSessionWithCallbacks(
 										turn = chat.Reasoning{
 											TestID: "chat-thinking-" + it0.ID, Conversation: convState,
 											Text:  func() string { return itemFn().Text },
-											Label: func() string { return "思考中" }, Summary: func() string { return thinkingSummary(itemFn()) },
+											Label: func() string { return tr().SessionThinking() }, Summary: func() string { return thinkingSummary(itemFn()) },
 											Status: func() chat.Status {
 												if isLive() {
 													return chat.Running
@@ -600,7 +600,7 @@ func RenderChatSessionWithCallbacks(
 															}
 														},
 														Children: []core.Node{
-															ui.Spinner{Size: 11, Variant: ui.SpinnerSpokes, Label: "在后台工作", Tint: func() core.Color { return a.paletteOf(cx).Running }},
+															ui.Spinner{Size: 11, Variant: ui.SpinnerSpokes, Label: tr().SessionWorkingInBackground(), Tint: func() core.Color { return a.paletteOf(cx).Running }},
 															core.Show{
 																When: func() bool { return recordKindLabel(rFn().ID, recordKinds(chatCtrl.Items())) != "" },
 																Then: func(cx *core.Scope) core.Node {
@@ -693,9 +693,9 @@ func RenderChatSessionWithCallbacks(
 							// Counts turns that arrived since the reader scrolled up.
 							ActionButtonFunc(cx, a, "chat-scroll-bottom-fab", func() string {
 								if n := len(chatCtrl.Items()) - seenWhenScrolledUp; n > 0 {
-									return fmt.Sprintf("↓ %d 条新消息", n)
+									return tr().SessionNewMessages(n)
 								}
-								return "↓ 最新"
+								return tr().SessionLatest()
 							}, ActionPrimary, func() {
 								chatCtrl.ScrollToBottom()
 							}),
@@ -888,7 +888,7 @@ func workingLines(t Terminal, items []ChatTurnItem) []WorkingRecord {
 	}
 	if n := workingSubagents(items); n > 0 && t.StateWord() == "working" {
 		// Counted from the transcript, this line is no one subagent: its id never names a file.
-		return []WorkingRecord{{ID: "(transcript)", Title: fmt.Sprintf("%d 个子 agent 在工作", n)}}
+		return []WorkingRecord{{ID: "(transcript)", Title: tr().SessionSubagentsWorking(n)}}
 	}
 	return nil
 }
@@ -924,9 +924,9 @@ func renderSubagentStrip(
 									}
 								}
 								if running > 0 {
-									return fmt.Sprintf("它开的子终端 · %d/%d 在运行（点按切换）", running, len(kids))
+									return tr().SessionChildTerminalsRunning(running, len(kids))
 								}
-								return fmt.Sprintf("它开的子终端 · %d 个（点按切换）", len(kids))
+								return tr().SessionChildTerminals(len(kids))
 							},
 							StyleFunc: func() core.Style {
 								pal := a.paletteOf(cx)
@@ -991,23 +991,23 @@ func deliveryBadge(cx *core.Scope, a *App, chat *ChatSessionController, id strin
 		case !ok:
 			return ""
 		case msg.promoting:
-			return "正在请求插队"
+			return tr().SessionSteerRequesting()
 		case canPromote():
-			return "已排队"
+			return tr().SessionQueued()
 		case plain():
-			return "已发到终端"
+			return tr().SessionSentToTerminal()
 		case msg.unconfirmed:
-			return "尚未确认送达"
+			return tr().SessionDeliveryUnconfirmed()
 		case msg.mode == string(chatQueue):
 			switch termFn().Terminal.StateWord() {
 			case "working", "blocked":
-				return "已排队 · 这一轮做完后处理"
+				return tr().SessionQueuedAfterTurn()
 			}
-			return "排队 · 待确认"
+			return tr().SessionQueuedUnconfirmed()
 		case msg.mode == string(chatSteer):
-			return "插队 · 待确认"
+			return tr().SessionSteerUnconfirmed()
 		default:
-			return "等待确认"
+			return tr().SessionAwaitingConfirm()
 		}
 	}
 	action := func(cx *core.Scope, testID, title string, fn func()) core.Node {
@@ -1031,7 +1031,7 @@ func deliveryBadge(cx *core.Scope, a *App, chat *ChatSessionController, id strin
 			core.Show{
 				When: canPromote,
 				Then: func(cx *core.Scope) core.Node {
-					return action(cx, "chat-steer-"+id, "插队", func() { chat.promote(a, id) })
+					return action(cx, "chat-steer-"+id, tr().SessionSteer(), func() { chat.promote(a, id) })
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return core.Show{
@@ -1040,9 +1040,9 @@ func deliveryBadge(cx *core.Scope, a *App, chat *ChatSessionController, id strin
 							return ok && !msg.promoting && onSwitchToVT != nil && (msg.unconfirmed || msg.mode != "" || plain())
 						},
 						Then: func(cx *core.Scope) core.Node {
-							title := "查看终端"
+							title := tr().SessionViewTerminal()
 							if plain() {
-								title = "看输出"
+								title = tr().SessionSeeOutput()
 							}
 							return action(cx, "chat-check-"+id, title, onSwitchToVT)
 						},
@@ -1066,11 +1066,21 @@ func userBubbleHeader(it ChatTurnItem) string {
 	case it.Notice != "":
 		return it.Notice
 	case it.FromAgent == "hc":
-		return "子终端发来"
+		return tr().SessionFromChildTerminal()
 	case it.FromAgent != "":
-		return "子终端 " + it.FromAgent + " 发来"
+		return tr().SessionFromChildTerminalNamed(it.FromAgent)
 	}
 	return ""
+}
+
+// userTextShown is a sent message as its bubble shows it: the marker that stands for each picture
+// ("[图片附件]", which matching the transcript's echo relies on) in the language on screen.
+func userTextShown(t string) string {
+	const marker = "[图片附件]"
+	if m := tr().SessionImageMarker(); m != marker && strings.Contains(t, marker) {
+		return strings.ReplaceAll(t, marker, m)
+	}
+	return t
 }
 
 func chatItemMatchesQuery(it ChatTurnItem, q string) bool {
@@ -1113,7 +1123,7 @@ func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionControlle
 					core.View{
 						TestID:      "chat-user-bubble-" + it0.ID,
 						Selectable:  !pickTextByLongPress,
-						OnLongPress: func(core.PressEvent) { a.openTextPick(cx, "选择文字", itemFn().Text, false) },
+						OnLongPress: func(core.PressEvent) { a.openTextPick(cx, tr().SessionSelectText(), itemFn().Text, false) },
 						Style:       core.Style{Animated: arriveScale},
 						StyleFunc: func() core.Style {
 							pal := a.paletteOf(cx)
@@ -1152,7 +1162,7 @@ func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionControlle
 							},
 							core.Text{
 								Selectable:  chatSelectable(),
-								ContentFunc: func() string { return itemFn().Text },
+								ContentFunc: func() string { return userTextShown(itemFn().Text) },
 								StyleFunc: func() core.Style {
 									pal := a.paletteOf(cx)
 									fs := a.BodyFontSize()
@@ -1195,17 +1205,17 @@ func renderToolIndicator(cx *core.Scope, a *App, tool func() ChatToolCall, isLiv
 		t := tool()
 		// The row's own icon says what kind of step it is; a spinner or a cross takes its place while
 		// it runs or once it failed.
-		icon, label := toolKindIcon(t), "未收到工具结果"
+		icon, label := toolKindIcon(t), tr().SessionToolNoResult()
 		ink := func() core.Color { return a.paletteOf(cx).TextMuted }
 		switch {
 		case t.IsError:
-			icon, label = lucide.X, "工具执行失败"
+			icon, label = lucide.X, tr().SessionToolFailed()
 			ink = func() core.Color { return a.paletteOf(cx).Danger }
 		case t.HasResult || t.Output != "":
-			label = "工具已完成"
+			label = tr().SessionToolDone()
 			ink = func() core.Color { return a.paletteOf(cx).TextSecondary }
 		case isLive():
-			return ui.Spinner{Size: 14, Variant: ui.SpinnerSpokes, Label: "工具执行中", Tint: func() core.Color { return a.paletteOf(cx).Running }}
+			return ui.Spinner{Size: 14, Variant: ui.SpinnerSpokes, Label: tr().SessionToolRunning(), Tint: func() core.Color { return a.paletteOf(cx).Running }}
 		}
 		return core.View{Accessible: true, Label: label, Children: []core.Node{ui.Icon(icon, 14, ink)}}
 	})
@@ -1226,14 +1236,14 @@ func renderOpenSubagentRow(cx *core.Scope, a *App, chatCtrl *ChatSessionControll
 		if t.AgentID == "" {
 			return nil
 		}
-		return chatCtrl.subagentOpener(t.AgentID, nonEmpty(t.Target, "子 agent"))
+		return chatCtrl.subagentOpener(t.AgentID, nonEmpty(t.Target, tr().SessionSubagent()))
 	}
 	return core.Show{
 		When: func() bool { return opener() != nil },
 		Then: func(cx *core.Scope) core.Node {
-			label := "查看子 agent 对话"
+			label := tr().SessionViewSubagentChat()
 			if !inCard {
-				label += " · " + singleLineClip(nonEmpty(tc().Target, "子 agent"), 40)
+				label += " · " + singleLineClip(nonEmpty(tc().Target, tr().SessionSubagent()), 40)
 			}
 			return core.View{
 				TestID: testID,
@@ -1611,7 +1621,7 @@ func renderChatToolGroup(
 																				}
 																			},
 																		},
-																		FilterPill(cx, a, openDiffID, func() string { return "全屏 Diff" }, func() bool { return true }, nil, func() {
+																		FilterPill(cx, a, openDiffID, func() string { return tr().SessionFullscreenDiff() }, func() bool { return true }, nil, func() {
 																			if onOpenDiff != nil {
 																				t := getTC()
 																				title := t.Target
@@ -1658,7 +1668,7 @@ func renderChatToolGroup(
 																	return core.Scroll{
 																		Style: core.Style{MaxHeight: core.Pt(240), FlexShrink: core.Shrink(1)},
 																		Children: []core.Node{core.View{
-																			OnLongPress: func(core.PressEvent) { a.openTextPick(cx, "工具输出", getTC().Output, true) },
+																			OnLongPress: func(core.PressEvent) { a.openTextPick(cx, tr().SessionToolOutput(), getTC().Output, true) },
 																			Children: []core.Node{ui.TextView{
 																				MarkdownFunc: func() string { return fencedCodeMarkdown(lang, getTC().Output) },
 																				Highlighter:  highlighter,
@@ -1679,7 +1689,7 @@ func renderChatToolGroup(
 																					return core.Style{}
 																				},
 																				CodeBlockActions: []textview.CodeAction{
-																					{ID: textview.CopyAction, Label: "复制"},
+																					{ID: textview.CopyAction, Label: tr().CommonCopy()},
 																				},
 																			}}},
 																		},
@@ -1689,7 +1699,7 @@ func renderChatToolGroup(
 															return core.View{
 																TestID:      "chat-tool-output",
 																Selectable:  !pickTextByLongPress,
-																OnLongPress: func(core.PressEvent) { a.openTextPick(cx, "工具输出", getTC().Output, true) },
+																OnLongPress: func(core.PressEvent) { a.openTextPick(cx, tr().SessionToolOutput(), getTC().Output, true) },
 																Children: []core.Node{
 																	core.Text{
 																		Selectable: chatSelectable(),
@@ -1697,9 +1707,9 @@ func renderChatToolGroup(
 																			curOut := getTC().Output
 																			if curOut == "" {
 																				if getTC().HasResult {
-																					return "无输出"
+																					return tr().SessionNoOutput()
 																				}
-																				return "尚无输出"
+																				return tr().SessionNoOutputYet()
 																			}
 																			return curOut
 																		},
@@ -1748,7 +1758,7 @@ func renderChatAssistantCard(
 	cardID := itemFn().ID
 
 	return core.View{TestID: "chat-assistant-" + cardID,
-		OnLongPress: func(core.PressEvent) { a.openTextPick(cx, "选择文字", itemFn().Text, false) },
+		OnLongPress: func(core.PressEvent) { a.openTextPick(cx, tr().SessionSelectText(), itemFn().Text, false) },
 		Style:       core.Style{MinWidth: core.Pt(0), Gap: 4, Padding: core.Edges{Top: 4, Bottom: 6}},
 		Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
@@ -1775,15 +1785,15 @@ func renderChatAssistantCard(
 						return core.Style{}
 					},
 					CodeBlockActions: []textview.CodeAction{
-						{ID: textview.CopyAction, Label: "复制"},
+						{ID: textview.CopyAction, Label: tr().CommonCopy()},
 					},
 					RenderCodeBlockAction: func(_ *core.Scope, act textview.CodeBlockAction) core.Node {
 						return core.Text{
 							ContentFunc: func() string {
 								if act.Done() {
-									return "✓ 已复制"
+									return tr().SessionCopiedCheck()
 								}
-								return "复制"
+								return tr().CommonCopy()
 							},
 						}
 					},
@@ -1795,7 +1805,7 @@ func renderChatAssistantCard(
 							}
 						} else if u != "" && cx != nil {
 							cx.SetClipboard(u)
-							a.notifyToast("已复制链接：" + u)
+							a.notifyToast(tr().SessionCopiedLink(u))
 						}
 					},
 				}
@@ -1821,7 +1831,7 @@ func renderChatAssistantCard(
 						return []core.Node{
 							chat.IconAction{
 								TestID: "chat-quote-" + cardID,
-								Label:  "引用回复",
+								Label:  tr().SessionQuoteReply(),
 								Icon:   func() *core.SVG { return iconQuote },
 								OnPress: func() {
 									playSelectionHaptic(cx)

@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"encoding/pem"
-	"fmt"
 	"net"
 	"sort"
 	"strings"
@@ -63,7 +62,7 @@ type HostKeyMismatchError struct {
 }
 
 func (e *HostKeyMismatchError) Error() string {
-	return fmt.Sprintf("SSH 主机指纹变更（%s）：原 %s，现 %s。为防中间人攻击已阻断连接，请在设置中核实并撤销旧指纹后重连。", e.HostID, e.Expected, e.Got)
+	return tr().HomeHostKeyChanged(e.HostID, e.Expected, e.Got)
 }
 
 const tofuStorageKey = "herdr-nsgo.tofu.v1"

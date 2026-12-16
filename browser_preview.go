@@ -18,7 +18,7 @@ import (
 func openPreview(ctx context.Context, port string, dial func(context.Context, string, string) (net.Conn, error)) (string, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(port))
 	if err != nil || n < 1 || n > 65535 {
-		return "", errors.New("请输入 1 到 65535 之间的端口")
+		return "", errors.New(tr().SessionPreviewPortInvalid())
 	}
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(n))
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -63,12 +63,12 @@ func browserPreviewSheet(cx *core.Scope, a *App, key TermKey, close func()) core
 	open := func() {
 		c := a.pool.ClientFor(key.InstanceID)
 		if c == nil {
-			feedback.Set("实例未连接")
+			feedback.Set(tr().SessionInstanceOffline())
 			return
 		}
 		conn, ok := c.rw.(*conn)
 		if !ok || conn.dialPreview == nil {
-			feedback.Set("当前连接不能转发端口")
+			feedback.Set(tr().SessionPreviewNoForward())
 			return
 		}
 		if cancel != nil {
@@ -84,13 +84,13 @@ func browserPreviewSheet(cx *core.Scope, a *App, key TermKey, close func()) core
 		feedback.Set("")
 		url.Set(s)
 	}
-	return SheetModal(cx, a, "browser-preview", "主机网页预览", "preview-close", close, []core.Node{
+	return SheetModal(cx, a, "browser-preview", tr().SessionPreviewTitle(), "preview-close", close, []core.Node{
 		core.View{
 			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space2},
 			Children: []core.Node{
 				ui.Input{
 					TestID:      "preview-port",
-					Placeholder: "HTTP 端口（如 3000）",
+					Placeholder: tr().SessionPreviewPortPlaceholder(),
 					Value:       port.Get,
 					OnChange:    port.Set,
 					StyleFunc: func() core.Style {
@@ -106,7 +106,7 @@ func browserPreviewSheet(cx *core.Scope, a *App, key TermKey, close func()) core
 						}
 					},
 				},
-				ActionButton(cx, a, "preview-open", "打开", ActionPrimary, open),
+				ActionButton(cx, a, "preview-open", tr().SessionPreviewOpen(), ActionPrimary, open),
 			},
 		},
 		core.Show{
@@ -135,12 +135,12 @@ func browserPreviewSheet(cx *core.Scope, a *App, key TermKey, close func()) core
 				Children: []core.Node{
 					core.WebView{
 						TestID:     "preview-web",
-						Label:      "主机网页",
+						Label:      tr().SessionPreviewPage(),
 						SourceFunc: func() core.WebSource { return core.WebSrc(url.Get()) },
 						Incognito:  true,
 						PinchZoom:  true,
 						Style:      core.Style{FlexGrow: 1, MinHeight: core.Pt(420)},
-						OnError:    func(err error) { feedback.Set("网页加载失败：" + err.Error()) },
+						OnError:    func(err error) { feedback.Set(tr().SessionPreviewLoadFailed(err.Error())) },
 					},
 				},
 			}

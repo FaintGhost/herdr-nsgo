@@ -47,7 +47,7 @@ func textPickSheet(cx *core.Scope, a *App) base.Sheet {
 	p := a.textPick.GetUntracked()
 	closeFn := func() { a.textPick.Set(textPick{}) }
 	hint := core.Text{
-		Content:    "长按文字选择需要的部分，或直接复制全部。",
+		Content:    tr().SessionPickHint(),
 		Selectable: core.SelectableOff,
 		StyleFunc: func() core.Style {
 			return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption}
@@ -83,11 +83,11 @@ func textPickSheet(cx *core.Scope, a *App) base.Sheet {
 			return st
 		},
 	}
-	copyAll := ActionButton(cx, a, "text-pick-copy-all", "复制全部", ActionPrimary, func() {
+	copyAll := ActionButton(cx, a, "text-pick-copy-all", tr().SessionCopyAll(), ActionPrimary, func() {
 		if cx != nil {
 			cx.SetClipboard(p.text)
 		}
-		a.notifyToast("已复制")
+		a.notifyToast(tr().CommonCopied())
 		closeFn()
 	})
 	return SheetModalFixed(cx, a, "text-pick-sheet", p.title, "text-pick-close", closeFn,

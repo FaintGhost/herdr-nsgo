@@ -240,7 +240,7 @@ func ParseInteractivePrompt(screen, harness, statusKind string) (InteractiveProm
 		opts[i].Tone = classifyOptionTone(opts[i].Label, i)
 	}
 
-	title, detail := "请求执行权限", ""
+	title, detail := tr().AgentPromptPermissionTitle(), ""
 	if len(headerLines) > 0 {
 		title, detail = headerLines[0], strings.Join(headerLines[1:], "\n")
 	}
@@ -462,25 +462,25 @@ type PromptSubmitRequest struct {
 
 // DriveInteractivePrompt safely re-verifies the remote terminal state and live screen
 // fingerprint before sending exact navigation, toggle, text, or confirmation inputs.
-func DriveInteractivePrompt(ctx context.Context, tr PromptTransport, addr string, req PromptSubmitRequest) error {
-	if tr == nil {
-		return errors.New("实例未连接")
+func DriveInteractivePrompt(ctx context.Context, pt PromptTransport, addr string, req PromptSubmitRequest) error {
+	if pt == nil {
+		return errors.New(tr().AgentErrNotConnected())
 	}
 	if req.Expected.Ask != nil {
-		return driveAsk(ctx, tr, addr, *req.Expected.Ask, req)
+		return driveAsk(ctx, pt, addr, *req.Expected.Ask, req)
 	}
-	latest, err := tr.Get(ctx, addr)
+	latest, err := pt.Get(ctx, addr)
 	if err != nil {
 		return err
 	}
 	if latest.Finished() {
-		return errors.New("会话已结束，已取消操作")
+		return errors.New(tr().AgentErrSessionEnded())
 	}
 	if req.RequireBlocked && !CanInlineApprove(latest) {
-		return errors.New("状态已变化，已取消操作")
+		return errors.New(tr().AgentErrStateChanged())
 	}
 
-	rr, err := tr.Read(ctx, addr, 0)
+	rr, err := pt.Read(ctx, addr, 0)
 	if err != nil {
 		return err
 	}
@@ -490,29 +490,29 @@ func DriveInteractivePrompt(ctx context.Context, tr PromptTransport, addr string
 	}
 	harness := req.Expected.Harness
 	if harness != "" && DetectHarnessKind(latest) != harness {
-		return errors.New("终端程序已变化，请重新核对请求")
+		return errors.New(tr().AgentErrProgramChanged())
 	}
 	if harness == "" {
 		harness = DetectHarnessKind(latest)
 	}
 	live, ok := ParseInteractivePrompt(rr.Text, harness, statusKind)
 	if !ok {
-		return errors.New("终端界面已变化，请进终端确认")
+		return errors.New(tr().AgentErrScreenMoved())
 	}
 	if req.Expected.Fingerprint != "" && live.Fingerprint != req.Expected.Fingerprint {
-		return errors.New("选项已变化，已取消操作")
+		return errors.New(tr().AgentErrOptionsChanged())
 	}
 
 	// Single choice: move ❯ to the option and confirm it.
 	if req.OptionIndex < 0 || req.OptionIndex >= len(live.Options) {
-		return errors.New("所选项已失效，请刷新后重试")
+		return errors.New(tr().AgentErrOptionGone())
 	}
 	targetOpt := live.Options[req.OptionIndex]
 	if req.OptionIndex < len(req.Expected.Options) {
 		wantLbl := strings.ToLower(strings.TrimSpace(req.Expected.Options[req.OptionIndex].Label))
 		gotLbl := strings.ToLower(strings.TrimSpace(targetOpt.Label))
 		if wantLbl != "" && gotLbl != wantLbl {
-			return errors.New("选项文案已变化，已取消操作")
+			return errors.New(tr().AgentErrOptionTextChanged())
 		}
 	}
 
@@ -528,24 +528,25 @@ func DriveInteractivePrompt(ctx context.Context, tr PromptTransport, addr string
 		custom := strings.TrimSpace(req.CustomText)
 		if custom == "" {
 			if targetOpt.Tone == ToneDanger {
-				_, err := tr.Keys(ctx, addr, "esc")
+				_, err := pt.Keys(ctx, addr, "esc")
 				return err
 			}
-			return errors.New("请先输入自定义回复内容")
+			return errors.New(tr().AgentErrNeedCustomText())
 		}
 		if !targetOpt.InlineTextMode {
 			moveKeys = append(moveKeys, "enter")
 		}
 		if len(moveKeys) > 0 {
-			if _, err := tr.Keys(ctx, addr, moveKeys...); err != nil {
+			if _, err := pt.Keys(ctx, addr, moveKeys...); err != nil {
 				return err
 			}
 		}
-		_, err := tr.SendForced(ctx, addr, custom)
+		_, err := pt.SendForced(ctx, addr, custom)
 		return err
 	}
 
 	moveKeys = append(moveKeys, "enter")
-	_, err = tr.Keys(ctx, addr, moveKeys...)
+	_, err = pt.Keys(ctx, addr, moveKeys...)
+
 	return err
 }

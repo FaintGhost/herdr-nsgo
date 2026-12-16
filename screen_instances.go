@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -16,13 +15,13 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 	a := u.app
 
 	headerRight := []core.Node{
-		IconTap(cx, a, "instances-add-btn", "手动添加实例", iconPlus, func() {
+		IconTap(cx, a, "instances-add-btn", tr().HomeInstAddManual(), iconPlus, func() {
 			u.editingHost.Set(Host{UseLocalKey: true})
 			u.showAddInstance.Set(true)
 		}),
 	}
 	if !wide {
-		headerRight = append(headerRight, IconTap(cx, a, "instances-settings-btn", "设置", iconSettings, func() {
+		headerRight = append(headerRight, IconTap(cx, a, "instances-settings-btn", tr().HomeSettings(), iconSettings, func() {
 			u.subPage.Set("settings")
 		}))
 	}
@@ -44,7 +43,7 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 			}
 		},
 		Children: []core.Node{
-			TopHeaderSyncing(cx, a, func() string { return "实例" }, headerRight),
+			TopHeaderSyncing(cx, a, func() string { return tr().HomeInstTitle() }, headerRight),
 			core.Scroll{
 				EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
 				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
@@ -64,9 +63,9 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 								When: func() bool { return len(a.instances.Get()) == 0 },
 								Then: func(cx *core.Scope) core.Node {
 									return EmptyStateCard(cx, a,
-										"尚未添加任何 herdr-core 实例",
-										"填写 SSH 主机信息，即可同时连接多台独立运行的开发机。",
-										"instances-empty-add", "添加第一台机器", func() {
+										tr().HomeInstEmptyTitle(),
+										tr().HomeInstEmptyBody(),
+										"instances-empty-add", tr().HomeInstEmptyAdd(), func() {
 											u.editingHost.Set(Host{UseLocalKey: true})
 											u.showAddInstance.Set(true)
 										},
@@ -225,7 +224,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 								core.Show{
 									When: func() bool { return itemFn().State == stateDialing },
 									Then: func(cx *core.Scope) core.Node {
-										return ui.Spinner{Size: 12, Variant: ui.SpinnerSpokes, Label: "连接中", Tint: func() core.Color { return a.paletteOf(cx).Warn }}
+										return ui.Spinner{Size: 12, Variant: ui.SpinnerSpokes, Label: tr().HomeInstConnecting(), Tint: func() core.Color { return a.paletteOf(cx).Warn }}
 									},
 								},
 								core.Text{
@@ -233,14 +232,14 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 										s := itemFn()
 										if s.Online {
 											if s.LatencyMS > 0 {
-												return fmt.Sprintf("%dms · %d 会话", s.LatencyMS, len(s.Terminals))
+												return tr().HomeInstLatencySessions(int(s.LatencyMS), len(s.Terminals))
 											}
-											return fmt.Sprintf("在线 · %d 会话", len(s.Terminals))
+											return tr().HomeInstOnlineSessions(len(s.Terminals))
 										}
 										if s.State == stateDialing {
-											return "连接中…"
+											return tr().HomeInstConnectingEllipsis()
 										}
-										return "离线"
+										return tr().HomeInstOffline()
 									},
 									StyleFunc: func() core.Style {
 										pal := a.paletteOf(cx)
@@ -281,7 +280,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 							parts = append(parts, "core:"+s.CoreID)
 						}
 						if len(s.Machines) > 0 {
-							parts = append(parts, fmt.Sprintf("联邦 +%d", len(s.Machines)))
+							parts = append(parts, tr().HomeInstFederation(len(s.Machines)))
 						}
 						return strings.Join(parts, " · ")
 					},
@@ -389,7 +388,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 			},
 		},
 		InsetDivider(cx, a, 14),
-		settingsToggleRow(cx, a, "inst-keep-"+id, "保持连接", "关闭后不再直连或经中转连它，也不经它中转", func() bool { return true }, func(on bool) {
+		settingsToggleRow(cx, a, "inst-keep-"+id, tr().HomeInstKeepConnected(), tr().HomeInstKeepOnSub(), func() bool { return true }, func(on bool) {
 			if !on {
 				a.SetHostEnabled(id, false)
 			}
@@ -411,10 +410,10 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 				core.View{
 					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space3},
 					Children: []core.Node{
-						quietAction("inst-reconnect-"+id, "重连", iconRefresh, false, func() {
+						quietAction("inst-reconnect-"+id, tr().HomeInstReconnect(), iconRefresh, false, func() {
 							a.ReconnectInstance(itemFn().InstanceID)
 						}),
-						quietAction("inst-edit-"+id, "编辑", iconPencil, false, func() {
+						quietAction("inst-edit-"+id, tr().CommonEdit(), iconPencil, false, func() {
 							cur := itemFn()
 							h := Host{ID: cur.InstanceID, Label: cur.InstanceName, Target: cur.Target, User: cur.User, UseLocalKey: true}
 							for _, saved := range a.Hosts() {
@@ -428,16 +427,16 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 						}),
 					},
 				},
-				quietAction("inst-delete-"+id, "删除", iconTrash, true, func() {
+				quietAction("inst-delete-"+id, tr().CommonDelete(), iconTrash, true, func() {
 					cur := itemFn()
 					// Deleting drops the saved address, user, password and key on this device,
 					// which cannot come back without typing them again, so it asks first.
 					cx.ShowAlert(core.AlertConfig{
-						Title:   "删除「" + cur.InstanceName + "」？",
-						Message: "这台设备上保存的地址、用户名、密码和私钥会一起删掉，之后要重新填写。机器上正在运行的会话不受影响。",
+						Title:   tr().HomeInstDeleteTitle(cur.InstanceName),
+						Message: tr().HomeInstDeleteMessage(),
 						Actions: []core.AlertAction{
-							{Label: "删除", Role: core.AlertDestructive},
-							{Label: "取消", Role: core.AlertCancel},
+							{Label: tr().CommonDelete(), Role: core.AlertDestructive},
+							{Label: tr().CommonCancel(), Role: core.AlertCancel},
 						},
 						Cancelable: true,
 					}, func(i int) {
@@ -464,6 +463,15 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 	useLocalKey := core.NewSignal(cx, initial.UseLocalKey || initial.Target == "")
 	pinnedFP := core.NewSignal(cx, initial.PinnedFP)
 	testStatus := core.NewSignal(cx, "")
+	// testOutcome colors the status line: 1 succeeded, -1 failed, 0 still working. authFailed says
+	// the last test failed at SSH authentication, which the relay can fix by authorizing this phone.
+	testOutcome := core.NewSignal(cx, 0)
+	authFailed := core.NewSignal(cx, false)
+	setStatus := func(text string, outcome int) {
+		testStatus.Set(text)
+		testOutcome.Set(outcome)
+		authFailed.Set(false)
+	}
 	testingConn := core.NewSignal(cx, false)
 
 	buildHost := func() Host {
@@ -487,11 +495,11 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 	runTest := func() {
 		h := buildHost()
 		if h.Target == "" {
-			testStatus.Set("失败：请先填写主机地址。")
+			setStatus(tr().HomeFormFailNoTarget(), -1)
 			return
 		}
 		testingConn.Set(true)
-		testStatus.Set("正在通过 SSH 连接并校验 herdr-core…")
+		setStatus(tr().HomeFormTestingStatus(), 0)
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 			defer cancel()
@@ -499,14 +507,15 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 			a.post(func() {
 				testingConn.Set(false)
 				if err != nil {
-					testStatus.Set("失败：" + explain(err))
+					setStatus(tr().HomeFormFailed(explain(err)), -1)
+					authFailed.Set(strings.Contains(err.Error(), "unable to authenticate"))
 					return
 				}
 				name := hello.Core.Name
 				if name == "" {
 					name = h.Target
 				}
-				testStatus.Set(fmt.Sprintf("成功：已连上 %s（%s，%dms）", name, hello.Version, ms))
+				setStatus(tr().HomeFormSuccess(int(ms), name, hello.Version), 1)
 			})
 		}()
 	}
@@ -519,13 +528,13 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 	authorize := func() {
 		confirmAuthorize.Set(false)
 		testingConn.Set(true)
-		testStatus.Set("正在经 " + via.ViaName + " 授权这台手机…")
+		setStatus(tr().HomeFormAuthorizing(via.ViaName), 0)
 		go func() {
 			err := a.AuthorizeViaRelay(via.Via, via.Machine.Name)
 			a.post(func() {
 				testingConn.Set(false)
 				if err != nil {
-					testStatus.Set("失败：" + err.Error())
+					setStatus(tr().HomeFormFailed(err.Error()), -1)
 					return
 				}
 				runTest()
@@ -574,17 +583,17 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 		}
 	}
 
-	title := "添加 SSH 实例"
+	title := tr().HomeFormTitleAdd()
 	if isSavedHost(a.Hosts(), initial) {
-		title = "编辑 SSH 实例"
+		title = tr().HomeFormTitleEdit()
 	}
 	return SheetModal(cx, a, "instance-form", title, "instance-form-close", func() {
 		u.showAddInstance.Set(false)
 	}, []core.Node{
-		field("form-label", "实例备注名", "例如 mac-mini / kr-prod", label.Get, label.Set, false),
-		field("form-target", "主机地址（支持 Tailscale / 局域网 IP）", "100.97.151.80:22", target.Get, target.Set, false),
-		field("form-alt-targets", "其他地址（可选：局域网、Tailscale 等，逗号分隔；同时试，走最快的）", "192.168.1.5:22, 100.64.0.10:22", altTargets.Get, altTargets.Set, false),
-		field("form-user", "SSH 用户名", "root 或当前系统用户名", user.Get, user.Set, false),
+		field("form-label", tr().HomeFormLabel(), tr().HomeFormLabelPlaceholder(), label.Get, label.Set, false),
+		field("form-target", tr().HomeFormTarget(), "100.97.151.80:22", target.Get, target.Set, false),
+		field("form-alt-targets", tr().HomeFormAltTargets(), "192.168.1.5:22, 100.64.0.10:22", altTargets.Get, altTargets.Set, false),
+		field("form-user", tr().HomeFormUser(), tr().HomeFormUserPlaceholder(), user.Get, user.Set, false),
 		core.View{
 			Style: core.Style{
 				Direction:      core.Row,
@@ -593,7 +602,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 			},
 			Children: []core.Node{
 				core.Text{
-					Content: "使用本机自动生成的 ed25519 密钥",
+					Content: tr().HomeFormUseLocalKey(),
 					StyleFunc: func() core.Style {
 						pal := a.paletteOf(cx)
 						return core.Style{Color: pal.Text, FontSize: Tokens.FontBody}
@@ -603,17 +612,17 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 					TestID:   "form-use-local-key",
 					Checked:  useLocalKey.Get,
 					OnChange: useLocalKey.Set,
-					Label:    "使用本机 ed25519 密钥",
+					Label:    tr().HomeFormUseLocalKeyA11y(),
 				},
 			},
 		},
-		field("form-password", "SSH 密码（可选，存入系统加密钥匙串）", "留空则仅使用密钥认证", password.Get, password.Set, true),
-		field("form-privkey", "自定义 OpenSSH 私钥（可选，留空用本机密钥）", "-----BEGIN OPENSSH PRIVATE KEY-----", privKey.Get, privKey.Set, false),
-		field("form-fp", "预置主机指纹（可选，TOFU 强校验）", "SHA256:...", pinnedFP.Get, pinnedFP.Set, false),
+		field("form-password", tr().HomeFormPassword(), tr().HomeFormPasswordPlaceholder(), password.Get, password.Set, true),
+		field("form-privkey", tr().HomeFormPrivKey(), "-----BEGIN OPENSSH PRIVATE KEY-----", privKey.Get, privKey.Set, false),
+		field("form-fp", tr().HomeFormFingerprint(), "SHA256:...", pinnedFP.Get, pinnedFP.Set, false),
 		core.Show{
 			When: func() bool { return initial.CoreID != "" && strings.TrimSpace(pinnedFP.Get()) == "" },
 			Then: func(cx *core.Scope) core.Node {
-				return settingsNote(cx, a, "没查到指纹，首次连接会直接记下对方的指纹。")
+				return settingsNote(cx, a, tr().HomeFormNoFingerprint())
 			},
 		},
 		core.Show{
@@ -624,9 +633,9 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 					StyleFunc: func() core.Style {
 						pal := a.paletteOf(cx)
 						fg := pal.TextSecondary
-						if strings.HasPrefix(testStatus.Get(), "成功") {
+						if testOutcome.Get() > 0 {
 							fg = pal.Running
-						} else if strings.HasPrefix(testStatus.Get(), "失败") {
+						} else if testOutcome.Get() < 0 {
 							fg = pal.Danger
 						}
 						return core.Style{Color: fg, FontSize: Tokens.FontCaption}
@@ -635,9 +644,9 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 			},
 		},
 		core.Show{
-			When: func() bool { return via.Via != "" && strings.Contains(testStatus.Get(), "认证失败") },
+			When: func() bool { return via.Via != "" && authFailed.Get() },
 			Then: func(cx *core.Scope) core.Node {
-				return ActionButton(cx, a, "form-authorize-btn", "在 "+via.Machine.Name+" 上授权这台手机", ActionPrimary, func() {
+				return ActionButton(cx, a, "form-authorize-btn", tr().HomeFormAuthorizeOn(via.Machine.Name), ActionPrimary, func() {
 					confirmAuthorize.Set(true)
 				})
 			},
@@ -645,12 +654,12 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 		core.Presence{
 			When: confirmAuthorize.Get,
 			Then: func(cx *core.Scope) core.Node {
-				return SheetModal(cx, a, "authorize-confirm", "授权这台手机？", "authorize-close", func() { confirmAuthorize.Set(false) }, []core.Node{
-					core.Text{Content: "会在 " + via.Machine.Name + " 的 ~/.ssh/authorized_keys 里加一行这台手机的公钥（已经有了就不重复加），借 " + via.ViaName + " 的连接执行。", StyleFunc: func() core.Style {
+				return SheetModal(cx, a, "authorize-confirm", tr().HomeFormAuthorizeTitle(), "authorize-close", func() { confirmAuthorize.Set(false) }, []core.Node{
+					core.Text{Content: tr().HomeFormAuthorizeBody(via.Machine.Name, via.ViaName), StyleFunc: func() core.Style {
 						return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption + 0.5}
 					}},
-					ActionButton(cx, a, "authorize-confirm-btn", "授权", ActionPrimary, authorize),
-					ActionButton(cx, a, "authorize-cancel", "取消", ActionSecondary, func() { confirmAuthorize.Set(false) }),
+					ActionButton(cx, a, "authorize-confirm-btn", tr().HomeFormAuthorize(), ActionPrimary, authorize),
+					ActionButton(cx, a, "authorize-cancel", tr().CommonCancel(), ActionSecondary, func() { confirmAuthorize.Set(false) }),
 				})
 			},
 		},
@@ -662,24 +671,24 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 					Children: []core.Node{
 						ActionButtonFunc(cx, a, "form-test-btn", func() string {
 							if testingConn.Get() {
-								return "测试中…"
+								return tr().HomeFormTestingBtn()
 							}
-							return "测试连接"
+							return tr().HomeFormTest()
 						}, ActionSecondary, runTest),
 					},
 				},
 				core.View{
 					Style: core.Style{FlexGrow: 1},
 					Children: []core.Node{
-						ActionButton(cx, a, "form-save-btn", "保存并连接", ActionPrimary, func() {
+						ActionButton(cx, a, "form-save-btn", tr().HomeFormSave(), ActionPrimary, func() {
 							h := buildHost()
 							if h.Target == "" {
-								testStatus.Set("失败：主机地址不能为空。")
+								setStatus(tr().HomeFormFailEmptyTarget(), -1)
 								return
 							}
 							a.SaveHost(h)
 							u.showAddInstance.Set(false)
-							a.notifyToast("已保存实例：" + h.Label)
+							a.notifyToast(tr().HomeFormSavedToast(h.Label))
 						}),
 					},
 				},
@@ -697,9 +706,9 @@ func (u *uiController) pausedHostCard(cx *core.Scope, h Host) core.Node {
 		where = h.User + "@" + h.Target
 	}
 	return GroupCard(cx, a, "instance-paused-"+id, []core.Node{
-		settingsRow(cx, a, "", func() string { return h.Label }, func() string { return "已暂时断开 · " + where }, nil, nil),
+		settingsRow(cx, a, "", func() string { return h.Label }, func() string { return tr().HomeInstPausedSub(where) }, nil, nil),
 		InsetDivider(cx, a, 14),
-		settingsToggleRow(cx, a, "inst-keep-"+id, "保持连接", "打开后重新连上它", func() bool { return false }, func(on bool) {
+		settingsToggleRow(cx, a, "inst-keep-"+id, tr().HomeInstKeepConnected(), tr().HomeInstKeepOffSub(), func() bool { return false }, func(on bool) {
 			if on {
 				a.SetHostEnabled(id, true)
 			}
@@ -714,12 +723,12 @@ func (u *uiController) suggestionRow(cx *core.Scope, sg func() Suggestion) core.
 	looking := core.NewSignal(cx, false)
 	s0 := sg()
 	return settingsRow(cx, a, "suggest-"+s0.Via+"-"+s0.Machine.Name,
-		func() string { return "经 " + sg().ViaName + " 还能到 " + sg().Machine.Name },
+		func() string { return tr().HomeSuggestTitle(sg().ViaName, sg().Machine.Name) },
 		func() string {
 			if looking.Get() {
-				return "正在经 " + sg().ViaName + " 查地址和指纹…"
+				return tr().HomeSuggestLooking(sg().ViaName)
 			}
-			return "加成直连：Mac 不在时也能连，并自动走更快的线路"
+			return tr().HomeSuggestSub()
 		},
 		nil, func() {
 			if looking.Get() {

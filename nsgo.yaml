@@ -35,3 +35,9 @@ dev:
 build:
   output: dist
   targets: [all]
+
+# The app's words, in Simplified Chinese (the source) and English: locales/*.yaml.
+# `go tool nsgo i18n` (also dev, build and test) writes locales/catalog_gen.go from them.
+i18n:
+  dir: locales
+  source: zh-Hans

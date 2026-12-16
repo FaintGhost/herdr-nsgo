@@ -177,11 +177,11 @@ var sshAliasRe = regexp.MustCompile(`^[A-Za-z0-9._@:-]+$`)
 // that core's ssh reaches it.
 func discoverMachine(ctx context.Context, c *Client, m MachineView) (machineFacts, error) {
 	if c == nil {
-		return machineFacts{}, errors.New("中转的那台机器没连着")
+		return machineFacts{}, errors.New(tr().HomeRelayNotConnected())
 	}
 	res, err := c.MachineExec(ctx, ExecParams{On: m.Name, Line: factsScript, Timeout: 15})
 	if err != nil {
-		return machineFacts{}, fmt.Errorf("没能在 %s 上查到信息：%w", m.Name, err)
+		return machineFacts{}, fmt.Errorf("%s%w", tr().HomeDiscoverFailed(m.Name), err)
 	}
 	relaySSH := ""
 	if alias := m.Target; alias != "" && sshAliasRe.MatchString(alias) {
@@ -191,7 +191,7 @@ func discoverMachine(ctx context.Context, c *Client, m MachineView) (machineFact
 	}
 	f := parseMachineFacts(res.StdoutText(), relaySSH)
 	if len(f.Addresses) == 0 {
-		return f, fmt.Errorf("%s 没报出手机能访问的地址", m.Name)
+		return f, errors.New(tr().HomeDiscoverNoAddr(m.Name))
 	}
 	return f, nil
 }
@@ -229,7 +229,7 @@ const authorizeLine = `k=$(cat) && ` + addKeyLine
 func (a *App) AuthorizeViaRelay(via, machine string) error {
 	pub := strings.TrimSpace(a.localPubKey.GetUntracked())
 	if pub == "" {
-		return errors.New("这台手机还没有密钥")
+		return errors.New(tr().HomeNoPhoneKey())
 	}
 	p := ExecParams{On: machine, Line: authorizeLine, Input: base64.StdEncoding.EncodeToString([]byte(pub + "\n")), Timeout: 15}
 	exec := a.relayExec
@@ -237,7 +237,7 @@ func (a *App) AuthorizeViaRelay(via, machine string) error {
 		exec = func(via string, p ExecParams) (ExecResult, error) {
 			c := a.pool.ClientFor(via)
 			if c == nil {
-				return ExecResult{}, errors.New("中转的那台机器没连着")
+				return ExecResult{}, errors.New(tr().HomeRelayNotConnected())
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
@@ -251,9 +251,9 @@ func (a *App) AuthorizeViaRelay(via, machine string) error {
 	if res.Code == nil || *res.Code != 0 {
 		msg := strings.TrimSpace(res.StderrText())
 		if msg == "" {
-			msg = "命令没有成功退出"
+			msg = tr().HomeCmdFailed()
 		}
-		return fmt.Errorf("在 %s 上写授权失败：%s", machine, msg)
+		return errors.New(tr().HomeAuthorizeFailed(machine, msg))
 	}
 	return nil
 }

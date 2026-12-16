@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"encoding/xml"
-	"fmt"
+	"errors"
 	"html"
 	"io"
 	"net/http"
@@ -51,15 +51,15 @@ type sparkleRSS struct {
 func parseAndroidAppcast(data []byte, currentVer string) (core.UpdateCheck, error) {
 	var rss sparkleRSS
 	if err := xml.Unmarshal(data, &rss); err != nil {
-		return core.UpdateCheck{}, fmt.Errorf("解析更新清单失败: %w", err)
+		return core.UpdateCheck{}, wrapError(tr().SettingsUpdateParseFailed(err.Error()), err)
 	}
 	if len(rss.Channel.Items) == 0 {
-		return core.UpdateCheck{}, fmt.Errorf("更新清单为空")
+		return core.UpdateCheck{}, errors.New(tr().SettingsUpdateListEmpty())
 	}
 	it := rss.Channel.Items[0]
 	ver := nonEmpty(strings.TrimSpace(it.Enclosure.ShortVer), nonEmpty(strings.TrimSpace(it.Enclosure.Version), nonEmpty(strings.TrimSpace(it.ShortVer), strings.TrimSpace(it.Version))))
 	if ver == "" || strings.TrimSpace(it.Enclosure.URL) == "" {
-		return core.UpdateCheck{}, fmt.Errorf("更新清单缺少版本或下载地址")
+		return core.UpdateCheck{}, errors.New(tr().SettingsUpdateListIncomplete())
 	}
 	notes := strings.TrimSpace(html.UnescapeString(reHTMLTag.ReplaceAllString(it.Description, "")))
 	if r := []rune(notes); len(r) > 800 {
@@ -137,12 +137,12 @@ func (a *App) CheckForAppUpdates(cx *core.Scope, background bool) {
 	}
 	if cx.UpdateActive() || a.selfUpdate.GetUntracked().Phase != updater.PhaseIdle {
 		if !background {
-			a.notifyToast("正在下载或安装更新，请稍候…")
+			a.notifyToast(tr().SettingsUpdateBusy())
 		}
 		return
 	}
 	if !background {
-		a.notifyToast("正在检查新版本…")
+		a.notifyToast(tr().SettingsUpdateChecking())
 	}
 
 	go func() {
@@ -151,7 +151,7 @@ func (a *App) CheckForAppUpdates(cx *core.Scope, background bool) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, androidAppcastURL, nil)
 		if err != nil {
 			if !background {
-				a.notifyToast("检查更新失败：" + err.Error())
+				a.notifyToast(tr().SettingsUpdateCheckFailed(err.Error()))
 			}
 			return
 		}
@@ -159,21 +159,21 @@ func (a *App) CheckForAppUpdates(cx *core.Scope, background bool) {
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			if !background {
-				a.notifyToast("检查更新失败，请检查网络连接")
+				a.notifyToast(tr().SettingsUpdateCheckOffline())
 			}
 			return
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
 			if !background {
-				a.notifyToast(fmt.Sprintf("检查更新失败（HTTP %d）", resp.StatusCode))
+				a.notifyToast(tr().SettingsUpdateCheckHTTP(resp.StatusCode))
 			}
 			return
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
 		if err != nil {
 			if !background {
-				a.notifyToast("读取更新信息失败")
+				a.notifyToast(tr().SettingsUpdateReadFailed())
 			}
 			return
 		}
@@ -186,13 +186,13 @@ func (a *App) CheckForAppUpdates(cx *core.Scope, background bool) {
 		}
 		if compareSemVer(check.Version, appBuildVersion) <= 0 {
 			if !background {
-				a.notifyToast("当前已是最新版本 (v" + strings.TrimPrefix(appBuildVersion, "v") + ")")
+				a.notifyToast(tr().SettingsUpdateLatest(strings.TrimPrefix(appBuildVersion, "v")))
 			}
 			return
 		}
 
 		a.post(func() {
-			msg := fmt.Sprintf("检测到新版本 v%s（当前 v%s），将自动校验 Ed25519 签名并原地升级。",
+			msg := tr().SettingsUpdateFoundMessage(
 				strings.TrimPrefix(check.Version, "v"),
 				strings.TrimPrefix(appBuildVersion, "v"),
 			)
@@ -200,11 +200,11 @@ func (a *App) CheckForAppUpdates(cx *core.Scope, background bool) {
 				msg += "\n\n" + check.Notes
 			}
 			cx.ShowAlert(core.AlertConfig{
-				Title:   "发现新版本",
+				Title:   tr().SettingsUpdateFoundTitle(),
 				Message: msg,
 				Actions: []core.AlertAction{
-					{Label: "立即更新", Role: core.AlertDefault},
-					{Label: "稍后", Role: core.AlertCancel},
+					{Label: tr().SettingsUpdateNow(), Role: core.AlertDefault},
+					{Label: tr().SettingsUpdateLater(), Role: core.AlertCancel},
 				},
 				Cancelable: true,
 			}, func(idx int) {
@@ -250,16 +250,16 @@ func (a *App) startAndroidUpdateInstall(cx *core.Scope, check core.UpdateCheck) 
 	staging := filepath.Join(dir, "nsgo.updater")
 	_ = os.RemoveAll(staging)
 
-	a.notifyToast("正在下载 v" + strings.TrimPrefix(check.Version, "v") + "…")
+	a.notifyToast(tr().SettingsUpdateDownloadingVersion(strings.TrimPrefix(check.Version, "v")))
 	a.selfUpdate.Set(selfUpdateState{Phase: updater.PhaseDownloading, Total: check.Size})
 	failed := func(err error) {
 		a.selfUpdate.Set(selfUpdateState{})
 		cx.ShowAlert(core.AlertConfig{
-			Title:   "自动更新失败",
-			Message: "无法直接安装更新（" + err.Error() + "），是否打开 Release 页面手动下载？",
+			Title:   tr().SettingsUpdateFailedTitle(),
+			Message: tr().SettingsUpdateFailedMessage(err.Error()),
 			Actions: []core.AlertAction{
-				{Label: "打开发布页", Role: core.AlertDefault},
-				{Label: "取消", Role: core.AlertCancel},
+				{Label: tr().SettingsUpdateOpenRelease(), Role: core.AlertDefault},
+				{Label: tr().CommonCancel(), Role: core.AlertCancel},
 			},
 			Cancelable: true,
 		}, func(i int) {
@@ -293,7 +293,7 @@ func (a *App) startAndroidUpdateInstall(cx *core.Scope, check core.UpdateCheck) 
 					return
 				}
 				a.selfUpdate.Set(selfUpdateState{})
-				a.notifyToast("已验证签名，正在拉起安装器…")
+				a.notifyToast(tr().SettingsUpdateVerified())
 			})
 		})
 	}()

@@ -40,13 +40,13 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 
 	more := ui.Menu{
 		TestID:       "key-more-btn",
-		Label:        "更多",
+		Label:        tr().SettingsMore(),
 		Open:         menuOpen.Get,
 		OnOpenChange: func(open bool, _ base.Reason) { menuOpen.Set(open) },
-		Trigger:      ui.Button{Variant: ui.ButtonGhost, Icon: func() *core.SVG { return iconMore }, Label: "更多", Side: Tokens.SizeTouch},
+		Trigger:      ui.Button{Variant: ui.ButtonGhost, Icon: func() *core.SVG { return iconMore }, Label: tr().SettingsMore(), Side: Tokens.SizeTouch},
 		Align:        core.AlignEnd,
 		Children: []core.Node{
-			ui.MenuItem{TestID: "key-regenerate", Text: "重新生成密钥", OnSelect: func() { confirming.Set(true) }},
+			ui.MenuItem{TestID: "key-regenerate", Text: tr().SettingsKeyRegenerate(), OnSelect: func() { confirming.Set(true) }},
 		},
 	}
 
@@ -63,10 +63,10 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 					return core.Style{Width: core.Pt(24), Height: core.Pt(24), Color: a.paletteOf(cx).Text}
 				}}},
 			},
-			core.Text{Content: "让其他机器信任这台手机", StyleFunc: func() core.Style {
+			core.Text{Content: tr().SettingsKeyTrustTitle(), StyleFunc: func() core.Style {
 				return core.Style{Color: a.paletteOf(cx).Text, FontSize: Tokens.FontRowTitle + 2, FontWeight: core.FontWeightSemibold}
 			}},
-			core.Text{Content: "复制下面的命令，到要连接的机器上运行一次", StyleFunc: func() core.Style {
+			core.Text{Content: tr().SettingsKeyTrustHint(), StyleFunc: func() core.Style {
 				return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption, TextAlign: core.TextAlignCenter}
 			}},
 		},
@@ -76,22 +76,22 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 		Style: core.Style{Gap: Tokens.Space3, Padding: core.All(core.Points(14))},
 		Children: []core.Node{
 			mono(func() string { return authorizedKeysPreview(a.localPubKey.Get()) }, "key-command-preview", 0),
-			ActionButton(cx, a, "key-copy-btn", "复制授权命令", ActionPrimary, func() {
-				copyText(AuthorizedKeysCommand(a.localPubKey.Get()), "已复制授权命令")
+			ActionButton(cx, a, "key-copy-btn", tr().SettingsKeyCopyCommand(), ActionPrimary, func() {
+				copyText(AuthorizedKeysCommand(a.localPubKey.Get()), tr().SettingsKeyCommandCopied())
 			}),
 		},
 	}})
 
 	public := GroupCard(cx, a, "", []core.Node{
-		settingsRow(cx, a, "key-show-public", func() string { return "查看公钥" }, func() string { return "ed25519" }, nil,
+		settingsRow(cx, a, "key-show-public", func() string { return tr().SettingsKeyShowPublic() }, func() string { return "ed25519" }, nil,
 			func() { showPublic.Set(!showPublic.Get()) }),
 		core.Show{When: showPublic.Get, Then: func(cx *core.Scope) core.Node {
 			return core.View{
 				Style: core.Style{Gap: Tokens.Space2, Padding: core.Edges{Left: 14, Right: 14, Bottom: 14}},
 				Children: []core.Node{
 					mono(a.localPubKey.Get, "key-public-text", 0),
-					ActionButton(cx, a, "key-copy-public-btn", "复制公钥", ActionSecondary, func() {
-						copyText(a.localPubKey.Get(), "已复制公钥")
+					ActionButton(cx, a, "key-copy-public-btn", tr().SettingsKeyCopyPublic(), ActionSecondary, func() {
+						copyText(a.localPubKey.Get(), tr().SettingsKeyPublicCopied())
 					}),
 				},
 			}
@@ -100,28 +100,28 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 
 	closeConfirm := func() { confirming.Set(false) }
 	dialog := core.Presence{When: confirming.Get, Then: func(cx *core.Scope) core.Node {
-		return SheetModal(cx, a, "key-regenerate-dialog", "重新生成密钥？", "key-regenerate-close", closeConfirm, []core.Node{
-			core.Text{Content: "旧密钥会作废，所有机器都要重新授权这台手机，之前复制过的授权命令也不再有效。", StyleFunc: func() core.Style {
+		return SheetModal(cx, a, "key-regenerate-dialog", tr().SettingsKeyRegenerateConfirm(), "key-regenerate-close", closeConfirm, []core.Node{
+			core.Text{Content: tr().SettingsKeyRegenerateWarning(), StyleFunc: func() core.Style {
 				return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption + 0.5}
 			}},
-			ActionButton(cx, a, "key-regenerate-confirm", "重新生成密钥", ActionDanger, func() {
+			ActionButton(cx, a, "key-regenerate-confirm", tr().SettingsKeyRegenerate(), ActionDanger, func() {
 				closeConfirm()
 				if err := a.RegenerateLocalKey(); err != nil {
-					a.notifyToast("没能生成新密钥：" + err.Error())
+					a.notifyToast(tr().SettingsKeyRegenerateFailed(err.Error()))
 					return
 				}
-				a.notifyToast("已生成新密钥，记得到各台机器上重新授权")
+				a.notifyToast(tr().SettingsKeyRegenerated())
 			}),
-			ActionButton(cx, a, "key-regenerate-cancel", "取消", ActionSecondary, closeConfirm),
+			ActionButton(cx, a, "key-regenerate-cancel", tr().CommonCancel(), ActionSecondary, closeConfirm),
 		})
 	}}
 
 	return core.View{
 		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 		Children: []core.Node{
-			settingsSubpage(cx, a, "key", "本机密钥", func() { u.subPage.Set("settings") }, more,
+			settingsSubpage(cx, a, "key", tr().SettingsKey(), func() { u.subPage.Set("settings") }, more,
 				intro, command, public,
-				settingsNote(cx, a, "重新生成密钥在右上角“⋯”里，所有机器都要重新授权。"),
+				settingsNote(cx, a, tr().SettingsKeyRegenerateNote()),
 			),
 			dialog,
 		},

@@ -59,7 +59,7 @@ func loadProjectPage(ctx context.Context, b TranscriptBackend, t AggregatedTermi
 	var p projectPage
 	cwd := t.Terminal.CurrentDir()
 	if cwd == "" {
-		return p, errors.New("会话尚未报告工作目录")
+		return p, errors.New(tr().HomeProjNoCwd())
 	}
 	argv := []string{"python3", "-c", browseProject, loc.relative, fmt.Sprint(loc.offset)}
 	if loc.view != "files" {
@@ -77,23 +77,23 @@ func loadProjectPage(ctx context.Context, b TranscriptBackend, t AggregatedTermi
 	if out.Code == nil || *out.Code != 0 {
 		msg := strings.TrimSpace(out.StderrText())
 		if msg == "" {
-			msg = "主机读取失败"
+			msg = tr().HomeProjReadFailed()
 		}
 		return p, errors.New(msg)
 	}
 	if loc.view == "files" {
 		if out.Truncated {
-			return p, errors.New("主机输出超过传输上限")
+			return p, errors.New(tr().HomeProjTooLarge())
 		}
 		err = json.Unmarshal([]byte(out.StdoutText()), &p)
 		return p, err
 	}
 	p.Text = out.StdoutText()
 	if out.Truncated {
-		p.Text += "\n（差异超过传输上限，显示部分内容）"
+		p.Text += "\n" + tr().HomeProjDiffTruncated()
 	}
 	if p.Text == "" {
-		p.Text = "没有差异"
+		p.Text = tr().HomeProjNoDiff()
 	}
 	return p, nil
 }
@@ -112,7 +112,7 @@ func projectSheet(cx *core.Scope, a *App, t AggregatedTerminal, close func()) co
 		loc.Set(next)
 		pending.Set(true)
 		page.Set(projectPage{})
-		msg.Set("读取中…")
+		msg.Set(tr().HomeProjLoading())
 		go func() {
 			ctx, cancel := context.WithTimeout(life, 12*time.Second)
 			defer cancel()
@@ -140,10 +140,10 @@ func projectSheet(cx *core.Scope, a *App, t AggregatedTerminal, close func()) co
 	}
 	highlighter := newAppHighlighter(cx)
 	var tabs []core.Node
-	for _, tab := range []struct{ key, title string }{{"files", "文件"}, {"changes", "工作区"}, {"staged", "暂存区"}} {
+	for _, tab := range []struct{ key, title string }{{"files", tr().HomeProjFiles()}, {"changes", tr().HomeProjChanges()}, {"staged", tr().HomeProjStaged()}} {
 		tabs = append(tabs, FilterPill(cx, a, "project-"+tab.key, func() string { return tab.title }, func() bool { return loc.Get().view == tab.key }, nil, func() { history = nil; load(projectLocation{relative: ".", view: tab.key}) }))
 	}
-	return SheetModal(cx, a, "project-sheet", "会话文件与差异", "project-close", close, []core.Node{
+	return SheetModal(cx, a, "project-sheet", tr().HomeProjTitle(), "project-close", close, []core.Node{
 		core.View{
 			Style: core.Style{
 				Direction:      core.Row,
@@ -153,7 +153,7 @@ func projectSheet(cx *core.Scope, a *App, t AggregatedTerminal, close func()) co
 			},
 			Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, Gap: Tokens.Space2}, Children: tabs},
-				IconTap(cx, a, "project-refresh", "刷新", iconRefresh, func() { load(loc.Get()) }),
+				IconTap(cx, a, "project-refresh", tr().HomeRefresh(), iconRefresh, func() { load(loc.Get()) }),
 			},
 		},
 		core.Text{
@@ -167,7 +167,7 @@ func projectSheet(cx *core.Scope, a *App, t AggregatedTerminal, close func()) co
 		},
 		core.Show{When: func() bool { _ = loc.Get(); _ = pending.Get(); return len(history) > 0 }, Then: func(cx *core.Scope) core.Node {
 			return GroupCard(cx, a, "", []core.Node{
-				SheetListRow(cx, a, "project-back", "返回上一级", "", iconBack, false, false, func() {
+				SheetListRow(cx, a, "project-back", tr().HomeProjUp(), "", iconBack, false, false, func() {
 					last := len(history) - 1
 					previous := history[last]
 					history = history[:last]
@@ -198,11 +198,11 @@ func projectSheet(cx *core.Scope, a *App, t AggregatedTerminal, close func()) co
 							curLoc := loc.Get()
 							if p.Directory && len(p.Entries) == 0 {
 								return GroupCard(cx, a, "", []core.Node{
-									core.View{Style: core.Style{Padding: core.All(core.Points(12))}, Children: []core.Node{label(func() string { return "空目录" })}},
+									core.View{Style: core.Style{Padding: core.All(core.Points(12))}, Children: []core.Node{label(func() string { return tr().HomeProjEmptyDir() })}},
 								})
 							}
 							// Syntax-highlighted unified git diff view for changes / staged tabs!
-							if curLoc.view != "files" && p.Text != "" && p.Text != "没有差异" && (strings.Contains(p.Text, "diff --git ") || strings.Contains(p.Text, "@@ ")) {
+							if curLoc.view != "files" && p.Text != "" && p.Text != tr().HomeProjNoDiff() && (strings.Contains(p.Text, "diff --git ") || strings.Contains(p.Text, "@@ ")) {
 								return GroupCard(cx, a, "", []core.Node{
 									core.View{
 										TestID: "project-diff-view",
@@ -252,7 +252,7 @@ func projectSheet(cx *core.Scope, a *App, t AggregatedTerminal, close func()) co
 														return core.Style{}
 													},
 													CodeBlockActions: []textview.CodeAction{
-														{ID: textview.CopyAction, Label: "复制"},
+														{ID: textview.CopyAction, Label: tr().CommonCopy()},
 													},
 												},
 											},
@@ -305,7 +305,7 @@ func projectSheet(cx *core.Scope, a *App, t AggregatedTerminal, close func()) co
 			},
 		},
 		core.Show{When: func() bool { return page.Get().Next != 0 }, Then: func(cx *core.Scope) core.Node {
-			return ActionButton(cx, a, "project-next", "下一页", ActionSecondary, func() { next := loc.Get(); next.offset = page.Get().Next; visit(next) })
+			return ActionButton(cx, a, "project-next", tr().HomeNextPage(), ActionSecondary, func() { next := loc.Get(); next.offset = page.Get().Next; visit(next) })
 		}},
 	})
 }

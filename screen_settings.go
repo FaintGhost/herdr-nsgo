@@ -15,21 +15,28 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 	a := u.app
 	open := func(page string) func() { return func() { u.subPage.Set(page) } }
 
-	appearance := settingsGroup(cx, a, "外观",
+	appearance := settingsGroup(cx, a, tr().SettingsAppearance(),
 		settingsSegmented(cx, a, true,
-			settingsOption{TestID: "theme-light", Label: "亮色", Active: func() bool { return a.themeMode.Get() == ThemeLight }, Choose: func() { a.SetThemeMode(ThemeLight) }},
-			settingsOption{TestID: "theme-dark", Label: "暗色", Active: func() bool { return a.themeMode.Get() == ThemeDark }, Choose: func() { a.SetThemeMode(ThemeDark) }},
-			settingsOption{TestID: "theme-system", Label: "跟随系统", Active: func() bool { return a.themeMode.Get() == ThemeSystem }, Choose: func() { a.SetThemeMode(ThemeSystem) }},
+			settingsOption{TestID: "theme-light", Label: tr().SettingsThemeLight(), Active: func() bool { return a.themeMode.Get() == ThemeLight }, Choose: func() { a.SetThemeMode(ThemeLight) }},
+			settingsOption{TestID: "theme-dark", Label: tr().SettingsThemeDark(), Active: func() bool { return a.themeMode.Get() == ThemeDark }, Choose: func() { a.SetThemeMode(ThemeDark) }},
+			settingsOption{TestID: "theme-system", Label: tr().SettingsThemeSystem(), Active: func() bool { return a.themeMode.Get() == ThemeSystem }, Choose: func() { a.SetThemeMode(ThemeSystem) }},
 		),
-		settingsRow(cx, a, "settings-open-theme", func() string { return "主题" }, nil,
+		settingsRow(cx, a, "settings-open-theme", func() string { return tr().SettingsTheme() }, nil,
 			settingsValue(cx, a, func() string {
 				return fmt.Sprintf("%s · %s", a.themePreset.Get().Label(), a.vtColorScheme.Get().Label())
 			}, true), open("settings-theme")),
-		settingsRow(cx, a, "settings-open-fonts", func() string { return "字体与字号" }, nil,
+		settingsRow(cx, a, "settings-open-fonts", func() string { return tr().SettingsFonts() }, nil,
 			settingsValue(cx, a, func() string {
 				return fmt.Sprintf("%s · %s", a.bodyFont.Get().ShortLabel(), a.monoFont.Get().ShortLabel())
 			}, true), open("settings-fonts")),
-		settingsToggleRow(cx, a, "settings-vt-dark", "终端始终用深色", "亮色主题下，终端画布也保持深色",
+		settingsRow(cx, a, "", func() string { return tr().SettingsLanguage() }, nil,
+			settingsSegmented(cx, a, false,
+				settingsOption{TestID: "settings-lang-system", Label: tr().LanguageSystem(), Active: func() bool { return a.language.Get() == langSystem }, Choose: func() { a.SetLanguage(langSystem) }},
+				// Each language is named in itself, so it can be found whatever is on screen.
+				settingsOption{TestID: "settings-lang-zh", Label: "中文", Active: func() bool { return a.language.Get() == langZh }, Choose: func() { a.SetLanguage(langZh) }},
+				settingsOption{TestID: "settings-lang-en", Label: "English", Active: func() bool { return a.language.Get() == langEn }, Choose: func() { a.SetLanguage(langEn) }},
+			), nil),
+		settingsToggleRow(cx, a, "settings-vt-dark", tr().SettingsVTDark(), tr().SettingsVTDarkHint(),
 			func() bool { return a.vtThemeMode.Get() == VTAlwaysDark },
 			func(v bool) {
 				if v {
@@ -40,26 +47,26 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 			}),
 	)
 
-	chatAndTerminal := settingsGroup(cx, a, "聊天与终端",
-		settingsRow(cx, a, "", func() string { return "终端字号" }, nil,
+	chatAndTerminal := settingsGroup(cx, a, tr().SettingsChatAndTerminal(),
+		settingsRow(cx, a, "", func() string { return tr().SettingsTerminalFontSize() }, nil,
 			settingsStepper(cx, a, "font-dec-btn", "font-inc-btn",
 				func() string { return fmt.Sprintf("%.0f px", a.vtFontSize.Get()) },
 				func() { a.SetVTFontSize(a.vtFontSize.Get() - 1) },
 				func() { a.SetVTFontSize(a.vtFontSize.Get() + 1) },
 				func() bool { return a.vtFontSize.Get() > vtFontMin },
 				func() bool { return a.vtFontSize.Get() < vtFontMax }), nil),
-		settingsRow(cx, a, "", func() string { return "Agent 忙时发消息" }, func() string { return "排队等这一轮做完，插队马上送到" },
+		settingsRow(cx, a, "", func() string { return tr().SettingsSendWhenBusy() }, func() string { return tr().SettingsSendWhenBusyHint() },
 			settingsSegmented(cx, a, false,
-				settingsOption{TestID: "settings-send-mode-queue", Label: "排队", Active: func() bool { return a.DefaultSendMode() == chatQueue }, Choose: func() { a.SetDefaultSendMode(chatQueue) }},
-				settingsOption{TestID: "settings-send-mode-steer", Label: "插队", Active: func() bool { return a.DefaultSendMode() == chatSteer }, Choose: func() { a.SetDefaultSendMode(chatSteer) }},
+				settingsOption{TestID: "settings-send-mode-queue", Label: tr().SettingsSendQueue(), Active: func() bool { return a.DefaultSendMode() == chatQueue }, Choose: func() { a.SetDefaultSendMode(chatQueue) }},
+				settingsOption{TestID: "settings-send-mode-steer", Label: tr().SettingsSendSteer(), Active: func() bool { return a.DefaultSendMode() == chatSteer }, Choose: func() { a.SetDefaultSendMode(chatSteer) }},
 			), nil),
-		settingsToggleRow(cx, a, "settings-observe-default", "打开终端时不改远端窗口大小", "只看不改，桌面上的终端排版不会被打乱",
+		settingsToggleRow(cx, a, "settings-observe-default", tr().SettingsObserveDefault(), tr().SettingsObserveDefaultHint(),
 			a.observeDefault.Get, a.SetObserveDefault),
 	)
 
-	notifications := settingsGroup(cx, a, "通知",
+	notifications := settingsGroup(cx, a, tr().SettingsNotifications(),
 		core.View{Children: []core.Node{
-			settingsToggleRow(cx, a, "settings-notify", "Agent 需要你时通知", "请求权限、出错或任务完成时",
+			settingsToggleRow(cx, a, "settings-notify", tr().SettingsNotify(), tr().SettingsNotifyHint(),
 				a.notifyAlerts.Get, func(v bool) {
 					a.SetNotifyAlerts(v)
 					if v {
@@ -70,36 +77,36 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 		}},
 	)
 
-	snippets := settingsGroup(cx, a, "常用短语",
+	snippets := settingsGroup(cx, a, tr().SettingsSnippets(),
 		settingsRow(cx, a, "settings-open-snippets",
 			func() string {
 				if n := len(a.snippets.Get()); n > 0 {
-					return fmt.Sprintf("%d 条短语", n)
+					return tr().SettingsSnippetCount(n)
 				}
-				return "添加常用短语"
+				return tr().SettingsSnippetsAdd()
 			},
 			func() string { return snippetNames(a.snippets.Get()) },
 			nil, open("settings-snippets")),
 	)
 
-	security := settingsGroup(cx, a, "安全",
-		settingsRow(cx, a, "settings-open-key", func() string { return "本机密钥" },
-			func() string { return "ed25519 · 复制授权命令给新机器" }, nil, open("settings-key")),
-		settingsRow(cx, a, "settings-open-hosts", func() string { return "已信任的主机" },
+	security := settingsGroup(cx, a, tr().SettingsSecurity(),
+		settingsRow(cx, a, "settings-open-key", func() string { return tr().SettingsKey() },
+			func() string { return tr().SettingsKeyHint() }, nil, open("settings-key")),
+		settingsRow(cx, a, "settings-open-hosts", func() string { return tr().SettingsTrustedHosts() },
 			func() string { return trustedHostsSummary(a) }, nil, open("settings-hosts")),
 	)
 
-	updates := settingsGroup(cx, a, "更新",
-		settingsToggleRow(cx, a, "settings-auto-update", "自动检查更新", "有新版本时提醒你",
+	updates := settingsGroup(cx, a, tr().SettingsUpdates(),
+		settingsToggleRow(cx, a, "settings-auto-update", tr().SettingsAutoUpdate(), tr().SettingsAutoUpdateHint(),
 			func() bool { return a.AutoUpdate(cx) },
 			func(v bool) { a.SetAutoUpdate(cx, v) }),
-		settingsRow(cx, a, "settings-check-update-btn", func() string { return "当前版本" }, nil,
+		settingsRow(cx, a, "settings-check-update-btn", func() string { return tr().SettingsCurrentVersion() }, nil,
 			settingsValue(cx, a, func() string { return updateRowValue(cx, a) }, true),
 			func() { a.CheckForAppUpdates(cx, false) }),
 	)
 
-	about := settingsGroup(cx, a, "关于",
-		settingsRow(cx, a, "settings-tokens-btn", func() string { return "设计系统图鉴" }, nil, nil, open("tokens")),
+	about := settingsGroup(cx, a, tr().SettingsAbout(),
+		settingsRow(cx, a, "settings-tokens-btn", func() string { return tr().SettingsDesignGallery() }, nil, nil, open("tokens")),
 	)
 
 	return core.View{
@@ -108,8 +115,8 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Background: a.paletteOf(cx).Bg}
 		},
 		Children: []core.Node{
-			TopHeader(cx, a, func() string { return "设置" },
-				IconTap(cx, a, "settings-back-btn", "返回", iconBack, func() { u.subPage.Set("") }),
+			TopHeader(cx, a, func() string { return tr().SettingsTitle() },
+				IconTap(cx, a, "settings-back-btn", tr().CommonBack(), iconBack, func() { u.subPage.Set("") }),
 				nil,
 			),
 			core.Scroll{
@@ -123,7 +130,7 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 						Children: []core.Node{
 							appearance, chatAndTerminal, notifications, snippets, security, updates, about,
 							core.Text{
-								Content: "herdr-nsgo v" + strings.TrimPrefix(appBuildVersion, "v") + " · 纯 Go 原生客户端",
+								Content: tr().SettingsFooter(strings.TrimPrefix(appBuildVersion, "v")),
 								StyleFunc: func() core.Style {
 									return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption, TextAlign: core.TextAlignCenter}
 								},
@@ -170,9 +177,9 @@ func settingsNotifyPrompt(cx *core.Scope, a *App) core.Node {
 						core.Text{
 							ContentFunc: func() string {
 								if denied() {
-									return "系统通知已关闭 · 前往系统设置开启"
+									return tr().SettingsNotifyDenied()
 								}
-								return "还没允许系统通知 · 点按允许"
+								return tr().SettingsNotifyNotAsked()
 							},
 							StyleFunc: func() core.Style {
 								pal := a.paletteOf(cx)
@@ -204,22 +211,22 @@ func updateRowValue(cx *core.Scope, a *App) string {
 	switch phase {
 	case updater.PhaseDownloading:
 		if frac > 0 {
-			return fmt.Sprintf("下载中 · %.0f%%", frac*100)
+			return tr().SettingsUpdateDownloadingPercent(fmt.Sprintf("%.0f", frac*100))
 		}
-		return "下载中…"
+		return tr().SettingsUpdateDownloading()
 	case updater.PhaseInstalling:
-		return "安装中…"
+		return tr().SettingsUpdateInstalling()
 	}
 	if st := updater.Status(cx); st.Available != "" {
-		return "v" + strings.TrimPrefix(st.Available, "v") + " 可用 · 立即更新"
+		return tr().SettingsUpdateAvailable(strings.TrimPrefix(st.Available, "v"))
 	}
-	return "v" + strings.TrimPrefix(appBuildVersion, "v") + " · 检查更新"
+	return tr().SettingsUpdateCheck(strings.TrimPrefix(appBuildVersion, "v"))
 }
 
 // snippetNames is the first snippets' names, for the snippets row.
 func snippetNames(sn []Snippet) string {
 	if len(sn) == 0 {
-		return "在聊天输入框上方一点就发送"
+		return tr().SettingsSnippetsRowHint()
 	}
 	var names []string
 	for i, s := range sn {
@@ -229,14 +236,14 @@ func snippetNames(sn []Snippet) string {
 		}
 		names = append(names, s.Label)
 	}
-	return strings.Join(names, "、")
+	return strings.Join(names, tr().SettingsListSeparator())
 }
 
 // trustedHostsSummary is how many hosts this phone trusts, and their names.
 func trustedHostsSummary(a *App) string {
 	recs := a.tofuRecords.Get()
 	if len(recs) == 0 {
-		return "还没有信任过任何主机"
+		return tr().SettingsNoTrustedHosts()
 	}
 	var names []string
 	for i, r := range recs {
@@ -246,7 +253,7 @@ func trustedHostsSummary(a *App) string {
 		}
 		names = append(names, a.hostLabel(r.HostID))
 	}
-	return fmt.Sprintf("%d 台 · %s", len(recs), strings.Join(names, "、"))
+	return tr().SettingsTrustedHostsSummary(len(recs), strings.Join(names, tr().SettingsListSeparator()))
 }
 
 // tokensGalleryScreen renders the runtime Quiet Studio Design Tokens & Live Component Slice Gallery.
@@ -282,7 +289,7 @@ func (u *uiController) tokensGalleryScreen(cx *core.Scope) core.Node {
 		TestID: "tokens-gallery-preview",
 		Style:  core.Style{Gap: Tokens.Space2},
 		Children: []core.Node{
-			SectionHeader(cx, a, func() string { return "组件实时切片" }, nil),
+			SectionHeader(cx, a, func() string { return tr().SettingsGalleryLiveSlice() }, nil),
 			GroupCard(cx, a, "", []core.Node{
 				core.View{
 					Style: core.Style{
@@ -291,9 +298,9 @@ func (u *uiController) tokensGalleryScreen(cx *core.Scope) core.Node {
 						Padding:   core.Symmetric(core.Points(12), core.Points(14)),
 					},
 					Children: []core.Node{
-						ActionButton(cx, a, "gallery-btn-primary", "主操作", ActionPrimary, nil),
-						ActionButton(cx, a, "gallery-btn-secondary", "次操作", ActionSecondary, nil),
-						ActionButton(cx, a, "gallery-btn-danger", "危险操作", ActionDanger, nil),
+						ActionButton(cx, a, "gallery-btn-primary", tr().SettingsGalleryPrimary(), ActionPrimary, nil),
+						ActionButton(cx, a, "gallery-btn-secondary", tr().SettingsGallerySecondary(), ActionSecondary, nil),
+						ActionButton(cx, a, "gallery-btn-danger", tr().SettingsGalleryDanger(), ActionDanger, nil),
 					},
 				},
 				InsetDivider(cx, a, 14),
@@ -304,14 +311,14 @@ func (u *uiController) tokensGalleryScreen(cx *core.Scope) core.Node {
 						Padding:   core.Symmetric(core.Points(12), core.Points(14)),
 					},
 					Children: []core.Node{
-						dotSample("运行中", func(p Palette) core.Color { return p.Running }),
-						dotSample("需要你", func(p Palette) core.Color { return p.Warn }),
-						dotSample("异常", func(p Palette) core.Color { return p.Danger }),
-						dotSample("空闲", func(p Palette) core.Color { return p.Fill }),
+						dotSample(tr().SettingsGalleryRunning(), func(p Palette) core.Color { return p.Running }),
+						dotSample(tr().SettingsGalleryNeedsYou(), func(p Palette) core.Color { return p.Warn }),
+						dotSample(tr().SettingsGalleryError(), func(p Palette) core.Color { return p.Danger }),
+						dotSample(tr().SettingsGalleryIdle(), func(p Palette) core.Color { return p.Fill }),
 					},
 				},
 				InsetDivider(cx, a, 14),
-				SheetListRow(cx, a, "gallery-sample-row", "分组列表行示例", "48px", iconTerminal, false, true, nil),
+				SheetListRow(cx, a, "gallery-sample-row", tr().SettingsGallerySampleRow(), "48px", iconTerminal, false, true, nil),
 			}),
 		},
 	}
@@ -403,8 +410,8 @@ func (u *uiController) tokensGalleryScreen(cx *core.Scope) core.Node {
 			}
 		},
 		Children: []core.Node{
-			TopHeader(cx, a, func() string { return "设计系统 Tokens" },
-				IconTap(cx, a, "tokens-back-btn", "返回", iconBack, func() {
+			TopHeader(cx, a, func() string { return tr().SettingsTokensTitle() },
+				IconTap(cx, a, "tokens-back-btn", tr().CommonBack(), iconBack, func() {
 					u.subPage.Set("settings")
 				}),
 				nil,
@@ -432,7 +439,7 @@ func (u *uiController) tokensGalleryScreen(cx *core.Scope) core.Node {
 									core.View{
 										Style: core.Style{Gap: Tokens.Space2},
 										Children: []core.Node{
-											SectionHeader(cx, a, func() string { return fmt.Sprintf("全部设计 Tokens · %d", len(catalog)) }, nil),
+											SectionHeader(cx, a, func() string { return tr().SettingsTokensAll(len(catalog)) }, nil),
 											GroupCard(cx, a, "", tokenRows),
 										},
 									},

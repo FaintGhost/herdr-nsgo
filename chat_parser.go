@@ -7,7 +7,10 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
+
+	"github.com/herdr/herdr-nsgo/locales"
 )
 
 // ChatRole identifies one card or collapsible row in Chat View.
@@ -324,7 +327,7 @@ func truncateToolOutput(s string) string {
 		return ""
 	}
 	if len(s) > 16384 {
-		s = utf8SafePrefix(s, 8192) + "\n… [输出超长已裁剪] …\n" + utf8SafeSuffix(s, 8192)
+		s = utf8SafePrefix(s, 8192) + "\n" + tr().AgentOutputClipped() + "\n" + utf8SafeSuffix(s, 8192)
 	}
 	lines := strings.Split(s, "\n")
 	if len(lines) <= 40 {
@@ -333,7 +336,13 @@ func truncateToolOutput(s string) string {
 	omitted := len(lines) - 40
 	head := strings.Join(lines[:20], "\n")
 	tail := strings.Join(lines[len(lines)-20:], "\n")
-	return fmt.Sprintf("%s\n…（省略中间 %d 行）…\n%s", head, omitted, tail)
+	return head + "\n" + tr().AgentOutputLinesOmitted(omitted) + "\n" + tail
+}
+
+// writeContentOmitted writes the placeholder for a string literal too long to keep, as a JSON string.
+func writeContentOmitted(out *strings.Builder) {
+	enc, _ := json.Marshal(tr().AgentContentOmitted())
+	out.Write(enc)
 }
 
 // sanitizeOversizedJSONLLine shrinks JSON string literals > 32 KiB (such as embedded
@@ -388,17 +397,17 @@ func sanitizeOversizedJSONLLine(raw string) string {
 		// Oversized string value: inspect decoded or raw content.
 		var decoded string
 		if json.Unmarshal([]byte(raw[start:end]), &decoded) != nil {
-			out.WriteString(`"[超长内容已省略]"`)
+			writeContentOmitted(&out)
 			continue
 		}
 		if looksLikeBase64Blob(decoded) {
 			out.WriteString(`"[base64-omitted]"`)
 			continue
 		}
-		clipped := utf8SafePrefix(decoded, 8192) + "\n… [输出超长已裁剪] …\n" + utf8SafeSuffix(decoded, 8192)
+		clipped := utf8SafePrefix(decoded, 8192) + "\n" + tr().AgentOutputClipped() + "\n" + utf8SafeSuffix(decoded, 8192)
 		enc, err := json.Marshal(clipped)
 		if err != nil {
-			out.WriteString(`"[超长内容已省略]"`)
+			writeContentOmitted(&out)
 		} else {
 			out.Write(enc)
 		}
@@ -923,7 +932,7 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 		switch env.Type {
 		case "system":
 			if env.Subtype == "compact_boundary" {
-				items = append(items, ChatTurnItem{ID: nonEmpty(env.UUID, fmt.Sprintf("cm-%d", absIdx)), Role: RoleMarker, Text: "对话已压缩", SourceLine: srcLine})
+				items = append(items, ChatTurnItem{ID: nonEmpty(env.UUID, fmt.Sprintf("cm-%d", absIdx)), Role: RoleMarker, Text: tr().AgentMarkerCompacted(), SourceLine: srcLine})
 			}
 			continue
 		case "api-request":
@@ -941,7 +950,7 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 					continue
 				}
 				if strings.Contains(strContent, "<command-name>/clear</command-name>") {
-					items = append(items, ChatTurnItem{ID: nonEmpty(env.UUID, fmt.Sprintf("cc-%d", absIdx)), Role: RoleMarker, Text: "已清空上下文", SourceLine: srcLine})
+					items = append(items, ChatTurnItem{ID: nonEmpty(env.UUID, fmt.Sprintf("cc-%d", absIdx)), Role: RoleMarker, Text: tr().AgentMarkerCleared(), SourceLine: srcLine})
 					continue
 				}
 				if eff := extractClaudeEffortCommandArg(strContent); eff != "" {
@@ -1107,28 +1116,28 @@ func thinkingSpan(since, at time.Time) int64 {
 // thinkingSummary is a thinking block's collapsed label: how long it took, when known.
 func thinkingSummary(it ChatTurnItem) string {
 	if it.DurationMS >= 1000 {
-		return fmt.Sprintf("思考了 %d 秒", it.DurationMS/1000)
+		return tr().AgentThoughtFor(int(it.DurationMS / 1000))
 	}
-	return "思考过程"
+	return tr().AgentThinking()
 }
 
 // stepKinds orders the step categories of a tool group's summary.
 var stepKinds = []struct {
 	kind   string
-	format string
+	format func(locales.Messages, int) string
 }{
-	{"command", "执行了 %d 条命令"},
-	{"edit", "编辑了 %d 个文件"},
-	{"read", "读取了 %d 个文件"},
-	{"search", "搜索了 %d 次"},
-	{"web", "查阅了 %d 个网页"},
-	{"background", "开了 %d 个后台命令"},
-	{"monitor", "监视了 %d 处输出"},
-	{"agent", "运行了 %d 个子 agent"},
-	{"herdr", "操作了 %d 次子终端"},
-	{"bgread", "看了 %d 次后台输出"},
-	{"bgstop", "停了 %d 个后台命令"},
-	{"other", "其他 %d 步"},
+	{"command", locales.Messages.AgentStepCommands},
+	{"edit", locales.Messages.AgentStepEdits},
+	{"read", locales.Messages.AgentStepReads},
+	{"search", locales.Messages.AgentStepSearches},
+	{"web", locales.Messages.AgentStepWeb},
+	{"background", locales.Messages.AgentStepBackground},
+	{"monitor", locales.Messages.AgentStepMonitor},
+	{"agent", locales.Messages.AgentStepSubagents},
+	{"herdr", locales.Messages.AgentStepHerdr},
+	{"bgread", locales.Messages.AgentStepBgRead},
+	{"bgstop", locales.Messages.AgentStepBgStop},
+	{"other", locales.Messages.AgentStepOther},
 }
 
 // stepKind sorts a tool into a summary category by its name across harnesses.
@@ -1180,13 +1189,23 @@ func stepSummary(tools []ChatToolCall) string {
 	for _, tc := range tools {
 		counts[stepKindOf(tc)]++
 	}
+	msgs := tr()
 	var parts []string
 	for _, k := range stepKinds {
 		if n := counts[k.kind]; n > 0 {
-			parts = append(parts, fmt.Sprintf(k.format, n))
+			parts = append(parts, k.format(msgs, n))
 		}
 	}
-	return strings.Join(parts, "，")
+	return capitalizeStepSummary(strings.Join(parts, msgs.AgentStepSeparator()))
+}
+
+// capitalizeStepSummary capitalizes a summary's first letter where the language has capitals.
+func capitalizeStepSummary(s string) string {
+	r, size := utf8.DecodeRuneInString(s)
+	if r == utf8.RuneError || unicode.IsUpper(r) {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[size:]
 }
 
 func extractClaudeEffortCommandArg(s string) string {
@@ -1914,13 +1933,14 @@ func (u ContextUsage) DetailLabel() string {
 	}
 	toks := formatCompactTokens(u.ContextTokens)
 	if u.WindowTokens <= 0 {
-		return "上下文 " + toks
+		return tr().AgentContextTokens(toks)
 	}
 	pct := int(u.Ratio()*100 + 0.5)
 	if pct > 100 {
 		pct = 100
 	}
-	return fmt.Sprintf("上下文 %s / %s · %d%%", toks, formatCompactTokens(u.WindowTokens), pct)
+	return tr().AgentContextUsage(pct, toks, formatCompactTokens(u.WindowTokens))
+
 }
 
 func formatCompactTokens(n int) string {

@@ -148,45 +148,45 @@ func classifyTool(name string, rawArgs any) (kind, sub, target string) {
 func toolKindLabel(tc ChatToolCall) string {
 	switch stepKindOf(tc) {
 	case toolKindCommand:
-		return "命令"
+		return tr().AgentKindCommand()
 	case toolKindBackground:
-		return "后台命令"
+		return tr().AgentKindBackground()
 	case toolKindBgRead:
-		return "看后台输出"
+		return tr().AgentKindBgRead()
 	case toolKindBgStop:
-		return "停后台命令"
+		return tr().AgentKindBgStop()
 	case toolKindMonitor:
-		return "监视"
+		return tr().AgentKindMonitor()
 	case toolKindAgent:
-		return "子 agent"
+		return tr().AgentKindSubagent()
 	case toolKindHerdr:
 		switch tc.Sub {
 		case "run":
-			return "开子终端"
+			return tr().AgentKindTermRun()
 		case "send", "keys", "put":
-			return "发给子终端"
+			return tr().AgentKindTermSend()
 		case "wait":
-			return "等子终端"
+			return tr().AgentKindTermWait()
 		case "read", "get":
-			return "读子终端"
+			return tr().AgentKindTermRead()
 		case "kill", "rm", "interrupt":
-			return "停子终端"
+			return tr().AgentKindTermStop()
 		case "ls":
-			return "列出终端"
+			return tr().AgentKindTermList()
 		case "exec":
-			return "远程命令"
+			return tr().AgentKindRemoteExec()
 		case "file":
-			return "远程文件"
+			return tr().AgentKindRemoteFile()
 		}
 		return "herdr"
 	case toolKindEdit:
-		return "编辑"
+		return tr().CommonEdit()
 	case toolKindRead:
-		return "读取"
+		return tr().AgentKindRead()
 	case toolKindSearch:
-		return "搜索"
+		return tr().AgentKindSearch()
 	case toolKindWeb:
-		return "网页"
+		return tr().AgentKindWeb()
 	}
 	return tc.Name
 }
@@ -243,17 +243,17 @@ func recordKinds(items []ChatTurnItem) map[string]string {
 func recordKindLabel(id string, known map[string]string) string {
 	switch known[id] {
 	case toolKindAgent:
-		return "子 agent"
+		return tr().AgentKindSubagent()
 	case toolKindBackground:
-		return "后台命令"
+		return tr().AgentKindBackground()
 	case toolKindMonitor:
-		return "监视"
+		return tr().AgentKindMonitor()
 	}
 	switch {
 	case reClaudeAgentID.MatchString(id):
-		return "子 agent"
+		return tr().AgentKindSubagent()
 	case len(id) >= 6 && id[0] == 'b' && !strings.ContainsAny(id, "-_ "):
-		return "后台命令"
+		return tr().AgentKindBackground()
 	}
 	return ""
 }
@@ -263,11 +263,11 @@ func taskNoticeKind(id, summary string) string {
 	s := strings.ToLower(strings.TrimSpace(summary))
 	switch {
 	case strings.HasPrefix(s, "agent ") || strings.HasPrefix(s, "subagent "):
-		return "子 agent"
+		return tr().AgentKindSubagent()
 	case strings.HasPrefix(s, "monitor"):
-		return "监视"
+		return tr().AgentKindMonitor()
 	case strings.HasPrefix(s, "background command") || strings.HasPrefix(s, "command "):
-		return "后台命令"
+		return tr().AgentKindBackground()
 	}
 	return recordKindLabel(id, nil)
 }

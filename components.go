@@ -192,21 +192,21 @@ func shortHarnessLabel(app string) string {
 func attentionWhy(t Terminal) string {
 	switch t.StateWord() {
 	case "error":
-		return "出错"
+		return tr().AppStateError()
 	case "done", "idle":
-		return "已完成"
+		return tr().AppStateDone()
 	}
 	if t.Status != nil {
 		switch t.Status.Kind {
 		case "permission":
-			return "请求权限"
+			return tr().AppWhyPermission()
 		case "question":
-			return "等待回答"
+			return tr().AppWhyQuestion()
 		case "auth":
-			return "需要认证"
+			return tr().AppWhyAuth()
 		}
 	}
-	return "等你处理"
+	return tr().AppWhyAttention()
 }
 
 // firstLine extracts a clean single-line status summary (incorporating OSC 7501 Title + Msg) for cards and notifications.
@@ -247,19 +247,19 @@ func (a *App) vtPaletteOf(cx *core.Scope) VTPalette {
 func stateColor(pal Palette, state string) (fg, soft core.Color, label string) {
 	switch state {
 	case "blocked":
-		return pal.Warn, pal.WarnSoft, "等你"
+		return pal.Warn, pal.WarnSoft, tr().AppStateBlocked()
 	case "error":
-		return pal.Danger, pal.DangerSoft, "出错"
+		return pal.Danger, pal.DangerSoft, tr().AppStateError()
 	case "working":
-		return pal.Running, pal.RunningSoft, "运行中"
+		return pal.Running, pal.RunningSoft, tr().AppStateWorking()
 	case "done":
-		return pal.TextSecondary, pal.SurfaceRaised, "已完成"
+		return pal.TextSecondary, pal.SurfaceRaised, tr().AppStateDone()
 	case "live":
-		return pal.TextMuted, pal.SurfaceRaised, "在线"
+		return pal.TextMuted, pal.SurfaceRaised, tr().AppStateLive()
 	case "idle":
-		return pal.TextMuted, pal.SurfaceRaised, "空闲"
+		return pal.TextMuted, pal.SurfaceRaised, tr().AppStateIdle()
 	case "finished":
-		return pal.TextMuted, pal.Fill, "已结束"
+		return pal.TextMuted, pal.Fill, tr().AppStateFinished()
 	default:
 		return pal.TextMuted, pal.SurfaceRaised, state
 	}
@@ -858,7 +858,7 @@ func SessionRowWithDivider(cx *core.Scope, a *App, itemFn func() AggregatedTermi
 							it := itemFn()
 							host := it.InstanceName
 							if it.Relayed {
-								host += " · 中继"
+								host += " · " + tr().AppRelay()
 							}
 							parts := []string{host}
 							if d := shortPath(it.Terminal.CurrentDir()); d != "" {
@@ -1100,7 +1100,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 									core.View{
 										Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 										Children: []core.Node{
-											compactBtn("approve-allow-"+keyStr, "允许", ActionPrimary, func() {
+											compactBtn("approve-allow-"+keyStr, tr().AppAllow(), ActionPrimary, func() {
 												a.InlineApprove(itemFn().Key, true)
 											}),
 										},
@@ -1108,7 +1108,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 									core.View{
 										Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 										Children: []core.Node{
-											compactBtn("approve-deny-"+keyStr, "拒绝", ActionDanger, func() {
+											compactBtn("approve-deny-"+keyStr, tr().AppDeny(), ActionDanger, func() {
 												a.InlineApprove(itemFn().Key, false)
 											}),
 										},
@@ -1116,7 +1116,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 									core.View{
 										TestID: "approve-open-" + keyStr,
 										Role:   core.RoleButton,
-										Label:  "进入终端",
+										Label:  tr().AppOpenTerminal(),
 										OnPress: func(core.PressEvent) {
 											playSelectionHaptic(cx)
 											if onOpen != nil {
@@ -1186,9 +1186,9 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 														ContentFunc: func() string {
 															n := len(promptFn().Options)
 															if expandedAll.Get() {
-																return fmt.Sprintf("收起全部 %d 项 ▴", n)
+																return tr().AppCollapseAll(n)
 															}
-															return fmt.Sprintf("展开全部 %d 项 ▾", n)
+															return tr().AppExpandAll(n)
 														},
 														StyleFunc: func() core.Style {
 															return core.Style{
@@ -1263,11 +1263,11 @@ func attentionOpenLabel(t Terminal, inChat bool) string {
 	question := t.StateWord() == "blocked" && t.Status != nil && t.Status.Kind == "question"
 	switch {
 	case question && inChat:
-		return "去终端回答"
+		return tr().AppAnswerInTerminal()
 	case question:
-		return "去聊天回答"
+		return tr().AppAnswerInChat()
 	}
-	return "进入终端处理"
+	return tr().AppHandleInTerminal()
 }
 
 // KeycapItem defines one terminal keycap on the single-row keycap bar.
@@ -1664,7 +1664,7 @@ func SheetModalFixed(cx *core.Scope, a *App, testID, title, closeTestID string, 
 			core.View{
 				TestID: closeTestID,
 				Role:   core.RoleButton,
-				Label:  "关闭",
+				Label:  tr().CommonClose(),
 				OnPress: func(core.PressEvent) {
 					playSelectionHaptic(cx)
 					closeFn()
@@ -1814,7 +1814,7 @@ func SyncStatusBanner(cx *core.Scope, a *App) core.Node {
 					ui.Spinner{
 						Size:    12,
 						Variant: ui.SpinnerSpokes,
-						Label:   "正在同步",
+						Label:   tr().AppSyncing(),
 						Tint:    func() core.Color { return a.paletteOf(cx).Running },
 					},
 					core.Text{
@@ -1845,7 +1845,7 @@ func HomeSkeletonFeed(cx *core.Scope, a *App, testID string) core.Node {
 		return core.View{
 			Style: core.Style{Padding: core.Symmetric(Tokens.Space3, core.Points(14))},
 			Children: []core.Node{
-				ui.Skeleton{Lines: lines, Label: "正在加载会话列表"},
+				ui.Skeleton{Lines: lines, Label: tr().AppLoadingSessions()},
 			},
 		}
 	}
@@ -1856,7 +1856,7 @@ func HomeSkeletonFeed(cx *core.Scope, a *App, testID string) core.Node {
 			core.View{
 				Style: core.Style{Gap: Tokens.Space2},
 				Children: []core.Node{
-					SectionHeader(cx, a, func() string { return "正在同步会话" }, nil),
+					SectionHeader(cx, a, func() string { return tr().AppSyncingSessions() }, nil),
 					GroupCard(cx, a, "", []core.Node{
 						row(2),
 						InsetDivider(cx, a, 14),
@@ -1984,7 +1984,7 @@ func FloatingToastOverlay(cx *core.Scope, a *App) core.Node {
 					core.View{
 						TestID:        "toast-banner",
 						Role:          core.RoleButton,
-						Label:         "关闭提示",
+						Label:         tr().AppDismissToast(),
 						PointerEvents: core.PointerEventsAuto,
 						PanActivation: core.PanActivation{ActiveOffsetY: 10},
 						OnPan: func(ev core.PanEvent) {
@@ -2288,7 +2288,7 @@ func CompletionReportCard(
 						},
 					},
 					core.Text{
-						Content: "已完成",
+						Content: tr().AppStateDone(),
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FlexShrink: core.NoShrink,
@@ -2317,7 +2317,7 @@ func CompletionReportCard(
 							if it.Terminal.Status != nil && strings.TrimSpace(it.Terminal.Status.Msg) != "" {
 								return firstLine(it.Terminal.Status, it.Terminal)
 							}
-							return "任务已完成，点击查看详情"
+							return tr().AppTaskDoneTapForDetails()
 						},
 						StyleFunc: func() core.Style {
 							return core.Style{
@@ -2335,14 +2335,14 @@ func CompletionReportCard(
 					core.View{
 						Style: core.Style{FlexGrow: 1},
 						Children: []core.Node{
-							compactBtn("complete-open-"+keyStr, "查看结果", ActionPrimary, func() {
+							compactBtn("complete-open-"+keyStr, tr().AppViewResult(), ActionPrimary, func() {
 								if onOpen != nil {
 									onOpen(itemFn().Key)
 								}
 							}),
 						},
 					},
-					compactBtn("complete-dismiss-"+keyStr, "已读", ActionSecondary, func() {
+					compactBtn("complete-dismiss-"+keyStr, tr().AppMarkRead(), ActionSecondary, func() {
 						if onDismiss != nil {
 							onDismiss(itemFn().Key)
 						}
@@ -2482,9 +2482,9 @@ func FloatingTabBar(cx *core.Scope, a *App, activeTab *core.Signal[string]) core
 			}
 		},
 		Children: []core.Node{
-			tabItem("home", "tab-home", "会话", iconTerminal, nil),
-			tabItem("inbox", "tab-inbox", "待办", iconInbox, func() int { return attentionCount(a) }),
-			tabItem("instances", "tab-instances", "实例", iconServer, nil),
+			tabItem("home", "tab-home", tr().AppTabSessions(), iconTerminal, nil),
+			tabItem("inbox", "tab-inbox", tr().AppTabInbox(), iconInbox, func() int { return attentionCount(a) }),
+			tabItem("instances", "tab-instances", tr().AppTabInstances(), iconServer, nil),
 		},
 	}
 }
@@ -2611,11 +2611,11 @@ func WideNavRail(cx *core.Scope, a *App, activeTab *core.Signal[string], onOpenS
 					},
 				},
 			},
-			railBtn("home", "rail-tab-home", "会话", iconTerminal, nil),
-			railBtn("inbox", "rail-tab-inbox", "待办", iconInbox, func() bool { return attentionCount(a) > 0 }),
-			railBtn("instances", "rail-tab-instances", "实例", iconServer, nil),
+			railBtn("home", "rail-tab-home", tr().AppTabSessions(), iconTerminal, nil),
+			railBtn("inbox", "rail-tab-inbox", tr().AppTabInbox(), iconInbox, func() bool { return attentionCount(a) > 0 }),
+			railBtn("instances", "rail-tab-instances", tr().AppTabInstances(), iconServer, nil),
 			core.View{Style: core.Style{FlexGrow: 1}},
-			IconTap(cx, a, "rail-settings-btn", "设置", iconSettings, onOpenSettings),
+			IconTap(cx, a, "rail-settings-btn", tr().AppSettings(), iconSettings, onOpenSettings),
 		},
 	}
 }

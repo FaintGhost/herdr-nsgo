@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path"
 	"strings"
 	"time"
@@ -73,7 +72,7 @@ func (c *Client) submitChat(ctx context.Context, addr, text, kind string, mode c
 		return err
 	}
 	if strings.ContainsAny(text, "\x1b\x00") {
-		return errors.New("消息包含终端控制字符，无法提交")
+		return errors.New(tr().AgentErrControlChars())
 	}
 	terminal, err := c.chatTerminal(ctx, addr, kind)
 	if err != nil {
@@ -85,7 +84,7 @@ func (c *Client) submitChat(ctx context.Context, addr, text, kind string, mode c
 			_, err := c.Send(ctx, addr, text)
 			return err
 		default:
-			return errors.New("Codex 尚未报告工作状态，无法确认是否可以排队；草稿已保留。")
+			return errors.New(tr().AgentErrCodexNoState())
 		}
 	}
 	// Observe attachments discard input. Reuse the current dimensions for this short-lived writer.
@@ -95,10 +94,10 @@ func (c *Client) submitChat(ctx context.Context, addr, text, kind string, mode c
 	}
 	defer stream.Close()
 	if DetectHarnessKind(res.Terminal) != kind || res.Terminal.NeedsYou() || res.Terminal.Finished() {
-		return errors.New("当前终端不接受此发送方式，请查看会话状态")
+		return errors.New(tr().AgentErrSendModeRefused())
 	}
 	if kind == "codex" && res.Terminal.StateWord() != "working" {
-		return errors.New("Codex 工作状态已变化，草稿已保留。")
+		return errors.New(tr().AgentErrCodexStateChanged())
 	}
 	if !piBusy {
 		return c.typeInto(stream, res, "\x1b[200~"+text+"\x1b[201~"+key)
@@ -111,7 +110,7 @@ func (c *Client) submitChat(ctx context.Context, addr, text, kind string, mode c
 			return err
 		}
 		if _, draft, ok := piEditor(screen.Text); !ok || draft != "" {
-			return errors.New("无法确认 Pi 输入框为空，请先在终端查看")
+			return errors.New(tr().AgentErrPiEditorNotEmpty())
 		}
 	}
 	if err := c.typeInto(stream, res, "\x1b[200~"+text+"\x1b[201~"); err != nil {
@@ -132,10 +131,10 @@ func (c *Client) chatTerminal(ctx context.Context, addr, kind string) (Terminal,
 		return Terminal{}, err
 	}
 	if terminal.Cols <= 0 || terminal.Rows <= 0 {
-		return terminal, errors.New("尚未取得终端尺寸，请稍后再试")
+		return terminal, errors.New(tr().AgentErrNoTerminalSize())
 	}
 	if terminal.NeedsYou() || terminal.Finished() || DetectHarnessKind(terminal) != kind {
-		return terminal, errors.New("当前终端不接受此发送方式，请查看会话状态")
+		return terminal, errors.New(tr().AgentErrSendModeRefused())
 	}
 	return terminal, nil
 }
@@ -189,15 +188,15 @@ func (c *Client) submitChatImage(ctx context.Context, addr, imagePath, text, kin
 func (c *Client) submitChatImages(ctx context.Context, addr string, paths []string, text, kind string, mode chatSubmitMode) (bool, error) {
 	marker := nativeImageMarker(kind)
 	if marker == "" || len(paths) == 0 {
-		return false, errors.New("这个 Agent 不支持原生图片附件")
+		return false, errors.New(tr().AgentErrNoNativeImages())
 	}
 	for _, p := range paths {
 		if p == "" || strings.ContainsAny(p, "\x1b\x00\r\n") {
-			return false, errors.New("附件路径无效")
+			return false, errors.New(tr().AgentErrBadAttachmentPath())
 		}
 	}
 	if strings.ContainsAny(text, "\x1b\x00") {
-		return false, errors.New("消息包含终端控制字符，无法提交")
+		return false, errors.New(tr().AgentErrControlChars())
 	}
 	terminal, err := c.chatTerminal(ctx, addr, kind)
 	if err != nil {
@@ -205,7 +204,7 @@ func (c *Client) submitChatImages(ctx context.Context, addr string, paths []stri
 	}
 	// Codex paints an editor while starting up, before it can accept images.
 	if kind == "codex" && !imageInputReady(terminal) {
-		return false, errors.New("Codex 尚未就绪，附件已保留，请稍后再试")
+		return false, errors.New(tr().AgentErrCodexNotReady())
 	}
 	screen, err := c.Read(ctx, addr, 0)
 	if err != nil {
@@ -214,7 +213,7 @@ func (c *Client) submitChatImages(ctx context.Context, addr string, paths []stri
 	before := strings.Count(screen.Text, marker)
 	for _, p := range paths {
 		if strings.Contains(screen.Text, p) {
-			return false, errors.New("终端已有同名附件路径，请先核对输入框")
+			return false, errors.New(tr().AgentErrAttachmentPathOnScreen())
 		}
 	}
 	stream, res, err := c.Attach(ctx, AttachParams{Terminal: addr, Resumed: true, Cols: terminal.Cols, Rows: terminal.Rows})
@@ -223,7 +222,7 @@ func (c *Client) submitChatImages(ctx context.Context, addr string, paths []stri
 	}
 	defer stream.Close()
 	if !sameImageTarget(terminal, res.Terminal, kind) {
-		return false, errors.New("终端状态已变化，未粘贴附件")
+		return false, errors.New(tr().AgentErrStateChangedNoPaste())
 	}
 	latest := res.Terminal
 	native := false
@@ -247,11 +246,11 @@ func (c *Client) submitChatImages(ctx context.Context, addr string, paths []stri
 			}
 		}
 		if !native && (len(paths) > 1 || !visible) {
-			return false, fmt.Errorf("未能确认第 %d 张图片，未提交。请先检查终端中的附件。", i+1)
+			return false, errors.New(tr().AgentErrImageUnconfirmed(i + 1))
 		}
 		latest, err = c.Get(ctx, addr)
 		if err != nil || !sameImageTarget(terminal, latest, kind) {
-			return false, errors.New("粘贴后未能确认终端状态，未提交，请先查看终端")
+			return false, errors.New(tr().AgentErrPasteUnconfirmed())
 		}
 	}
 	submit := alternateSubmitKey(kind, mode)
@@ -335,7 +334,7 @@ func (c *Client) steerQueuedChat(ctx context.Context, addr, text string) error {
 		return err
 	}
 	if before.StateWord() != "working" || !piOnlyFollowUp(screen.Text, text) {
-		return errors.New("无法确认唯一的排队消息，请在终端查看")
+		return errors.New(tr().AgentErrQueuedNotUnique())
 	}
 	if _, err := c.Keys(ctx, addr, "alt+up"); err != nil {
 		return err
@@ -364,7 +363,7 @@ func (c *Client) steerQueuedChat(ctx context.Context, addr, text string) error {
 		_, err = c.Keys(ctx, addr, "enter")
 		return err
 	}
-	return errors.New("未确认 Pi 输入框内容，已停止插队，请查看终端")
+	return errors.New(tr().AgentErrSteerUnconfirmed())
 }
 
 type pendingChatReply struct {
@@ -456,7 +455,7 @@ func (c *ChatSessionController) promote(a *App, id string) {
 		}
 		c.mu.Unlock()
 		if err != nil {
-			a.notifyToast("插队未确认：" + explain(err))
+			a.notifyToast(tr().AgentSteerUnconfirmed(explain(err)))
 		}
 		c.bumpRev(false)
 		c.RefreshAsync()
@@ -495,7 +494,7 @@ func (c *ChatSessionController) activity(t Terminal) string {
 		if t.Status != nil && t.Status.Msg != "" {
 			return firstLine(t.Status, t)
 		}
-		return "回复中"
+		return tr().AgentActivityReplying()
 	}
 	return activityLabel(phase)
 }
@@ -505,15 +504,16 @@ func (c *ChatSessionController) activity(t Terminal) string {
 func activityLabel(phase string) string {
 	switch phase {
 	case "正在发送":
-		return "发送中"
+		return tr().AgentActivitySending()
 	case "Agent 已收到，等待回复":
-		return "已送达"
+		return tr().AgentActivityDelivered()
 	case "等待确认":
 		return "" // the individual bubble owns the unconfirmed state
 	case "正在思考":
-		return "思考中"
+		return tr().AgentActivityThinking()
 	case "正在使用工具":
-		return "使用工具"
+		return tr().AgentActivityUsingTools()
+
 	}
 	return phase
 }

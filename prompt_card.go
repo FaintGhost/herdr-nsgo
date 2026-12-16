@@ -136,17 +136,17 @@ func ChatInteractivePromptCard(
 													p := promptFn()
 													switch p.Kind() {
 													case PromptKindReview:
-														return "确认提交回答"
+														return tr().AgentPromptReviewTitle()
 													case PromptKindQuestion:
 														if h := harnessDisplayName(p.Harness); h != "" {
-															return h + " 向你提问"
+															return tr().AgentPromptAsks(h)
 														}
-														return "等待你回答"
+														return tr().AgentPromptAwaitingAnswer()
 													default:
 														if strings.TrimSpace(p.Title) != "" {
 															return p.Title
 														}
-														return "请求执行权限"
+														return tr().AgentPromptPermissionTitle()
 													}
 												},
 												StyleFunc: func() core.Style {
@@ -175,14 +175,14 @@ func ChatInteractivePromptCard(
 															p := promptFn()
 															if p.Kind() == PromptKindQuestion {
 																if p.MultiSelect {
-																	return "多选"
+																	return tr().AgentPromptMulti()
 																}
-																return "单选"
+																return tr().AgentPromptSingle()
 															}
 															if p.Kind() == PromptKindReview {
-																return "复核"
+																return tr().AgentPromptReviewBadge()
 															}
-															return fmt.Sprintf("实时 %d 项", len(p.Options))
+															return tr().AgentPromptLiveOptions(len(p.Options))
 														},
 														StyleFunc: func() core.Style {
 															return core.Style{
@@ -211,7 +211,7 @@ func ChatInteractivePromptCard(
 												},
 												Children: []core.Node{
 													core.Text{
-														Content: "待审批",
+														Content: tr().AgentPromptPending(),
 														StyleFunc: func() core.Style {
 															return core.Style{
 																Color:      a.paletteOf(cx).Warn,
@@ -431,16 +431,16 @@ func ChatInteractivePromptCard(
 											core.Show{
 												When: busy.Get,
 												Then: func(cx *core.Scope) core.Node {
-													return ui.Spinner{Size: 12, Variant: ui.SpinnerSpokes, Label: "提交中", Tint: func() core.Color { return a.paletteOf(cx).Running }}
+													return ui.Spinner{Size: 12, Variant: ui.SpinnerSpokes, Label: tr().AgentPromptSubmitting(), Tint: func() core.Color { return a.paletteOf(cx).Running }}
 												},
 											},
 											core.Text{
 												MaxLines: 1,
 												ContentFunc: func() string {
 													if busy.Get() {
-														return "正在核对并发送到远端…"
+														return tr().AgentPromptVerifying()
 													}
-													return "发送前自动复核远端状态"
+													return tr().AgentPromptAutoVerify()
 												},
 												StyleFunc: func() core.Style {
 													return core.Style{
@@ -456,7 +456,7 @@ func ChatInteractivePromptCard(
 										Children: []core.Node{
 											base.Button{
 												TestID: "chat-prompt-refresh",
-												Label:  "刷新选项",
+												Label:  tr().AgentPromptRefreshOptions(),
 												OnPress: func(core.PressEvent) {
 													playSelectionHaptic(cx)
 													a.InspectPrompt(itemFn().Key, itemFn().Terminal, true)
@@ -465,7 +465,7 @@ func ChatInteractivePromptCard(
 												Children: []core.Node{
 													ui.Icon(lucide.RefreshCw, 12, func() core.Color { return a.paletteOf(cx).TextMuted }),
 													core.Text{
-														Content: "刷新",
+														Content: tr().AgentRefresh(),
 														StyleFunc: func() core.Style {
 															return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: core.Points(12)}
 														},
@@ -474,7 +474,7 @@ func ChatInteractivePromptCard(
 											},
 											base.Button{
 												TestID: "chat-prompt-open-vt",
-												Label:  "进终端",
+												Label:  tr().AgentOpenTerminal(),
 												OnPress: func(core.PressEvent) {
 													playSelectionHaptic(cx)
 													if onOpenVT != nil {
@@ -485,7 +485,7 @@ func ChatInteractivePromptCard(
 												Children: []core.Node{
 													ui.Icon(lucide.Terminal, 12, func() core.Color { return a.paletteOf(cx).TextSecondary }),
 													core.Text{
-														Content: "进终端",
+														Content: tr().AgentOpenTerminal(),
 														StyleFunc: func() core.Style {
 															return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: core.Points(12), FontWeight: core.FontWeightMedium}
 														},
@@ -521,9 +521,9 @@ func ChatInteractivePromptCard(
 							core.View{
 								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: Tokens.Space2},
 								Children: []core.Node{
-									ui.Spinner{Size: 14, Variant: ui.SpinnerSpokes, Label: "读取实时选项", Tint: func() core.Color { return a.paletteOf(cx).Warn }},
+									ui.Spinner{Size: 14, Variant: ui.SpinnerSpokes, Label: tr().AgentPromptReadingOptions(), Tint: func() core.Color { return a.paletteOf(cx).Warn }},
 									core.Text{
-										Content: "正在读取终端实时选项…",
+										Content: tr().AgentPromptReadingOptionsLong(),
 										StyleFunc: func() core.Style {
 											return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption}
 										},
@@ -532,7 +532,7 @@ func ChatInteractivePromptCard(
 							},
 							base.Button{
 								TestID: "chat-prompt-loading-vt",
-								Label:  "进终端",
+								Label:  tr().AgentOpenTerminal(),
 								OnPress: func(core.PressEvent) {
 									if onOpenVT != nil {
 										onOpenVT()
@@ -542,7 +542,7 @@ func ChatInteractivePromptCard(
 								Children: []core.Node{
 									ui.Icon(lucide.Terminal, 13, func() core.Color { return a.paletteOf(cx).TextSecondary }),
 									core.Text{
-										Content: "进终端",
+										Content: tr().AgentOpenTerminal(),
 										StyleFunc: func() core.Style {
 											return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption, FontWeight: core.FontWeightMedium}
 										},
@@ -583,7 +583,7 @@ func ChatInteractivePromptCard(
 									if line := firstLine(it.Terminal.Status, it.Terminal); line != "" {
 										return line
 									}
-									return "终端正在等待交互，未能自动解析当前选项"
+									return tr().AgentPromptUnparsed()
 								},
 								StyleFunc: func() core.Style {
 									return core.Style{Color: a.paletteOf(cx).TextSecondary, FontSize: Tokens.FontCaption}
@@ -594,7 +594,7 @@ func ChatInteractivePromptCard(
 								Children: []core.Node{
 									base.Button{
 										TestID: "chat-prompt-retry-" + keyStr,
-										Label:  "重试读取",
+										Label:  tr().AgentPromptRetryRead(),
 										OnPress: func(core.PressEvent) {
 											playSelectionHaptic(cx)
 											a.InspectPrompt(itemFn().Key, itemFn().Terminal, true)
@@ -614,7 +614,7 @@ func ChatInteractivePromptCard(
 										},
 										Children: []core.Node{
 											core.Text{
-												Content: "重试读取",
+												Content: tr().AgentPromptRetryRead(),
 												StyleFunc: func() core.Style {
 													return core.Style{Color: a.paletteOf(cx).Text, FontSize: core.Points(13), FontWeight: core.FontWeightMedium}
 												},
@@ -623,7 +623,7 @@ func ChatInteractivePromptCard(
 									},
 									base.Button{
 										TestID: "attention-open-" + keyStr,
-										Label:  "进入终端处理",
+										Label:  tr().AgentPromptHandleInTerminal(),
 										OnPress: func(core.PressEvent) {
 											playSelectionHaptic(cx)
 											if onOpenVT != nil {
@@ -643,7 +643,7 @@ func ChatInteractivePromptCard(
 										},
 										Children: []core.Node{
 											core.Text{
-												Content: "进入终端处理",
+												Content: tr().AgentPromptHandleInTerminal(),
 												StyleFunc: func() core.Style {
 													return core.Style{Color: a.paletteOf(cx).AccentFg, FontSize: core.Points(13), FontWeight: core.FontWeightMedium}
 												},
@@ -680,11 +680,11 @@ type promptCardState struct {
 func multiSubmitLabel(p InteractivePrompt, n int) string {
 	switch {
 	case p.ActiveTab < len(p.Tabs)-1:
-		return "下一题"
+		return tr().AgentPromptNextQuestion()
 	case n > 0:
-		return fmt.Sprintf("提交 %d 项回答", n)
+		return tr().AgentPromptSubmitN(n)
 	default:
-		return "提交回答"
+		return tr().AgentPromptSubmit()
 	}
 }
 
@@ -966,7 +966,7 @@ func renderInlineOtherInputRow(
 		p := promptFn()
 		txt := strings.TrimSpace(otherDraft.Get())
 		if txt == "" && opt.Tone != ToneDanger {
-			a.notifyToast("请先输入内容")
+			a.notifyToast(tr().AgentPromptEnterText())
 			return
 		}
 		playSelectionHaptic(cx)
@@ -985,9 +985,9 @@ func renderInlineOtherInputRow(
 		})
 	}
 
-	placeholder := "其他：输入自定义说明…"
+	placeholder := tr().AgentPromptOtherPlaceholder()
 	if opt.Tone == ToneDanger {
-		placeholder = "输入拒绝原因或替代指令（留空直接拒绝）…"
+		placeholder = tr().AgentPromptDenyPlaceholder()
 	}
 
 	return core.View{
@@ -1029,7 +1029,7 @@ func renderInlineOtherInputRow(
 			},
 			base.Button{
 				TestID:  idPrefix + "prompt-other-submit-" + keyStr,
-				Label:   "发送",
+				Label:   tr().AgentSend(),
 				OnPress: func(core.PressEvent) { submitCustom() },
 				StyleFunc: func() core.Style {
 					pal := a.paletteOf(cx)
@@ -1051,9 +1051,10 @@ func renderInlineOtherInputRow(
 					core.Text{
 						ContentFunc: func() string {
 							if opt.Tone == ToneDanger && strings.TrimSpace(otherDraft.Get()) == "" {
-								return "拒绝"
+								return tr().AgentDeny()
 							}
-							return "发送"
+							return tr().AgentSend()
+
 						},
 						StyleFunc: func() core.Style {
 							pal := a.paletteOf(cx)

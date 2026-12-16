@@ -9,8 +9,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
+	"github.com/herdr/herdr-nsgo/locales"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/updater"
 )
 
@@ -24,10 +27,10 @@ const (
 )
 
 const (
-	hostsKey       = "herdr-nsgo.hosts.v2"
-	legacyHostsKey = "herdr-nsgo.hosts"
-	prefsKey       = "herdr-nsgo.prefs.v1"
-	snippetsKey    = "herdr-nsgo.snippets.v1"
+	hostsKey          = "herdr-nsgo.hosts.v2"
+	legacyHostsKey    = "herdr-nsgo.hosts"
+	prefsKey          = "herdr-nsgo.prefs.v1"
+	snippetsKey       = "herdr-nsgo.snippets.v1"
 	localPrivKeyID    = "herdr-nsgo.local.ed25519.priv"
 	localPubKeyKey    = "herdr-nsgo.local.ed25519.pub"
 	doneAckStorageKey = "herdr-nsgo.done.ack.v1"
@@ -43,24 +46,26 @@ type Snippet struct {
 
 // AppPrefs persists user appearance, font, and terminal behavior settings.
 type AppPrefs struct {
-	ThemeMode       ThemeMode      `json:"theme_mode"`
-	ThemePreset     ThemePreset    `json:"theme_preset,omitempty"`
-	VTThemeMode     VTThemeMode    `json:"vt_theme_mode"`
-	VTColorScheme   VTColorScheme  `json:"vt_color_scheme,omitempty"`
-	VTFontSize      float32        `json:"vt_font_size"`
-	BodyFont        BodyFontPreset `json:"body_font,omitempty"`
-	MonoFont        MonoFontPreset `json:"mono_font,omitempty"`
-	BodyFontSize    float32        `json:"body_font_size,omitempty"`
-	ObserveDefault     bool            `json:"observe_default"`
-	FrameCacheOn       bool            `json:"frame_cache_on"`
-	NotifyAlerts       bool            `json:"notify_alerts"`
+	ThemeMode      ThemeMode      `json:"theme_mode"`
+	ThemePreset    ThemePreset    `json:"theme_preset,omitempty"`
+	VTThemeMode    VTThemeMode    `json:"vt_theme_mode"`
+	VTColorScheme  VTColorScheme  `json:"vt_color_scheme,omitempty"`
+	VTFontSize     float32        `json:"vt_font_size"`
+	BodyFont       BodyFontPreset `json:"body_font,omitempty"`
+	MonoFont       MonoFontPreset `json:"mono_font,omitempty"`
+	BodyFontSize   float32        `json:"body_font_size,omitempty"`
+	ObserveDefault bool           `json:"observe_default"`
+	FrameCacheOn   bool           `json:"frame_cache_on"`
+	NotifyAlerts   bool           `json:"notify_alerts"`
 	// AutoUpdate is the Android build's own 自动检查更新: there the app reads its appcast itself
 	// (self_update.go), so NSGo's updater preference does not apply. LastUpdateCheck is Unix seconds.
-	AutoUpdate      bool  `json:"auto_update"`
-	LastUpdateCheck int64 `json:"last_update_check,omitempty"`
+	AutoUpdate         bool            `json:"auto_update"`
+	LastUpdateCheck    int64           `json:"last_update_check,omitempty"`
 	DefaultSendMode    chatSubmitMode  `json:"default_send_mode,omitempty"`
 	SessionSort        SessionSortMode `json:"session_sort,omitempty"`
 	ManualSessionOrder []string        `json:"manual_session_order,omitempty"`
+	// Language is the app's language: "" follows the system, else "zh-Hans" or "en".
+	Language string `json:"language,omitempty"`
 }
 
 func defaultPrefs() AppPrefs {
@@ -82,13 +87,17 @@ func defaultPrefs() AppPrefs {
 	}
 }
 
-func defaultSnippets() []Snippet {
+// defaultSnippets are the phrases a fresh install offers, in the language on screen. Once the
+// person saves their own list (snippetsKey), theirs stay as written in any language.
+func defaultSnippets() []Snippet { return defaultSnippetsIn(tr()) }
+
+func defaultSnippetsIn(m locales.Messages) []Snippet {
 	return []Snippet{
 		{ID: "git-status", Label: "git status", Text: "git status --short"},
 		{ID: "git-diff", Label: "git diff", Text: "git diff --stat"},
-		{ID: "continue", Label: "继续完成剩余步骤", Text: "继续完成剩余步骤，跑完测试后汇报结果。"},
-		{ID: "tests", Label: "运行测试", Text: "请运行当前项目测试并汇报失败详情。"},
-		{ID: "summary", Label: "总结改动", Text: "用 3 条要点总结你刚才的所有改动与风险。"},
+		{ID: "continue", Label: m.AppSnippetContinueLabel(), Text: m.AppSnippetContinueText()},
+		{ID: "tests", Label: m.AppSnippetTestsLabel(), Text: m.AppSnippetTestsText()},
+		{ID: "summary", Label: m.AppSnippetSummaryLabel(), Text: m.AppSnippetSummaryText()},
 	}
 }
 
@@ -110,20 +119,96 @@ type toastNotice struct {
 func classifyToastKind(msg string) toastKind {
 	s := strings.TrimSpace(msg)
 	low := strings.ToLower(s)
+	words := toastWords(low)
+	// English warnings that would otherwise read as errors ("deny sent" holds "deny").
+	if words.hasAny("deny sent", "sent deny", "denial sent") || words.text == " denied " {
+		return toastWarn
+	}
 	for _, kw := range []string{"失败", "错误", "无法", "超过", "尚未连上", "已断连", "不在", "未连接", "尚未接入", "error", "failed", "timeout", "refused", "denied"} {
 		if strings.Contains(low, kw) {
 			return toastError
 		}
+	}
+	if words.hasAny("fail", "fails", "couldn't", "could not", "cannot", "can't", "unable", "timed out",
+		"not connected", "isn't connected", "disconnected", "no longer", "exceeds", "not found") {
+		return toastError
 	}
 	for _, kw := range []string{"已发送拒绝", "已经变了", "离线", "请先", "剪贴板中没有", "未连上"} {
 		if strings.Contains(low, kw) {
 			return toastWarn
 		}
 	}
-	if strings.HasPrefix(s, "已") {
+	if words.hasAny("offline", "first", "nothing was sent", "nothing sent", "clipboard is empty",
+		"nothing in the clipboard", "not in the clipboard") {
+		return toastWarn
+	}
+	if strings.HasPrefix(s, "已") || englishDoneToast(words.list) {
 		return toastSuccess
 	}
 	return toastInfo
+}
+
+// toastText is a lowercased toast split into words, so English keywords match whole words only.
+type toastText struct {
+	list []string
+	text string // the words joined by single spaces, with a space at each end
+}
+
+func toastWords(low string) toastText {
+	low = strings.ReplaceAll(low, "’", "'")
+	list := strings.FieldsFunc(low, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' })
+	return toastText{list: list, text: " " + strings.Join(list, " ") + " "}
+}
+
+func (t toastText) hasAny(phrases ...string) bool {
+	for _, p := range phrases {
+		if strings.Contains(t.text, " "+p+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+// englishDoneWords are past participles an English success toast leads or ends with
+// ("Copied", "Uploaded: …", "Terminal stopped"), the counterpart of the Chinese 已 prefix.
+var englishDoneWords = map[string]bool{
+	"copied": true, "saved": true, "sent": true, "uploaded": true, "selected": true, "deleted": true,
+	"removed": true, "switched": true, "added": true, "updated": true, "enabled": true, "disabled": true,
+	"cleared": true, "moved": true, "renamed": true, "recorded": true, "stopped": true, "created": true,
+	"pinned": true, "unpinned": true, "restored": true, "applied": true, "allowed": true, "queued": true,
+}
+
+func englishDoneToast(words []string) bool {
+	if len(words) == 0 {
+		return false
+	}
+	switch words[0] {
+	case "no", "not", "nothing":
+		return false
+	}
+	if englishDoneWords[words[0]] || englishDoneWords[words[len(words)-1]] {
+		return true
+	}
+	n := len(words)
+	return n >= 2 && words[n-2] == "turned" && (words[n-1] == "on" || words[n-1] == "off")
+}
+
+// toastInProgress reports a toast about work under way (正在…, "Uploading …"), which stays up longer.
+func toastInProgress(msg string) bool {
+	s := strings.TrimSpace(msg)
+	if strings.HasPrefix(s, "正在") {
+		return true
+	}
+	words := toastWords(strings.ToLower(s)).list
+	if len(words) == 0 {
+		return false
+	}
+	switch w := words[0]; w {
+	case "nothing", "something", "everything", "anything":
+		return false
+	default:
+		return len(w) >= 6 && strings.HasSuffix(w, "ing")
+	}
 }
 
 func toastDurationFor(kind toastKind, msg string) time.Duration {
@@ -135,7 +220,7 @@ func toastDurationFor(kind toastKind, msg string) time.Duration {
 	case toastSuccess:
 		return 2000 * time.Millisecond
 	default:
-		if strings.HasPrefix(strings.TrimSpace(msg), "正在") {
+		if toastInProgress(msg) {
 			return 5000 * time.Millisecond
 		}
 		return 2400 * time.Millisecond
@@ -159,6 +244,7 @@ type App struct {
 	searchQuery          *core.Signal[string]
 	inboxFilter          *core.Signal[string]
 	themeMode            *core.Signal[ThemeMode]
+	language             *core.Signal[string] // "" = system
 	themePreset          *core.Signal[ThemePreset]
 	vtThemeMode          *core.Signal[VTThemeMode]
 	vtColorScheme        *core.Signal[VTColorScheme]
@@ -178,10 +264,10 @@ type App struct {
 	manualSessionOrder   *core.Signal[[]string]
 	snippets             *core.Signal[[]Snippet]
 	tofuRecords          *core.Signal[[]TOFURecord]
-	pausedHosts          *core.Signal[[]Host] // machines turned off for now (Host.Enabled false)
-	routeViews           *core.Signal[map[string][]RouteView] // each machine's routes by CoreID, refreshed every probe
+	pausedHosts          *core.Signal[[]Host]                          // machines turned off for now (Host.Enabled false)
+	routeViews           *core.Signal[map[string][]RouteView]          // each machine's routes by CoreID, refreshed every probe
 	discover             func(via string, m MachineView) (Host, error) // tests stand in for the relay lookup
-	testConn             func(Host) (HelloResult, int64, error)         // tests stand in for TestConnection's dial
+	testConn             func(Host) (HelloResult, int64, error)        // tests stand in for TestConnection's dial
 	relayExec            func(via string, p ExecParams) (ExecResult, error)
 	localPubKey          *core.Signal[string]
 	toastMsg             *core.Signal[string]
@@ -207,11 +293,11 @@ type App struct {
 	chatImages *core.Signal[map[TermKey]chatImageDraft]
 	filter     *core.Signal[string]
 
-	mu                 sync.Mutex
-	hosts              []Host
-	cachedSnaps        []InstanceSnapshot
-	homeCache          []InstanceSnapshot // the session list remembered from the last run, while cold-starting
-	cachedAgg          []AggregatedTerminal
+	mu                    sync.Mutex
+	hosts                 []Host
+	cachedSnaps           []InstanceSnapshot
+	homeCache             []InstanceSnapshot // the session list remembered from the last run, while cold-starting
+	cachedAgg             []AggregatedTerminal
 	lastHomeSave          time.Time
 	resumeGen             uint64
 	toastSeq              uint64
@@ -224,17 +310,17 @@ type App struct {
 	promptInFly           map[TermKey]promptRead
 	promptGen             map[TermKey]uint64
 	prevTermStates        map[TermKey]string
-	prevTermSigs       map[TermKey]string
-	lastActiveMS       map[TermKey]uint64
-	canonicalByKey     map[TermKey]string
-	activeByCanonical  map[string]TermKey
-	activeSessionKey   TermKey
-	alerts             *alertTracker
-	onNotify           func(TermKey)
-	onPoolSync         func()
-	transcriptResolver *TranscriptResolver
-	transcriptBackend  TranscriptBackend
-	chatSending        map[TermKey]bool // sessions with a chat send still on its way
+	prevTermSigs          map[TermKey]string
+	lastActiveMS          map[TermKey]uint64
+	canonicalByKey        map[TermKey]string
+	activeByCanonical     map[string]TermKey
+	activeSessionKey      TermKey
+	alerts                *alertTracker
+	onNotify              func(TermKey)
+	onPoolSync            func()
+	transcriptResolver    *TranscriptResolver
+	transcriptBackend     TranscriptBackend
+	chatSending           map[TermKey]bool // sessions with a chat send still on its way
 }
 
 // NewApp wires state, secrets, TOFU store, preferences, snippets, and starts CorePool.
@@ -254,6 +340,7 @@ func NewApp(cx *core.Scope) *App {
 		searchQuery:          core.NewSignal(cx, ""),
 		inboxFilter:          core.NewSignal(cx, ""),
 		themeMode:            core.NewSignal(cx, prefs.ThemeMode),
+		language:             core.NewSignal(cx, normalizeLanguage(prefs.Language)),
 		themePreset:          core.NewSignal(cx, prefs.ThemePreset),
 		vtThemeMode:          core.NewSignal(cx, prefs.VTThemeMode),
 		vtColorScheme:        core.NewSignal(cx, prefs.VTColorScheme),
@@ -308,6 +395,9 @@ func NewApp(cx *core.Scope) *App {
 	if cx != nil {
 		cx.SetTheme(AppThemeFor(prefs.ThemePreset))
 		ApplyAppearance(cx, prefs.ThemeMode)
+		if l := normalizeLanguage(prefs.Language); l != "" {
+			cx.SetLocale(l)
+		}
 	}
 	a.transcriptResolver.SetSnapshotStore(a.snapshots)
 
@@ -626,14 +716,14 @@ func (a *App) RequestNotificationPermissionIfNeeded(force bool) {
 						a.post(func() {
 							a.notifPerm.Set(next)
 							if next == core.NotificationsGranted && force {
-								a.notifyToast("已开启系统通知权限")
+								a.notifyToast(tr().AppNotifyGranted())
 							}
 						})
 					})
 				case core.NotificationsDenied:
 					if force {
 						a.cx.OpenPermissionSettings(core.PermissionNotifications, nil)
-						a.notifyToast("请在系统设置中开启通知权限")
+						a.notifyToast(tr().AppNotifyOpenSettings())
 					}
 				}
 			})
@@ -654,12 +744,12 @@ func (a *App) dispatchAlertNotification(at AggregatedTerminal) {
 	}
 	reason := attentionWhy(at.Terminal)
 	if !at.Terminal.NeedsYou() {
-		reason = "已完成"
+		reason = tr().AppStateDone()
 	}
 	title := fmt.Sprintf("%s · %s", at.Terminal.Label(), reason)
 	body := firstLine(at.Terminal.Status, at.Terminal)
 	if strings.TrimSpace(body) == "" {
-		body = "点按查看最新结果"
+		body = tr().AppNotifyTapToView()
 	}
 	_ = a.cx.ShowNotification(core.Notification{
 		ID:    at.Key.String(),
@@ -860,14 +950,14 @@ type routeLabel struct {
 }
 
 func (a *App) routeLabel(r RouteView, withAddr bool) routeLabel {
-	where := "直连"
+	where := tr().AppRouteDirect()
 	if r.Relayed {
-		where = "经 " + a.instanceName(r.Instance)
+		where = tr().AppRouteVia(a.instanceName(r.Instance))
 	} else if withAddr && r.Address != "" {
 		where = r.Address
 	}
 	if !r.Alive {
-		return routeLabel{where, " · 连不上"}
+		return routeLabel{where, " · " + tr().AppRouteUnreachable()}
 	}
 	return routeLabel{where, fmt.Sprintf(" · %dms", r.MedianMS)}
 }
@@ -876,7 +966,7 @@ func (a *App) routeLine(r RouteView, withAddr bool) string {
 	label := a.routeLabel(r, withAddr)
 	line := label.where + label.status
 	if withAddr && r.Current && r.Alive {
-		line += " · 在用"
+		line += " · " + tr().AppRouteInUse()
 	}
 	return line
 }
@@ -892,9 +982,9 @@ func (a *App) sessionRoute(at AggregatedTerminal) routeLabel {
 		}
 	}
 	if at.Relayed && at.RelayVia != "" {
-		return routeLabel{where: "经 " + at.RelayVia}
+		return routeLabel{where: tr().AppRouteVia(at.RelayVia)}
 	}
-	return routeLabel{where: "直连"}
+	return routeLabel{where: tr().AppRouteDirect()}
 }
 
 // pausedOf is the hosts turned off for now.
@@ -1064,15 +1154,15 @@ func (a *App) SyncStatus() (bool, string) {
 	}
 	if len(dialing) > 0 {
 		if len(dialing) == 1 {
-			return true, "正在连接 " + dialing[0] + "…"
+			return true, tr().AppSyncConnectingOne(dialing[0])
 		}
-		return true, fmt.Sprintf("正在连接 %d 台开发机…", len(dialing))
+		return true, tr().AppSyncConnectingMany(len(dialing))
 	}
 	if a.resuming.Get() {
 		if online > 0 {
-			return true, "正在同步最新会话…"
+			return true, tr().AppSyncLatest()
 		}
-		return true, "正在恢复连接…"
+		return true, tr().AppSyncResuming()
 	}
 	return false, ""
 }
@@ -1753,7 +1843,13 @@ func (a *App) SendToWithCallback(key TermKey, text string, onDone func(error)) {
 
 // errChatSendInFlight refuses a send while the previous one to the same session is still on its way
 // (hc can hold a send for up to a minute), so two messages never race into the agent's input.
-var errChatSendInFlight = errors.New("上一条还在发送，发完再发这条；草稿已保留。")
+var errChatSendInFlight error = chatSendInFlightError{}
+
+// chatSendInFlightError says its words when shown, in the language on screen; errors.Is still
+// matches errChatSendInFlight because the value compares equal.
+type chatSendInFlightError struct{}
+
+func (chatSendInFlightError) Error() string { return tr().AppChatSendInFlight() }
 
 // beginChatSending marks a send to key as in flight; it reports false when one already is.
 func (a *App) beginChatSending(key TermKey) bool {
@@ -1797,7 +1893,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil && !a.instanceKnown(key.InstanceID) {
 		a.endChatSending(key)
-		err := errors.New("该实例尚未连上，先检查实例连接。")
+		err := errors.New(tr().AppInstanceNotConnectedCheck())
 		a.notifyToast(err.Error())
 		if onDone != nil {
 			onDone(err)
@@ -1808,14 +1904,14 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 		// The link dropped a moment ago (a network switch, the core restarting) and the pool is
 		// already bringing it back: hold the message briefly and send it once the link is up,
 		// rather than make the person press Send again.
-		a.notifyToast("正在重新连接，连上后自动发送。")
+		a.notifyToast(tr().AppReconnectingAutoSend())
 	}
 	go func() {
 		defer a.endChatSending(key)
 		if c == nil {
 			c, effAddr = a.awaitTransport(key, sendReconnectWait)
 			if c == nil {
-				err := errors.New("还没连上实例，这条没有发出，草稿已保留。")
+				err := errors.New(tr().AppNotSentNotConnected())
 				a.notifyToast(err.Error())
 				if onDone != nil {
 					onDone(err)
@@ -1872,7 +1968,7 @@ func (a *App) awaitTransport(key TermKey, d time.Duration) (*Client, string) {
 func (a *App) PressTo(key TermKey, keys ...string) {
 	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil {
-		a.notifyToast("该实例尚未连上。")
+		a.notifyToast(tr().AppInstanceNotConnected())
 		return
 	}
 	go func() {
@@ -2068,7 +2164,7 @@ func (a *App) InspectPrompt(key TermKey, term Terminal, force bool) {
 func (a *App) SubmitPromptChoice(key TermKey, req PromptSubmitRequest, onDone func(error)) {
 	c, effAddr, effKey := a.ResolveTransport(key)
 	if c == nil {
-		err := errors.New("该实例已断连。")
+		err := errors.New(tr().AppInstanceDisconnected())
 		a.notifyToast(err.Error())
 		if onDone != nil {
 			onDone(err)
@@ -2096,10 +2192,10 @@ func (a *App) SubmitPromptChoice(key TermKey, req PromptSubmitRequest, onDone fu
 			return
 		}
 		if req.Expected.MultiSelect {
-			a.notifyToast("已记录选择")
+			a.notifyToast(tr().AppChoiceRecorded())
 		} else if req.OptionIndex >= 0 && req.OptionIndex < len(req.Expected.Options) {
 			lbl := singleLineClip(req.Expected.Options[req.OptionIndex].Label, 28)
-			a.notifyToast("已选择：" + lbl)
+			a.notifyToast(tr().AppChoiceSelected(lbl))
 		}
 		if onDone != nil {
 			a.post(func() { onDone(nil) })
@@ -2114,17 +2210,17 @@ func (a *App) InlineApprove(key TermKey, allow bool) {
 	}
 	cur, ok := a.FindTerminal(key)
 	if !ok {
-		a.notifyToast("该终端已不在列表中。")
+		a.notifyToast(tr().AppTerminalGone())
 		return
 	}
 	if !CanInlineApprove(cur.Terminal) {
-		a.notifyToast("请进入终端核对当前请求")
+		a.notifyToast(tr().AppCheckInTerminal())
 		return
 	}
 	shown, ok, _ := a.CachedPrompt(key, nil)
 	if !ok {
 		a.InspectPrompt(key, cur.Terminal, true)
-		a.notifyToast("尚未识别权限请求，请在终端核对")
+		a.notifyToast(tr().AppPromptNotRecognized())
 		return
 	}
 	req, err := inlineApprovalRequest(shown, allow)
@@ -2167,7 +2263,7 @@ func (a *App) KillTerminal(key TermKey) {
 			a.notifyToast(explain(err))
 			return
 		}
-		a.notifyToast("已终止终端")
+		a.notifyToast(tr().AppTerminalKilled())
 	}()
 }
 
@@ -2184,7 +2280,7 @@ func (a *App) RemoveTerminal(key TermKey) {
 			a.notifyToast(explain(err))
 			return
 		}
-		a.notifyToast("已清理终端")
+		a.notifyToast(tr().AppTerminalRemoved())
 	}()
 }
 
@@ -2192,7 +2288,7 @@ func (a *App) RemoveTerminal(key TermKey) {
 func (a *App) CreateTerminal(ctx context.Context, instanceID string, p RunParams) (TermKey, error) {
 	c := a.pool.ClientFor(instanceID)
 	if c == nil {
-		return TermKey{}, errors.New("目标实例未在线")
+		return TermKey{}, errors.New(tr().AppTargetOffline())
 	}
 	res, err := c.Run(ctx, desktopRunParams(p, a.desktopTerms(instanceID)))
 	if err != nil {
@@ -2205,10 +2301,10 @@ func (a *App) CreateTerminal(ctx context.Context, instanceID string, p RunParams
 func (a *App) UploadFileTo(key TermKey, name string, data []byte) {
 	c, effAddr, effKey := a.ResolveTransport(key)
 	if c == nil {
-		a.notifyToast("实例未连上，无法上传文件。")
+		a.notifyToast(tr().AppUploadNotConnected())
 		return
 	}
-	a.notifyToast("正在上传 " + name + "…")
+	a.notifyToast(tr().AppUploading(name))
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
@@ -2223,7 +2319,7 @@ func (a *App) UploadFileTo(key TermKey, name string, data []byte) {
 				prev += " "
 			}
 			a.setCompose(effKey.String(), prev+res.Path)
-			a.notifyToast("已上传：" + res.Path)
+			a.notifyToast(tr().AppUploaded(res.Path))
 		})
 	}()
 }
@@ -2392,6 +2488,7 @@ func (a *App) savePrefs() {
 		DefaultSendMode:    a.defaultSendMode.Get(),
 		SessionSort:        a.sessionSort.Get(),
 		ManualSessionOrder: append([]string(nil), a.manualSessionOrder.Get()...),
+		Language:           a.language.Get(),
 	}
 	if raw, err := json.Marshal(p); err == nil {
 		a.cx.Storage().SetItem(prefsKey, string(raw))
@@ -2401,6 +2498,21 @@ func (a *App) savePrefs() {
 func (a *App) SetThemeMode(m ThemeMode) {
 	a.themeMode.Set(m)
 	ApplyAppearance(a.cx, m)
+	a.savePrefs()
+}
+
+// SetLanguage picks the app's language: "" follows the system, else "zh-Hans" or "en".
+// The root view rebuilds in it (main.go), so every word changes at once.
+func (a *App) SetLanguage(l string) {
+	l = normalizeLanguage(l)
+	a.language.Set(l)
+	if a.cx != nil {
+		a.cx.SetLocale(l)
+		// The phrases a fresh install offers follow the language until the person saves their own.
+		if raw, ok := a.cx.Storage().GetItem(snippetsKey); !ok || raw == "" {
+			a.snippets.Set(defaultSnippetsIn(locales.In(i18n.Language(a.cx))))
+		}
+	}
 	a.savePrefs()
 }
 
@@ -2644,7 +2756,7 @@ func (a *App) SteerQueuedChat(key TermKey, text string, onDone func(error)) {
 	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil {
 		a.endChatSending(key)
-		onDone(errors.New("实例已断开，请检查连接"))
+		onDone(errors.New(tr().AppDisconnectedCheck()))
 		return
 	}
 	go func() {
@@ -2664,6 +2776,9 @@ func loadSnippets(cx *core.Scope) []Snippet {
 				return out
 			}
 		}
+	}
+	if cx != nil {
+		return defaultSnippetsIn(locales.In(i18n.Language(cx)))
 	}
 	return defaultSnippets()
 }
@@ -2735,19 +2850,19 @@ func explain(err error) string {
 	msg := err.Error()
 	switch {
 	case strings.Contains(msg, "no such host"):
-		return "域名解析失败。检查机器地址和 Tailscale/网络后重连。"
+		return tr().AppErrDNS()
 	case strings.Contains(msg, "connection refused"):
-		return "对方拒绝了连接。确认 SSH 在跑、端口对（默认 22）后重连。"
+		return tr().AppErrRefused()
 	case strings.Contains(msg, "unable to authenticate"):
-		return "SSH 认证失败。检查用户名、本机公钥是否已加入远端 authorized_keys，或改用密码。"
+		return tr().AppErrAuth()
 	case strings.Contains(msg, "missing port"):
-		return "地址要写「主机」或「主机:端口」。"
+		return tr().AppErrAddrFormat()
 	case strings.Contains(msg, "hc is not on"):
-		return "本机没有 hc。桌面端要先装 herdr-core；手机端请用 SSH 连一台装了它的机器。"
+		return tr().AppErrNoHc()
 	case strings.Contains(msg, "hc connect"):
-		return "SSH 通了，但远端跑不起 `hc connect`：确认远端装了 herdr-core，且在登录 PATH 里。"
+		return tr().AppErrHcConnect()
 	case strings.Contains(msg, "timeout"), strings.Contains(msg, "deadline"):
-		return "连接超时。检查 Tailscale/网络或远端负载后重连。"
+		return tr().AppErrTimeout()
 	}
-	return fmt.Sprintf("%s — 点重连；仍失败就检查远端 hc server 状态。", msg)
+	return tr().AppErrFallback(msg)
 }

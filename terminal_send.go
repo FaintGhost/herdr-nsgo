@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 )
 
@@ -45,7 +44,7 @@ func (g *terminalSendGuard) allow(text string, nowMS int64) bool {
 func (g *terminalSendGuard) notice(text string) string {
 	lines := strings.Count(strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), "\n"), "\n") + 1
 	if lines > 1 {
-		return fmt.Sprintf("这段文字有 %d 行，发送后会逐行执行；再按一次发送确认", lines)
+		return tr().SessionSendConfirmLines(lines)
 	}
-	return "这段文字含控制字符，会直接作用于终端；再按一次发送确认"
+	return tr().SessionSendConfirmControl()
 }

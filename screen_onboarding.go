@@ -89,7 +89,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 		},
 		Children: []core.Node{
 			TopHeader(cx, a, func() string { return "herdr" }, nil, []core.Node{
-				IconTap(cx, a, "onboarding-settings-btn", "设置", iconSettings, func() {
+				IconTap(cx, a, "onboarding-settings-btn", tr().HomeSettings(), iconSettings, func() {
 					u.subPage.Set("settings")
 				}),
 			}),
@@ -116,7 +116,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 										Style: core.Style{Gap: Tokens.Space2},
 										Children: []core.Node{
 											core.Text{
-												Content: "连接你的第一台 herdr 机器",
+												Content: tr().HomeOnbTitle(),
 												StyleFunc: func() core.Style {
 													pal := a.paletteOf(cx)
 													return core.Style{
@@ -127,7 +127,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 												},
 											},
 											core.Text{
-												Content: "在手机上直连运行 herdr-core 的电脑：看终端、批准 Agent 的权限请求、随时派任务。",
+												Content: tr().HomeOnbBody(),
 												StyleFunc: func() core.Style {
 													pal := a.paletteOf(cx)
 													return core.Style{
@@ -141,7 +141,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 									core.View{
 										Style: core.Style{Gap: Tokens.Space2},
 										Children: []core.Node{
-											ActionButton(cx, a, "onboarding-manual-btn", "添加 SSH 机器", ActionPrimary, func() {
+											ActionButton(cx, a, "onboarding-manual-btn", tr().HomeOnbAddSSH(), ActionPrimary, func() {
 												u.editingHost.Set(Host{UseLocalKey: true})
 												u.showAddInstance.Set(true)
 											}),
@@ -150,13 +150,13 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 									core.View{
 										Style: core.Style{Gap: Tokens.Space2},
 										Children: []core.Node{
-											SectionHeader(cx, a, func() string { return "1 分钟上手步骤" }, nil),
+											SectionHeader(cx, a, func() string { return tr().HomeOnbStepsTitle() }, nil),
 											GroupCard(cx, a, "", []core.Node{
-												stepRow("1", "在远端电脑运行 herdr-core", "确认已安装 hc 并在后台运行，且可通过 Tailscale 或局域网 SSH 登录。"),
+												stepRow("1", tr().HomeOnbStep1Title(), tr().HomeOnbStep1Body()),
 												InsetDivider(cx, a, 50),
-												stepRow("2", "授权本机 ed25519 公钥（或直接填密码）", "点击下方一键复制命令在远端执行即可免密连接；也可以直接在表单填 SSH 密码登录。"),
+												stepRow("2", tr().HomeOnbStep2Title(), tr().HomeOnbStep2Body()),
 												InsetDivider(cx, a, 50),
-												stepRow("3", "填写主机地址", "可以添加多台。同一台机器用不同地址添加，会话也不会重复显示，优先走直连。"),
+												stepRow("3", tr().HomeOnbStep3Title(), tr().HomeOnbStep3Body()),
 											}),
 										},
 									},
@@ -165,7 +165,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 											Style: core.Style{Padding: core.All(core.Points(14)), Gap: Tokens.Space2},
 											Children: []core.Node{
 												core.Text{
-													Content: "本机免密公钥命令",
+													Content: tr().HomeOnbKeyCmdTitle(),
 													StyleFunc: func() core.Style {
 														pal := a.paletteOf(cx)
 														return core.Style{
@@ -199,12 +199,12 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 														},
 													},
 												},
-												ActionButton(cx, a, "onboarding-copy-key-btn", "复制 authorized_keys 命令", ActionSecondary, func() {
+												ActionButton(cx, a, "onboarding-copy-key-btn", tr().HomeOnbCopyKeyCmd(), ActionSecondary, func() {
 													cmd := AuthorizedKeysCommand(a.localPubKey.Get())
 													if cx != nil {
 														cx.SetClipboard(cmd)
 													}
-													a.notifyToast("已复制公钥授权命令，到远端终端粘贴执行即可。")
+													a.notifyToast(tr().HomeOnbCopiedToast())
 												}),
 											},
 										},
@@ -227,9 +227,9 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 											core.Text{
 												ContentFunc: func() string {
 													if showTroubleshoot.Get() {
-														return "收起常见排障指南"
+														return tr().HomeOnbHideTroubleshoot()
 													}
-													return "连不上？查看常见排障指南"
+													return tr().HomeOnbShowTroubleshoot()
 												},
 												StyleFunc: func() core.Style {
 													return core.Style{
@@ -264,10 +264,8 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 										When: showTroubleshoot.Get,
 										Then: func(cx *core.Scope) core.Node {
 											return EmptyStateCard(cx, a,
-												"排障检查清单",
-												"1) Tailscale/局域网连通：确认手机与电脑在同一 Tailnet。\n"+
-													"2) SSH 服务开启：macOS 开启「远程登录」，Linux 确认 sshd 在 22 端口运行。\n"+
-													"3) PATH 中包含 hc：非交互式 SSH 需要将 ~/.local/bin 加入 ~/.zshenv 或 ~/.bashrc，或安装到 /usr/local/bin。",
+												tr().HomeOnbChecklistTitle(),
+												tr().HomeOnbChecklistBody(),
 												"", "", nil,
 											)
 										},

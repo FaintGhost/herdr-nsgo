@@ -182,7 +182,7 @@ func (r *remotePicker) open(ctx context.Context, effort bool) (pickerPage, error
 			return p, err
 		}
 	} else if looksLikeOpenDialog(result.Text) {
-		return pickerPage{}, errors.New("远端已有待处理的对话框，不能在此时打开设置")
+		return pickerPage{}, errors.New(tr().HomePickRemoteDialog())
 	}
 	r.opened = true
 	if _, err := r.client.Send(ctx, r.addr, agentSelectorCommand(r.kind, effort)); err != nil {
@@ -209,12 +209,12 @@ func (r *remotePicker) apply(ctx context.Context, shown pickerPage, target strin
 		return p, err
 	}
 	if !ok || p.effort != shown.effort {
-		return p, errors.New("远端选项已变化，请重新打开")
+		return p, errors.New(tr().HomePickOptionsChanged())
 	}
 	for range len(shown.rows) + 1 {
 		idx := slices.Index(p.rows, target)
 		if idx < 0 {
-			return p, errors.New("所选项已不在当前列表，请重新选择")
+			return p, errors.New(tr().HomePickItemGone())
 		}
 		if idx == p.cursor {
 			confirm := "enter"
@@ -254,7 +254,7 @@ func (r *remotePicker) apply(ctx context.Context, shown pickerPage, target strin
 			return p, err
 		}
 	}
-	return p, errors.New("未能定位所选项")
+	return p, errors.New(tr().HomePickNotFound())
 }
 func (r *remotePicker) cleanup() {
 	r.mu.Lock()
@@ -286,9 +286,9 @@ type pickerChoice struct {
 
 func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel string, effort bool, closeSheet func()) core.Node {
 	kind := DetectHarnessKind(t.Terminal)
-	title := "模型"
+	title := tr().HomeModel()
 	if effort {
-		title = "思考强度"
+		title = tr().HomeEffort()
 	}
 	c := a.pool.ClientFor(t.Key.InstanceID)
 	r := &remotePicker{client: c, addr: t.Key.Addr, kind: kind}
@@ -437,7 +437,7 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 			return
 		}
 		if c == nil {
-			notice.Set("实例离线，连接后可同步远端菜单")
+			notice.Set(tr().HomePickOfflineSync())
 			return
 		}
 		tuiMode.Set(true)
@@ -456,20 +456,20 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 				busy.Set(false)
 				if err != nil {
 					page.Set(pickerPage{cursor: -1})
-					notice.Set("未能读取实时菜单：" + err.Error())
+					notice.Set(tr().HomePickMenuReadFailed(err.Error()))
 					chosen.Set("")
 					return
 				}
 				if applying && p.cursor < 0 {
-					field := "模型"
 					if page.Get().effort {
-						field = "思考强度"
 						a.SetSessionEffort(t.Key, chosen.Get())
+						cx.Announce(tr().HomeEffortSubmitted(chosen.Get()))
+						a.notifyToast(tr().HomeEffortSwitchedToast(chosen.Get()))
 					} else {
 						a.SetSessionModel(t.Key, chosen.Get())
+						cx.Announce(tr().HomeModelSubmitted(chosen.Get()))
+						a.notifyToast(tr().HomeModelSwitchedToast(chosen.Get()))
 					}
-					cx.Announce(field + "已提交：" + chosen.Get())
-					a.notifyToast("已切换" + field + "：" + chosen.Get())
 					closeSheet()
 					return
 				}
@@ -484,7 +484,7 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 			return
 		}
 		if c == nil {
-			notice.Set("实例离线，请待恢复连接后再切换")
+			notice.Set(tr().HomePickOfflineSwitch())
 			return
 		}
 		cmd, ok := DirectApplyCommand(kind, effort, targetID)
@@ -504,7 +504,7 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 				}
 				busy.Set(false)
 				if err != nil {
-					msg := "切换失败：" + explain(err)
+					msg := tr().HomePickSwitchFailed(explain(err))
 					notice.Set(msg)
 					a.notifyToast(msg)
 					return
@@ -515,12 +515,12 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 				}
 				if effort {
 					a.SetSessionEffort(t.Key, targetID)
-					cx.Announce("思考强度已切换：" + display)
-					a.notifyToast("已切换思考强度：" + display)
+					cx.Announce(tr().HomeEffortSwitchedAnnounce(display))
+					a.notifyToast(tr().HomeEffortSwitchedToast(display))
 				} else {
 					a.SetSessionModel(t.Key, targetID)
-					cx.Announce("模型已切换：" + display)
-					a.notifyToast("已切换模型：" + ShortModelLabel(display))
+					cx.Announce(tr().HomeModelSwitchedAnnounce(display))
+					a.notifyToast(tr().HomeModelSwitchedToast(ShortModelLabel(display)))
 				}
 				closeSheet()
 			})
@@ -547,7 +547,7 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 					core.Show{
 						When: func() bool { return busy.Get() || refreshing.Get() },
 						Then: func(cx *core.Scope) core.Node {
-							return ui.Spinner{Size: 13, Variant: ui.SpinnerSpokes, Label: "同步中", Tint: func() core.Color { return a.paletteOf(cx).Running }}
+							return ui.Spinner{Size: 13, Variant: ui.SpinnerSpokes, Label: tr().HomePickSyncing(), Tint: func() core.Color { return a.paletteOf(cx).Running }}
 						},
 					},
 					core.Text{
@@ -555,9 +555,9 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 						ContentFunc: func() string {
 							if busy.Get() {
 								if tuiMode.Get() {
-									return "正在同步终端实时菜单…"
+									return tr().HomePickSyncingMenu()
 								}
-								return "正在极速切换…"
+								return tr().HomePickSwitching()
 							}
 							if notice.Get() != "" {
 								return notice.Get()
@@ -567,12 +567,12 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 								if lbl == "" {
 									lbl = chosen.Get()
 								}
-								return "待应用 · " + lbl
+								return tr().HomePickPending(lbl)
 							}
 							if cur := currentValue(); cur != "" {
-								return "当前 · " + ShortModelLabel(cur)
+								return tr().HomePickCurrent(ShortModelLabel(cur))
 							}
-							return "点选一项即可快速切换"
+							return tr().HomePickHint()
 						},
 						StyleFunc: func() core.Style {
 							pal := a.paletteOf(cx)
@@ -609,7 +609,7 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 								},
 							},
 							core.Text{
-								Content: "终端菜单",
+								Content: tr().HomePickTerminalMenu(),
 								StyleFunc: func() core.Style {
 									return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontMonoMeta, FontWeight: core.FontWeightMedium}
 								},
@@ -726,11 +726,11 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 						core.Show{
 							When: func() bool { return busy.Get() || refreshing.Get() },
 							Then: func(cx *core.Scope) core.Node {
-								return ui.Skeleton{Lines: 3, Label: "正在读取模型列表"}
+								return ui.Skeleton{Lines: 3, Label: tr().HomePickLoadingModels()}
 							},
 							Else: func(cx *core.Scope) core.Node {
 								return core.Text{
-									Content: "当前未发现本地模型缓存，可点上方「终端菜单」从远端拉取完整列表。",
+									Content: tr().HomePickNoCache(),
 									StyleFunc: func() core.Style {
 										return core.Style{Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption}
 									},
@@ -746,9 +746,9 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 	paging := core.Show{When: func() bool { return tuiMode.Get() && page.Get().more && !busy.Get() }, Then: func(cx *core.Scope) core.Node {
 		var buttons []core.Node
 		for _, key := range []string{"up", "down"} {
-			label := "下一页"
+			label := tr().HomeNextPage()
 			if key == "up" {
-				label = "上一页"
+				label = tr().HomePrevPage()
 			}
 			buttons = append(buttons, ActionButton(cx, a, "model-page-"+key, label, ActionSecondary, func() {
 				runTUI(func(ctx context.Context) (pickerPage, error) {
@@ -757,7 +757,7 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 						return p, err
 					}
 					if !ok {
-						return p, errors.New("选择器已关闭")
+						return p, errors.New(tr().HomePickClosed())
 					}
 					old := p.rows
 					for range len(old) + 1 {
@@ -776,9 +776,9 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 	apply := core.Show{When: func() bool { return chosen.Get() != "" && !busy.Get() }, Then: func(cx *core.Scope) core.Node {
 		return ActionButtonFunc(cx, a, "model-apply", func() string {
 			if lbl := ShortModelLabel(chosenLabel.Get()); lbl != "" {
-				return "应用 · " + lbl
+				return tr().HomePickApplyLabel(lbl)
 			}
-			return "应用"
+			return tr().HomePickApply()
 		}, ActionPrimary, func() {
 			target, lbl := chosen.Get(), chosenLabel.Get()
 			if tuiMode.Get() {
@@ -797,7 +797,7 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 		Then: func(cx *core.Scope) core.Node {
 			return ui.Input{
 				TestID:      "model-search-input",
-				Placeholder: "搜索模型名称或 ID…",
+				Placeholder: tr().HomePickSearchPlaceholder(),
 				Value:       searchQuery.Get,
 				OnChange:    searchQuery.Set,
 				StyleFunc: func() core.Style {
@@ -830,7 +830,7 @@ func mobileAgentPicker(cx *core.Scope, a *App, t AggregatedTerminal, liveModel s
 			paging,
 			apply,
 			core.Show{When: func() bool { return tuiMode.Get() && !busy.Get() && notice.Get() != "" && c != nil }, Then: func(cx *core.Scope) core.Node {
-				return ActionButton(cx, a, "model-reload", "重新读取菜单", ActionSecondary, func() {
+				return ActionButton(cx, a, "model-reload", tr().HomePickReload(), ActionSecondary, func() {
 					runTUI(func(ctx context.Context) (pickerPage, error) { return r.open(ctx, effort) }, false)
 				})
 			}},

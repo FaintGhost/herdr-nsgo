@@ -13,6 +13,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/ui"
 )
 
@@ -311,136 +312,145 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 	launchCovering := core.NewSignal(cx, launches)
 	u.launch.active = launches
 
-	return core.View{
-		StyleFunc: func() core.Style {
-			pal := app.paletteOf(cx)
-			return core.Style{
-				Width:      core.Pct(100),
-				Height:     core.Pct(100),
-				Background: pal.Bg,
-				Position:   core.Relative,
-			}
-		},
-		Children: []core.Node{
-			// Main page layer: Settings / Theme / Fonts / Tokens -> Onboarding (if 0 instances) -> Wide Split Pane or Compact Phone Shell
-			core.Show{
-				When: func() bool { return u.subPage.Get() != "" },
-				Then: func(cx *core.Scope) core.Node {
-					return core.Dynamic(func(cx *core.Scope) core.Node {
-						page := u.subPage.Get()
-						depth := pageDepth(page)
-						enter := pageEnter(cx, depth >= u.pageDepthShown)
-						u.pageDepthShown = depth
-						var screen core.Node
-						switch page {
-						case "tokens":
-							screen = u.tokensGalleryScreen(cx)
-						case "settings-theme":
-							screen = u.settingsThemeScreen(cx)
-						case "settings-fonts":
-							screen = u.settingsFontsScreen(cx)
-						case "settings-snippets":
-							screen = u.settingsSnippetsScreen(cx)
-						case "settings-key":
-							screen = u.settingsKeyScreen(cx)
-						case "settings-hosts":
-							screen = u.settingsHostsScreen(cx)
-						default:
-							screen = u.settingsScreen(cx)
+	rootView := func(cx *core.Scope) core.Node {
+		return core.View{
+			StyleFunc: func() core.Style {
+				pal := app.paletteOf(cx)
+				return core.Style{
+					Width:      core.Pct(100),
+					Height:     core.Pct(100),
+					Background: pal.Bg,
+					Position:   core.Relative,
+				}
+			},
+			Children: []core.Node{
+				// Main page layer: Settings / Theme / Fonts / Tokens -> Onboarding (if 0 instances) -> Wide Split Pane or Compact Phone Shell
+				core.Show{
+					When: func() bool { return u.subPage.Get() != "" },
+					Then: func(cx *core.Scope) core.Node {
+						return core.Dynamic(func(cx *core.Scope) core.Node {
+							page := u.subPage.Get()
+							depth := pageDepth(page)
+							enter := pageEnter(cx, depth >= u.pageDepthShown)
+							u.pageDepthShown = depth
+							var screen core.Node
+							switch page {
+							case "tokens":
+								screen = u.tokensGalleryScreen(cx)
+							case "settings-theme":
+								screen = u.settingsThemeScreen(cx)
+							case "settings-fonts":
+								screen = u.settingsFontsScreen(cx)
+							case "settings-snippets":
+								screen = u.settingsSnippetsScreen(cx)
+							case "settings-key":
+								screen = u.settingsKeyScreen(cx)
+							case "settings-hosts":
+								screen = u.settingsHostsScreen(cx)
+							default:
+								screen = u.settingsScreen(cx)
+							}
+							return pageLayer(cx, enter, screen)
+						})
+					},
+					Else: func(cx *core.Scope) core.Node {
+						// Back from Settings, the tabs come in from the left; at launch they are just there.
+						var enter *core.AnimatedStyle
+						if u.pageDepthShown > 0 {
+							enter = pageEnter(cx, false)
 						}
-						return pageLayer(cx, enter, screen)
-					})
-				},
-				Else: func(cx *core.Scope) core.Node {
-					// Back from Settings, the tabs come in from the left; at launch they are just there.
-					var enter *core.AnimatedStyle
-					if u.pageDepthShown > 0 {
-						enter = pageEnter(cx, false)
-					}
-					u.pageDepthShown = 0
-					return pageLayer(cx, enter, core.Show{
-						When: func() bool { return !hasAnyInstance() },
-						Then: func(cx *core.Scope) core.Node { return u.onboardingScreen(cx) },
-						Else: func(cx *core.Scope) core.Node {
-							return core.Show{
-								When: isWide,
-								Then: func(cx *core.Scope) core.Node {
-									// Wide >=680px 3-pane layout (56px WideNavRail + 280px Sidebar + Right Live Session Pane)
-									return core.View{
-										TestID: "split-pane-layout",
-										Style:  core.Style{Direction: core.Row, FlexGrow: 1, Width: core.Pct(100), Height: core.Pct(100)},
-										Children: []core.Node{
-											WideNavRail(cx, app, u.activeTab, func() {
-												u.subPage.Set("settings")
-											}),
-											core.View{
-												StyleFunc: func() core.Style {
-													pal := app.paletteOf(cx)
-													return core.Style{
-														Width:       core.Pt(Tokens.SidebarWidth),
-														Height:      core.Pct(100),
-														Borders:     core.Edges{Right: 1},
-														BorderColor: pal.Separator,
-														Overflow:    core.Hidden,
-													}
+						u.pageDepthShown = 0
+						return pageLayer(cx, enter, core.Show{
+							When: func() bool { return !hasAnyInstance() },
+							Then: func(cx *core.Scope) core.Node { return u.onboardingScreen(cx) },
+							Else: func(cx *core.Scope) core.Node {
+								return core.Show{
+									When: isWide,
+									Then: func(cx *core.Scope) core.Node {
+										// Wide >=680px 3-pane layout (56px WideNavRail + 280px Sidebar + Right Live Session Pane)
+										return core.View{
+											TestID: "split-pane-layout",
+											Style:  core.Style{Direction: core.Row, FlexGrow: 1, Width: core.Pct(100), Height: core.Pct(100)},
+											Children: []core.Node{
+												WideNavRail(cx, app, u.activeTab, func() {
+													u.subPage.Set("settings")
+												}),
+												core.View{
+													StyleFunc: func() core.Style {
+														pal := app.paletteOf(cx)
+														return core.Style{
+															Width:       core.Pt(Tokens.SidebarWidth),
+															Height:      core.Pct(100),
+															Borders:     core.Edges{Right: 1},
+															BorderColor: pal.Separator,
+															Overflow:    core.Hidden,
+														}
+													},
+													Children: []core.Node{tabContent(cx, true)},
 												},
-												Children: []core.Node{tabContent(cx, true)},
-											},
-											core.View{
-												Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pct(100)},
-												Children: []core.Node{
-													core.Show{
-														When: func() bool { return u.activeSession.Get() != (TermKey{}) },
-														Then: func(cx *core.Scope) core.Node { return u.sessionScreen(cx, false) },
-														Else: func(cx *core.Scope) core.Node {
-															return core.View{
-																Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.All(Tokens.Space6)},
-																Children: []core.Node{
-																	EmptyStateCard(cx, app, "选一个会话", "点左侧的会话，就能在这里看对话和终端。", "", "", nil),
-																},
-															}
+												core.View{
+													Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pct(100)},
+													Children: []core.Node{
+														core.Show{
+															When: func() bool { return u.activeSession.Get() != (TermKey{}) },
+															Then: func(cx *core.Scope) core.Node { return u.sessionScreen(cx, false) },
+															Else: func(cx *core.Scope) core.Node {
+																return core.View{
+																	Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.All(Tokens.Space6)},
+																	Children: []core.Node{
+																		EmptyStateCard(cx, app, tr().HomePickSessionTitle(), tr().HomePickSessionBody(), "", "", nil),
+																	},
+																}
+															},
 														},
 													},
 												},
 											},
-										},
-									}
-								},
-								Else: func(cx *core.Scope) core.Node {
-									// Compact phone layout: Session pushes full-screen over floating 3-Tab shell
-									return core.Show{
-										When: func() bool { return u.activeSession.Get() != (TermKey{}) },
-										Then: func(cx *core.Scope) core.Node { return u.sessionScreen(cx, true) },
-										Else: phoneTabShell,
-									}
-								},
-							}
-						},
-					})
+										}
+									},
+									Else: func(cx *core.Scope) core.Node {
+										// Compact phone layout: Session pushes full-screen over floating 3-Tab shell
+										return core.Show{
+											When: func() bool { return u.activeSession.Get() != (TermKey{}) },
+											Then: func(cx *core.Scope) core.Node { return u.sessionScreen(cx, true) },
+											Else: phoneTabShell,
+										}
+									},
+								}
+							},
+						})
+					},
+				},
+				// Modal sheets layer
+				core.Presence{
+					When: u.showNewSession.Get,
+					Then: func(cx *core.Scope) core.Node { return u.newSessionSheet(cx) },
+				},
+				core.Presence{
+					When: u.showAddInstance.Get,
+					Then: func(cx *core.Scope) core.Node { return u.addInstanceModal(cx) },
+				},
+				core.Presence{
+					When: func() bool { return app.textPick.Get().text != "" },
+					Then: func(cx *core.Scope) core.Node { return textPickSheet(cx, app) },
+				},
+				// Root-level floating toast overlay (zero layout shift across all screens & sheets)
+				FloatingToastOverlay(cx, app),
+				// The launch screen's hand-over to the app (launch.go), over everything, once.
+				core.Show{
+					When: launchCovering.Get,
+					Then: func(cx *core.Scope) core.Node { return launchCover(cx, func() { launchCovering.Set(false) }) },
 				},
 			},
-			// Modal sheets layer
-			core.Presence{
-				When: u.showNewSession.Get,
-				Then: func(cx *core.Scope) core.Node { return u.newSessionSheet(cx) },
-			},
-			core.Presence{
-				When: u.showAddInstance.Get,
-				Then: func(cx *core.Scope) core.Node { return u.addInstanceModal(cx) },
-			},
-			core.Presence{
-				When: func() bool { return app.textPick.Get().text != "" },
-				Then: func(cx *core.Scope) core.Node { return textPickSheet(cx, app) },
-			},
-			// Root-level floating toast overlay (zero layout shift across all screens & sheets)
-			FloatingToastOverlay(cx, app),
-			// The launch screen's hand-over to the app (launch.go), over everything, once.
-			core.Show{
-				When: launchCovering.Get,
-				Then: func(cx *core.Scope) core.Node { return launchCover(cx, func() { launchCovering.Set(false) }) },
-			},
-		},
-	}, u
+		}
+	}
+
+	// The whole tree is built in the language on screen and again when it changes (Settings >
+	// 语言 or the system's), so every word follows; the controller's state lives above it.
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		setShownLang(i18n.Language(cx))
+		return core.Untracked(cx, func() core.Node { return rootView(cx) })
+	}), u
 }
 
 // followTranscriptAvailability shows the real terminal while an agent pane has no readable
@@ -762,7 +772,7 @@ func (u *uiController) migrateActiveSession(oldKey, nextKey TermKey, nextTerm Ag
 	if via == "" {
 		via = nextKey.InstanceID
 	}
-	u.app.notifyToast("直连离线，已自动切换至中继 · " + via)
+	u.app.notifyToast(tr().HomeRelayFailover(via))
 }
 
 // failoverToastGap spaces out relay-fallback notices for one session.
@@ -893,7 +903,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 		curKey := st.Key()
 		client, effAddr, effKey := u.app.ResolveTransport(curKey)
 		if client == nil {
-			st.SetDiag("实例未在线（client=nil），等待重连…")
+			st.SetDiag(tr().HomeDiagOffline())
 			settled()
 			return
 		}
@@ -903,7 +913,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 		if rows <= 0 {
 			rows = 32
 		}
-		st.SetDiag("正在连接 " + effAddr + "…")
+		st.SetDiag(tr().HomeDiagConnecting(effAddr))
 		initHist := vtInitialHistory
 		if u.sessionMode.Get() == "chat" {
 			initHist = 250
@@ -928,7 +938,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 					u.app.pool.RefreshInstance(attachKey.InstanceID)
 					u.app.post(func() {
 						if u.attachGen.Load() == gen && st.diag != nil {
-							st.diag.Set("远端找不到终端 " + attachAddr + "。")
+							st.diag.Set(tr().HomeDiagNotFound(attachAddr))
 						}
 					})
 					return
@@ -940,7 +950,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 					ended = true
 					st.SetDiag("")
 				} else {
-					st.SetDiag("正在读取终端快照…")
+					st.SetDiag(tr().HomeDiagSnapshot())
 				}
 				if r, rerr := client.Read(ctx, attachAddr, 200); rerr == nil && r.Text != "" {
 					if !ended {
@@ -951,7 +961,7 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 					return
 				}
 				if u.attachGen.Load() == gen {
-					st.SetDiag("无法接入终端流：" + explain(err))
+					st.SetDiag(tr().HomeDiagAttachFailed(explain(err)))
 				}
 				return
 			}
@@ -974,9 +984,9 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 						st.FeedPlaintextFallback([]byte(strings.ReplaceAll(r.Text, "\n", "\r\n")))
 						u.app.post(func() { st.ScrollToBottom() })
 					} else if rerr != nil {
-						st.SetDiag("已接入流，但读取初始快照失败：" + rerr.Error())
+						st.SetDiag(tr().HomeDiagSnapshotFailed(rerr.Error()))
 					} else if !st.HasReceivedBytes() {
-						st.SetDiag("已接入流（当前屏幕无输出）")
+						st.SetDiag(tr().HomeDiagNoOutput())
 					}
 				} else {
 					u.app.post(func() { st.ScrollToBottom() })
@@ -997,13 +1007,13 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 			nextLines = 16000
 		}
 		historyDepth.Store(int32(nextLines))
-		st.SetHistoryHint("正在加载更早历史…")
+		st.SetHistoryHint(tr().HomeHistoryLoading())
 		go func(readAddr string) {
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 			defer cancel()
 			r, err := client.Read(ctx, readAddr, nextLines)
 			if err != nil {
-				st.SetHistoryHint("加载失败，点此重试")
+				st.SetHistoryHint(tr().HomeHistoryFailed())
 				return
 			}
 			if r.Text != "" {
@@ -1011,9 +1021,9 @@ func (u *uiController) openSession(_ *core.Scope, key TermKey) {
 				st.bumpRevImmediate()
 			}
 			if r.Complete || nextLines >= 16000 {
-				st.SetHistoryHint("已加载全部可用历史")
+				st.SetHistoryHint(tr().HomeHistoryAll())
 			} else {
-				st.SetHistoryHint("↑ 继续加载更早历史")
+				st.SetHistoryHint(tr().HomeHistoryMore())
 			}
 		}(effAddr)
 	})

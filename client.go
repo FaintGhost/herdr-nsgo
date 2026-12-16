@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -45,36 +46,36 @@ func (e *RPCError) Kind() string { return e.Data.Kind }
 func (e *RPCError) Remediation() string {
 	switch e.Data.Kind {
 	case "not_found":
-		return "这个终端已经不在了。回首页刷新列表，它可能已被删除或换了地址。"
+		return tr().AppRpcNotFound()
 	case "machine_unknown":
-		return "那台机器没有连上。检查实例与机器列表，必要时重新添加或重连后再试。"
+		return tr().AppRpcMachineUnknown()
 	case "finished":
-		return "程序已经退出，不能再发送。要接着用就重新开一个终端。"
+		return tr().AppRpcFinished()
 	case "blocked":
-		return "程序正在等一个人操作。先处理当前审批或进终端查看，或按 Ctrl+C 打断后再发。"
+		return tr().AppRpcBlocked()
 	case "status_mismatch":
-		return "程序状态和预期不一致，操作被拒绝。刷新这一屏再决定。"
+		return tr().AppRpcStatusMismatch()
 	case "unavailable":
-		return "核心暂时不可用（多半在重启）。等几秒自动重连即可。"
+		return tr().AppRpcUnavailable()
 	case "config":
-		return "核心的配置拒绝了这次请求。检查远端 ~/.config/herdr-core/config.toml。"
+		return tr().AppRpcConfig()
 	case "needs_target":
-		return "这条命令需要指定机器：用「机器/终端」的形式，例如 vps/t3。"
+		return tr().AppRpcNeedsTarget()
 	case "needs_framed":
-		return "该操作需要二进制帧复用连接，请重连核心后再试。"
+		return tr().AppRpcNeedsFramed()
 	case "name_taken":
-		return "这个会话名已被占用，换一个名称再启动。"
+		return tr().AppRpcNameTaken()
 	case "spawn_failed":
-		return "远端启动程序失败，确认命令或模板与目录存在后重试。"
+		return tr().AppRpcSpawnFailed()
 	case "invalid_params":
-		return "参数不对，这是客户端的问题；检查输入或查看诊断日志。"
+		return tr().AppRpcInvalidParams()
 	case "cancelled":
-		return "操作被取消（可能有别人同时在操作这个终端）。重试一次。"
+		return tr().AppRpcCancelled()
 	}
 	if e.Message != "" {
-		return fmt.Sprintf("%s（RPC %d）：%s", e.Method, e.Code, e.Error())
+		return tr().AppRpcGeneric(e.Method, strconv.Itoa(e.Code), e.Error())
 	}
-	return "检查连接后重试。"
+	return tr().AppRpcRetry()
 }
 
 // Client speaks JSON-RPC 2.0 with a core: newline-delimited before hello,
