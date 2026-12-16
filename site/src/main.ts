@@ -248,7 +248,7 @@ const tcol: Record<string, [string, string]> = {
   'theme-emerald-light': ['#f2f7f5', '#f2f7f5'], 'theme-emerald-dark': ['#0b1210', '#0b1210'],
 };
 const showT = () => {
-  const key = tp === 'studio' ? `home-${tm}` : `theme-${tp}-${tm}`, [ct, cb] = tcol[key];
+  const shot = tp === 'studio' ? 'home' : `theme-${tp}`, key = `${shot}-${tm}`, [ct, cb] = tcol[key];
   const n = new Image(390, 756); n.alt = t('themes.alt', { name: DEMO.themeNames[tp], mode: t(tm === 'dark' ? 'themes.dark' : 'themes.light') });
   const s = document.createElement('div'); s.className = 'slot';
   const w = document.createElement('div'); w.className = 'scr' + (tm === 'dark' ? ' d' : ''); w.style.setProperty('--t', ct); w.style.setProperty('--b', cb);
@@ -259,7 +259,7 @@ const showT = () => {
     requestAnimationFrame(() => requestAnimationFrame(() => { s.classList.add('on'); ([...tslots.children] as HTMLElement[]).slice(0, -1).forEach(o => { o.classList.remove('on'); setTimeout(() => o.remove(), 600); }); }));
     if (!calm) { tframe.classList.add('flip'); setTimeout(() => tframe.classList.remove('flip'), 300); }
   };
-  n.onload = n.onerror = go; n.src = imgURL(key + '.webp');
+  n.onload = n.onerror = go; n.src = imgURL(`${shot}${S['img.sfx']}-${tm}.webp`);
   modes.classList.toggle('dark', tm === 'dark'); $$('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === tm));
 };
 $$('#swatches .sw').forEach(b => b.onclick = () => { tp = b.dataset.t as ThemeId; $$('#swatches .sw').forEach(o => { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', String(o === b)); }); showT(); });
@@ -267,7 +267,7 @@ $$('#modes button').forEach(b => b.onclick = () => { tpicked = true; tm = b.data
 function syncMode() { if (!tpicked && tslots) { const m = effective(); if (m !== tm) { tm = m; showT(); } } }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncMode);
 showT(); setTheme((root.dataset.theme || '') as Mode);
-addEventListener('load', () => ['paper', 'nordic', 'emerald'].forEach(th => ['light', 'dark'].forEach(m => { new Image().src = imgURL(`theme-${th}-${m}.webp`); })));
+addEventListener('load', () => ['paper', 'nordic', 'emerald'].forEach(th => ['light', 'dark'].forEach(m => { new Image().src = imgURL(`theme-${th}${S['img.sfx']}-${m}.webp`); })));
 
 /* build tabs + copy */
 const cts = $$('.code .ct'), pres = $$('.code pre'); let ci = 0;

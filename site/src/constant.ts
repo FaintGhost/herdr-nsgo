@@ -116,7 +116,8 @@ const zh = {
   'feat.p3l1': '和电脑上的 Herdr 共用会话，手机新建的会话电脑上也能看到',
   'feat.p3l2': '子终端挂在主会话下面，运行中和已完成分开排',
   'feat.p3l3': 'SSH 连接，App 里生成 ed25519 密钥，复制一条命令就能免密登录',
-  'feat.imgChat': 'chat',
+  // Screenshots of the app in this page's language: img/<name><sfx>-<light|dark>.webp.
+  'img.sfx': '',
   'feat.altChat': '对话页：Agent 修好登录页的问题，展开的步骤里有搜索、读取、编辑和命令',
   'feat.altChatDark': '暗色对话页',
   'feat.altInbox': '待办页：权限审批、等待回答和汇报完成三组',
@@ -298,7 +299,7 @@ const en: Record<Key, string> = {
   'feat.p3l1': 'Shares sessions with Herdr on the desktop, so a session started on your phone shows up there too',
   'feat.p3l2': 'Child terminals sit under their main session, with running and finished kept apart',
   'feat.p3l3': 'Connects over SSH. The app makes an ed25519 key, and one copied command sets up password-free login',
-  'feat.imgChat': 'chat-en',
+  'img.sfx': '-en',
   'feat.altChat': 'Chat screen: the agent fixed the login page, with search, read, edit and command steps expanded',
   'feat.altChatDark': 'Chat screen in dark mode',
   'feat.altInbox': 'Inbox: permission requests, questions and finished reports in three groups',
