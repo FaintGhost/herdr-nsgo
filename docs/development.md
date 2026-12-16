@@ -50,13 +50,14 @@ PR 会运行模块校验、`go vet` 和全量竞态测试。改动发送、队�
 ## 自动构建与发布（CI / CD）
 
 仓库内置 [`.github/workflows/release.yml`](../.github/workflows/release.yml)：
-- 推送 `main` 分支或 `v*` 标签后自动执行 `go test -race ./...`。只改了官网（`site/`）、文档（`docs/`、`*.md`）时不发版。
-- 测试通过后自动编译 Android ARM64 APK、生成 Ed25519 签名的 `appcast-android_arm64.xml` 与 SHA-256 校验文件，并发布至 GitHub Releases。
+- 发版要主动触发：推送 `v*` 标签（如 `v1.0.34`），或者在 GitHub 的 Actions 页面手动运行这个流程（版本号留空则自动取下一个 `1.0.N`）。合并到 `main` 不再发版，几次合并可以攒成一个版本；`main` 每次合并后由 [`checks.yml`](../.github/workflows/checks.yml) 跑测试。
+- 触发后先执行 `go test -race ./...`，测试通过后自动编译 Android ARM64 APK、生成 Ed25519 签名的 `appcast-android_arm64.xml` 与 SHA-256 校验文件，并发布至 GitHub Releases。
 - 需在仓库 Secrets 配置：
   - `NSGO_UPDATES_KEY`：由 `go tool nsgo keygen` 生成的更新签名私钥（对应 `nsgo.yaml` 中的 `updates.key` 公钥）。
   - `ANDROID_DEBUG_PEM_B64`：Android APK 签名密钥（Base64），确保云端产物与手机已装包签名一致，实现无感原地升级。
 - 缺少上面任何一个密钥，或者构建没有产出 `appcast-android_arm64.xml`，流程会直接失败、不发布：换了签名的 APK 装不上已有的 App，没有 appcast 的版本会让所有已装 App 查不到更新。
 - 手动触发时填的版本号必须是 `1.2.3` 这种形式。
+- 发布说明是上一个版本标签以来的提交标题；用带说明的标签（`git tag -a`）发版时，标签里写的话会放在最前面。
 
 ## 官网
 

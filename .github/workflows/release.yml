@@ -1,11 +1,10 @@
 name: Build & Release Android APK
 
+# A release is cut on purpose: by pushing a v* tag, or by running this workflow by hand. Merging
+# to main publishes nothing (checks.yml tests it), so several merges can go out as one update.
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-    # A change to the website or the docs alone ships no new app.
-    paths-ignore: ["site/**", "docs/**", "**.md", ".github/workflows/pages.yml"]
   workflow_dispatch:
     inputs:
       version:
@@ -94,10 +93,22 @@ jobs:
       - name: Generate release notes
         shell: bash
         run: |
-          PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          # The version tag before this release. On a tag push HEAD carries the new tag itself,
+          # so look from its parent; tags that are not versions (hc-e2e) do not count.
+          FROM=HEAD
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            FROM="HEAD^"
+          fi
+          PREV_TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$FROM" 2>/dev/null || true)
           {
             echo "## herdr-nsgo ${{ steps.ver.outputs.tag }}"
             echo ""
+            # What an annotated tag says comes first: that is where the release is described in
+            # words for the people who install it.
+            if [[ "${GITHUB_REF_TYPE}" == "tag" && "$(git cat-file -t "refs/tags/${GITHUB_REF_NAME}" 2>/dev/null)" == "tag" ]]; then
+              git tag -l --format='%(contents)' "${GITHUB_REF_NAME}"
+              echo ""
+            fi
             if [[ -n "$PREV_TAG" ]]; then
               git log "${PREV_TAG}..HEAD" --pretty=format:"- %s (%h)" --no-merges
             else
