@@ -369,6 +369,28 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 						}
 					},
 				},
+				// A first connection waiting on its host key: the fingerprint and the way to confirm it.
+				core.Show{
+					When: func() bool { return itemFn().AskKey.Fingerprint != "" },
+					Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							Style: core.Style{Gap: Tokens.Space1, AlignItems: core.AlignStart},
+							Children: []core.Node{
+								core.Text{
+									TestID:      "inst-hostkey-fp-" + id,
+									ContentFunc: func() string { return itemFn().AskKey.Fingerprint },
+									StyleFunc: func() core.Style {
+										pal := a.paletteOf(cx)
+										return core.Style{Color: pal.Text, FontSize: Tokens.FontMonoMeta, FontFamily: core.FontMonospace}
+									},
+								},
+								quietAction("inst-hostkey-confirm-"+id, tr().HomeHostKeyConfirm(), iconShield, false, func() {
+									a.askHostKey(itemFn())
+								}),
+							},
+						}
+					},
+				},
 				// Error problem banner if present
 				core.Show{
 					When: func() bool { return itemFn().Problem != "" },

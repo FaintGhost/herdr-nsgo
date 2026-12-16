@@ -65,15 +65,26 @@ type InstanceSnapshot struct {
 	Online       bool
 	OnlineSince  time.Time // when this connection came up; zero when unknown
 	Problem      string
-	Address      string // the address the live connection uses, one of the host's
-	LatencyMS    int64
-	Machines     []MachineView
-	Templates    []Template
-	Terminals    []Terminal
+	// AskKey is the host key a first connection is waiting on: the machine answered with it, this
+	// device holds no fingerprint for the host, and the connection goes on once the person has
+	// confirmed it. Zero otherwise.
+	AskKey    HostKeyAsk
+	Address   string // the address the live connection uses, one of the host's
+	LatencyMS int64
+	Machines  []MachineView
+	Templates []Template
+	Terminals []Terminal
 	// Carries is the route choice for the machines this instance can serve, by CoreID: its own core
 	// directly, and each machine it relays. True where it is the chosen carrier, false where another
 	// route was chosen; a machine with no entry anywhere follows the old rule (direct first).
 	Carries map[string]bool
+}
+
+// HostKeyAsk is the host key of a machine whose first connection waits for the person's word.
+type HostKeyAsk struct {
+	Fingerprint string
+	KeyType     string
+	Address     string
 }
 
 // directSettle is how long a direct connection must stay up before it takes a terminal over from
@@ -807,6 +818,7 @@ type coreWorker struct {
 	// that only say the network is not there yet (see dialFailureIsQuiet).
 	quietFails int
 	problem    string
+	askKey     HostKeyAsk // see InstanceSnapshot.AskKey
 	latencyMS  int64
 	machines   []MachineView
 	templates  []Template
@@ -1096,6 +1108,7 @@ func (w *coreWorker) snapshot() InstanceSnapshot {
 		Online:       w.state == stateOnline,
 		OnlineSince:  onlineSince,
 		Problem:      problem,
+		AskKey:       w.askKey,
 		LatencyMS:    w.latencyMS,
 		Machines:     machines,
 		Templates:    templates,
@@ -1129,12 +1142,21 @@ func (w *coreWorker) run(ctx context.Context) {
 		}
 		if err != nil {
 			w.dialFailed(err)
-			if !w.sleepOrWake(ctx, backoffs[min(attempt, len(backoffs)-1)]) {
+			wait := backoffs[min(attempt, len(backoffs)-1)]
+			var ask *HostKeyUnknownError
+			if errors.As(err, &ask) {
+				// Nothing changes until the person confirms the key, which wakes the worker.
+				wait = hostKeyAskWait
+			}
+			if !w.sleepOrWake(ctx, wait) {
 				return
 			}
 			attempt++
 			continue
 		}
+		w.mu.Lock()
+		w.askKey = HostKeyAsk{}
+		w.mu.Unlock()
 
 		c := newClient(rw, w.pool.linkDeadAfter)
 		var initMu sync.Mutex
@@ -1352,8 +1374,9 @@ const startupQuietRetries = 3
 func dialFailureIsQuiet(err error) bool {
 	var re *RPCError
 	var mismatch *HostKeyMismatchError
+	var ask *HostKeyUnknownError
 	var exit *RemoteExitError
-	if errors.As(err, &re) || errors.As(err, &mismatch) || errors.As(err, &exit) {
+	if errors.As(err, &re) || errors.As(err, &mismatch) || errors.As(err, &ask) || errors.As(err, &exit) {
 		return false
 	}
 	if errors.Is(err, syscall.ECONNREFUSED) {
@@ -1368,9 +1391,19 @@ func dialFailureIsQuiet(err error) bool {
 	return true
 }
 
+// hostKeyAskWait is how long a worker whose host key waits for the person's word sleeps between
+// dials when nothing wakes it: the dial can only end the same way until they answer.
+const hostKeyAskWait = 10 * time.Minute
+
 // dialFailed records a failed dial.
 func (w *coreWorker) dialFailed(err error) {
+	var ask *HostKeyUnknownError
 	w.mu.Lock()
+	if errors.As(err, &ask) {
+		w.askKey = HostKeyAsk{Fingerprint: ask.Fingerprint, KeyType: ask.KeyType, Address: ask.Address}
+	} else {
+		w.askKey = HostKeyAsk{}
+	}
 	if w.onlineAt.IsZero() && dialFailureIsQuiet(err) {
 		w.quietFails++
 	} else {

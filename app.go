@@ -169,12 +169,15 @@ func toastDurationFor(kind toastKind, msg string) time.Duration {
 // App owns the multi-instance CorePool, secrets, TOFU store, preferences, LRU frame cache,
 // snippets, and reactive NSGo signals read by all 8 screens.
 type App struct {
-	cx        *core.Scope
-	secrets   SecretBackend
-	tofu      *TOFUStore
-	pool      *CorePool
-	cache     *FrameCache
-	snapshots *SnapshotStore
+	cx      *core.Scope
+	secrets SecretBackend
+	tofu    *TOFUStore
+	// hostKeyAsked is the host keys already asked about in this run, by instance and fingerprint
+	// (raiseHostKeyAsks). UI thread only.
+	hostKeyAsked map[string]bool
+	pool         *CorePool
+	cache        *FrameCache
+	snapshots    *SnapshotStore
 
 	// Primary v1.0 multi-instance signals
 	instances            *core.Signal[[]InstanceSnapshot]
@@ -510,6 +513,7 @@ func withColdStartCache(live, cached []InstanceSnapshot) (shown []InstanceSnapsh
 func (a *App) syncPoolToSignals() {
 	a.post(func() {
 		snaps := a.pool.Snapshots()
+		a.raiseHostKeyAsks(snaps)
 		agg := AggregateTerminals(snaps)
 		a.mu.Lock()
 		learned, changed := learnCoreIDs(a.hosts, snaps)
@@ -1127,6 +1131,72 @@ func (a *App) TestConnectionKey(ctx context.Context, h Host) (HelloResult, int64
 		return HelloResult{}, 0, seen(), err
 	}
 	return hello, time.Since(start).Milliseconds(), seen(), nil
+}
+
+// ConfirmHostKey records the person's word that fingerprint is instanceID's host key and connects.
+// It pins only the key the instance is waiting on right now: a key that has changed since the
+// person read it is asked about again.
+func (a *App) ConfirmHostKey(instanceID, fingerprint string) bool {
+	for _, s := range a.pool.Snapshots() {
+		if s.InstanceID != instanceID {
+			continue
+		}
+		if s.AskKey.Fingerprint == "" || s.AskKey.Fingerprint != fingerprint {
+			return false
+		}
+		a.tofu.Pin(TOFURecord{
+			HostID:      instanceID,
+			Address:     s.AskKey.Address,
+			Fingerprint: s.AskKey.Fingerprint,
+			KeyType:     s.AskKey.KeyType,
+			FirstSeenMS: time.Now().UnixMilli(),
+		})
+		a.pool.ReconnectInstance(instanceID)
+		return true
+	}
+	return false
+}
+
+// askHostKey shows the question a first connection waits on: is this fingerprint your machine's?
+// Yes pins it and connects; anything else leaves the machine waiting, with the question still on
+// its card.
+func (a *App) askHostKey(s InstanceSnapshot) {
+	if a.cx == nil || s.AskKey.Fingerprint == "" {
+		return
+	}
+	id, fp := s.InstanceID, s.AskKey.Fingerprint
+	a.cx.ShowAlert(core.AlertConfig{
+		Title:   tr().HomeHostKeyAskTitle(s.InstanceName),
+		Message: tr().HomeHostKeyAskMessage(fp, hostKeyFile(s.AskKey.KeyType)),
+		Actions: []core.AlertAction{
+			{Label: tr().HomeHostKeyTrust(), Role: core.AlertDefault},
+			{Label: tr().CommonCancel(), Role: core.AlertCancel},
+		},
+		Cancelable: true,
+	}, func(i int) {
+		if i == 0 {
+			a.ConfirmHostKey(id, fp)
+		}
+	})
+}
+
+// raiseHostKeyAsks asks about each host key the pool is waiting on, once per key in this run.
+// Runs on the UI thread.
+func (a *App) raiseHostKeyAsks(snaps []InstanceSnapshot) {
+	for _, s := range snaps {
+		if s.AskKey.Fingerprint == "" {
+			continue
+		}
+		key := s.InstanceID + "\x00" + s.AskKey.Fingerprint
+		if a.hostKeyAsked[key] {
+			continue
+		}
+		if a.hostKeyAsked == nil {
+			a.hostKeyAsked = make(map[string]bool)
+		}
+		a.hostKeyAsked[key] = true
+		a.askHostKey(s)
+	}
 }
 
 // Reconnect wakes all pool instances (or a specific one via ReconnectInstance).
@@ -2897,6 +2967,10 @@ func explain(err error) string {
 	var mismatch *HostKeyMismatchError
 	if errors.As(err, &mismatch) {
 		return mismatch.Error()
+	}
+	var ask *HostKeyUnknownError
+	if errors.As(err, &ask) {
+		return ask.Error()
 	}
 	var exit *RemoteExitError
 	if errors.As(err, &exit) {

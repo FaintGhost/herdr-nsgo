@@ -48,7 +48,12 @@ func (w *coreWorker) dialRace(ctx context.Context) (io.ReadWriteCloser, string, 
 			return nil, "", ctx.Err()
 		case d := <-results:
 			if d.err != nil {
-				lastErr = d.err
+				// An address that reached the machine and waits on its host key says more than
+				// one that did not answer.
+				var ask *HostKeyUnknownError
+				if lastErr == nil || !errors.As(lastErr, &ask) {
+					lastErr = d.err
+				}
 				continue
 			}
 			go drainDials(results, len(addrs)-i-1)

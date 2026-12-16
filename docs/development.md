@@ -81,7 +81,7 @@ npm run build   # tsc 把 src/*.ts 编译到 .out/，再由 build.mjs 生成 dis
 | 模块 | 文件 | 职责 |
 |---|---|---|
 | **协议与连接** | [`proto.go`](../proto.go) / [`framed.go`](../framed.go) / [`client.go`](../client.go) / [`transport.go`](../transport.go) | `herdr-core` RPC 类型、9 字节 LE `framed` 多路复用、分块文件上传与 SSH 拨号 |
-| **安全与配对** | [`secrets.go`](../secrets.go) / [`pairing.go`](../pairing.go) | 系统密钥库存储（没有密钥库时退到本机加密文件）、TOFU 主机指纹和密钥类型固定、`ed25519` 密钥生成 |
+| **安全与配对** | [`secrets.go`](../secrets.go) / [`pairing.go`](../pairing.go) | 系统密钥库存储（没有密钥库时退到本机加密文件）、主机指纹首次连接先确认再固定（连同密钥类型）、`ed25519` 密钥生成 |
 | **多实例与状态** | [`pool.go`](../pool.go) / [`app.go`](../app.go) / [`snapshot_store.go`](../snapshot_store.go) / [`approvals.go`](../approvals.go) | `CorePool` 并发管理、跨核去重、通知权限与提醒、安全审批白名单与本地快照 |
 | **对话与智能体** | [`chat_parser.go`](../chat_parser.go) / [`chat_session.go`](../chat_session.go) / [`chat_delivery.go`](../chat_delivery.go) / [`agent_catalog.go`](../agent_catalog.go) / [`syntax_highlight.go`](../syntax_highlight.go) | Claude / Codex / Gemini / Pi JSONL 解析、热预取与尾部追踪、队列/插队、模型与思考强度同步、语法高亮 |
 | **真实 VT 终端** | [`vt_screen.go`](../vt_screen.go) / [`vt_view.go`](../vt_view.go) / [`multiplexer.go`](../multiplexer.go) | 纯 Go VT100/Truecolor + OSC 7501 仿真器、Ghostty/Canvas 双后端与终端多路复用器 |

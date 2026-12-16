@@ -50,7 +50,7 @@ herdr-nsgo connects to herdr-core on each of your machines and turns **Claude Co
 
 - **Fast on a weak signal**: the remote side compresses before sending, and opening a Claude Code conversation takes one round trip (both need `python3` on the remote machine; without it the app connects the usual way). It reconnects by itself after a drop.
 - **Four themes**: each comes in light and dark and can follow the system. There are also four terminal color schemes and several monospace fonts.
-- **Secure connections**: connects over SSH. The app makes an ed25519 key and keeps it in the system keystore (on a system without one it falls back to an encrypted local file, and Settings says so). It remembers the host fingerprint on first connection, and a connection test shows the fingerprint so you can compare it.
+- **Secure connections**: connects over SSH. The app makes an ed25519 key and keeps it in the system keystore (on a system without one it falls back to an encrypted local file, and Settings says so). The first connection to a host shows its fingerprint and waits for you to confirm it before connecting and remembering it; a connection test shows the fingerprint too.
 - **Automatic updates**: the Android app checks for updates in the app. Packages are signature-checked, and your settings are kept.
 
 ## Get started

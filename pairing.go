@@ -95,6 +95,20 @@ func (e *HostKeyMismatchError) Error() string {
 	return tr().HomeHostKeyChanged(e.HostID, e.Expected, e.Got)
 }
 
+// HostKeyUnknownError ends a dial to a host this device holds no fingerprint for: nobody has typed
+// one in, read one through a relay or confirmed one. The connection waits until the person has
+// looked at Fingerprint and said it is their machine's (TOFUStore.Pin).
+type HostKeyUnknownError struct {
+	HostID      string
+	Address     string
+	Fingerprint string
+	KeyType     string
+}
+
+func (e *HostKeyUnknownError) Error() string {
+	return tr().HomeHostKeyAskProblem()
+}
+
 const tofuStorageKey = "herdr-nsgo.tofu.v1"
 
 // TOFUStore persists trusted SSH host SHA256 fingerprints.
@@ -103,6 +117,24 @@ type TOFUStore struct {
 	records map[string]TOFURecord
 	save    func(map[string]TOFURecord)
 	onEdit  func()
+	// askFirst makes a first connection stop with *HostKeyUnknownError instead of pinning whatever
+	// key answers. The app's own store asks; a throwaway copy (a connection test, which shows the
+	// key it saw) and a bare in-memory store do not.
+	askFirst bool
+}
+
+// AskFirst makes the store refuse an unknown host's key until someone pins it.
+func (s *TOFUStore) AskFirst() *TOFUStore {
+	s.mu.Lock()
+	s.askFirst = true
+	s.mu.Unlock()
+	return s
+}
+
+func (s *TOFUStore) asksFirst() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.askFirst
 }
 
 // NewMemoryTOFUStore returns an in-memory TOFUStore (useful for tests).
@@ -110,9 +142,10 @@ func NewMemoryTOFUStore() *TOFUStore {
 	return &TOFUStore{records: make(map[string]TOFURecord)}
 }
 
-// NewStorageTOFUStore loads and persists TOFU fingerprints in NSGo's core.Storage.
+// NewStorageTOFUStore loads and persists TOFU fingerprints in NSGo's core.Storage. A host it holds
+// no fingerprint for is asked about first (AskFirst).
 func NewStorageTOFUStore(cx *core.Scope) *TOFUStore {
-	s := NewMemoryTOFUStore()
+	s := NewMemoryTOFUStore().AskFirst()
 	if cx == nil {
 		return s
 	}
@@ -229,9 +262,11 @@ func pinnedListed(pinned, fp string) bool {
 	return false
 }
 
-// NewTOFUCallback returns an ssh.HostKeyCallback enforcing silent first-connect TOFU,
-// strict pre-pin verification when pinnedFP is provided (typed in, or read through a relay), and hard-block
-// with *HostKeyMismatchError whenever a host's fingerprint changes.
+// NewTOFUCallback returns an ssh.HostKeyCallback that accepts a host's pinned key, hard-blocks
+// with *HostKeyMismatchError whenever the fingerprint differs from the pinned one or from pinnedFP
+// (typed in, or read through a relay), and pins a first key that matches pinnedFP. A first key
+// with nothing to compare against is pinned silently only by a store that does not ask first;
+// the app's store ends the dial with *HostKeyUnknownError so the person confirms it.
 func NewTOFUCallback(store *TOFUStore, hostID, pinnedFP string) ssh.HostKeyCallback {
 	if store == nil {
 		store = NewMemoryTOFUStore()
@@ -265,6 +300,9 @@ func NewTOFUCallback(store *TOFUStore, hostID, pinnedFP string) ssh.HostKeyCallb
 				Expected: pinnedFP,
 				Got:      gotFP,
 			}
+		}
+		if pinnedFP == "" && store.asksFirst() {
+			return &HostKeyUnknownError{HostID: keyID, Address: hostname, Fingerprint: gotFP, KeyType: key.Type()}
 		}
 		store.Pin(TOFURecord{
 			HostID:      keyID,
