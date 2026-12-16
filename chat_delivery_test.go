@@ -119,7 +119,7 @@ while not b.endswith(b'\x1b\r'): b+=os.read(0,4096)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if err = client.submitChat(ctx, term.Address, "一\n二", "pi", chatQueue); err != nil {
+	if err = submitChat(ctx, client, term.Address, "一\n二", "pi", chatQueue); err != nil {
 		t.Fatal(err)
 	}
 	for {

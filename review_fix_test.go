@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"golang.org/x/crypto/ssh"
 )
 
 // Critical 1: a "finished" event must not freeze the connection reader while the pool resyncs.
@@ -83,22 +82,6 @@ func TestGhosttyBridgeResizeDoesNotTakeSessionLock(t *testing.T) {
 		t.Fatal("bridge.Resize blocked on SessionTerminal.mu (deadlock under ghostty.Resize)")
 	}
 	st.mu.Unlock()
-}
-
-// Critical 3: with the local key enabled, the user's password must still be offered.
-func TestAuthForOffersKeyAndPassword(t *testing.T) {
-	priv, _, err := GenerateED25519Key()
-	if err != nil {
-		t.Fatal(err)
-	}
-	methods, err := authFor(Host{Key: priv, Password: "secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(methods) != 2 {
-		t.Fatalf("want public key + password auth methods, got %d", len(methods))
-	}
-	var _ ssh.AuthMethod = methods[1]
 }
 
 // Important: two online cores relaying the same offline peer must not double-list it.

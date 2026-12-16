@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/json"
 	"encoding/pem"
 	"net"
 	"sort"
@@ -11,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/core"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -92,7 +90,7 @@ type HostKeyMismatchError struct {
 }
 
 func (e *HostKeyMismatchError) Error() string {
-	return tr().HomeHostKeyChanged(e.HostID, e.Expected, e.Got)
+	return Words.HostKeyChanged(e.HostID, e.Expected, e.Got)
 }
 
 // HostKeyUnknownError ends a dial to a host this device holds no fingerprint for: nobody has typed
@@ -106,10 +104,8 @@ type HostKeyUnknownError struct {
 }
 
 func (e *HostKeyUnknownError) Error() string {
-	return tr().HomeHostKeyAskProblem()
+	return Words.HostKeyUnknown()
 }
-
-const tofuStorageKey = "herdr-nsgo.tofu.v1"
 
 // TOFUStore persists trusted SSH host SHA256 fingerprints.
 type TOFUStore struct {
@@ -142,32 +138,15 @@ func NewMemoryTOFUStore() *TOFUStore {
 	return &TOFUStore{records: make(map[string]TOFURecord)}
 }
 
-// NewStorageTOFUStore loads and persists TOFU fingerprints in NSGo's core.Storage. A host it holds
-// no fingerprint for is asked about first (AskFirst).
-func NewStorageTOFUStore(cx *core.Scope) *TOFUStore {
+// NewSavedTOFUStore returns a store that starts with records and hands save every record, keyed by
+// host, after each change. save runs on whichever goroutine pinned or revoked, the SSH handshake's
+// among them. A host the store holds no fingerprint for is asked about first (AskFirst).
+func NewSavedTOFUStore(records []TOFURecord, save func(map[string]TOFURecord)) *TOFUStore {
 	s := NewMemoryTOFUStore().AskFirst()
-	if cx == nil {
-		return s
+	for _, rec := range records {
+		s.records[rec.HostID] = rec
 	}
-	if raw, ok := cx.Storage().GetItem(tofuStorageKey); ok && raw != "" {
-		var list []TOFURecord
-		if json.Unmarshal([]byte(raw), &list) == nil {
-			for _, rec := range list {
-				s.records[rec.HostID] = rec
-			}
-		}
-	}
-	s.save = func(m map[string]TOFURecord) {
-		list := make([]TOFURecord, 0, len(m))
-		for _, rec := range m {
-			list = append(list, rec)
-		}
-		sort.Slice(list, func(i, j int) bool { return list[i].HostID < list[j].HostID })
-		if raw, err := json.Marshal(list); err == nil {
-			// Pins arrive on the SSH handshake goroutine; storage belongs to the UI thread.
-			cx.Post(func() { cx.Storage().SetItem(tofuStorageKey, string(raw)) })
-		}
-	}
+	s.save = save
 	return s
 }
 

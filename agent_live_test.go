@@ -156,7 +156,7 @@ trust_level = "trusted"
 	}
 	paths := uploadTestPhotos(t, ctx, c, addr, allow)
 	const prompt = "核对附件-731"
-	native, err := c.submitChatImages(ctx, addr, paths, prompt, "codex", chatNormal)
+	native, err := submitChatImages(ctx, c, addr, paths, prompt, "codex", chatNormal)
 	if err != nil || !native {
 		t.Fatalf("attachment %t %v\n%s", native, err, screen())
 	}

@@ -289,7 +289,7 @@ func TestFailureCarriesRemediation(t *testing.T) {
 	for _, kind := range []string{"not_found", "machine_unknown", "finished", "blocked", "unavailable"} {
 		e := &RPCError{Message: "x"}
 		e.Data.Kind = kind
-		got := e.Remediation()
+		got := rpcRemediation(e)
 		if got == "" || got == "x" {
 			t.Errorf("%s: remediation %q does not name a repair", kind, got)
 		}

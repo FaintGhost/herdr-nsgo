@@ -149,9 +149,9 @@ func submitChatFiles(client *Client, addr, prompt, kind string, mode chatSubmitM
 	defer cancel()
 	text := message.String()
 	if len(paths) == 0 {
-		return text, 0, client.submitChat(ctx, addr, text, kind, mode)
+		return text, 0, submitChat(ctx, client, addr, text, kind, mode)
 	}
-	native, err := client.submitChatImages(ctx, addr, paths, text, kind, mode)
+	native, err := submitChatImages(ctx, client, addr, paths, text, kind, mode)
 	if err != nil {
 		return "", 0, err
 	}

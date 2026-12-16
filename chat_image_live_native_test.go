@@ -108,7 +108,7 @@ func TestLiveNativeImageE2E(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			native, err := c.submitChatImage(ctx, addr, put.Path, prompt, kind, chatNormal)
+			native, err := submitChatImage(ctx, c, addr, put.Path, prompt, kind, chatNormal)
 			if err != nil {
 				t.Fatal(err)
 			}

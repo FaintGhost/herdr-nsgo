@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"strconv"
+	"net"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -40,43 +40,6 @@ func (e *RPCError) Error() string {
 
 // Kind is the stable failure name, or "" when the core sent none.
 func (e *RPCError) Kind() string { return e.Data.Kind }
-
-// Remediation is the "how to fix it" line a person reads under the failure.
-// Every kind names the repair, never the symptom alone.
-func (e *RPCError) Remediation() string {
-	switch e.Data.Kind {
-	case "not_found":
-		return tr().AppRpcNotFound()
-	case "machine_unknown":
-		return tr().AppRpcMachineUnknown()
-	case "finished":
-		return tr().AppRpcFinished()
-	case "blocked":
-		return tr().AppRpcBlocked()
-	case "status_mismatch":
-		return tr().AppRpcStatusMismatch()
-	case "unavailable":
-		return tr().AppRpcUnavailable()
-	case "config":
-		return tr().AppRpcConfig()
-	case "needs_target":
-		return tr().AppRpcNeedsTarget()
-	case "needs_framed":
-		return tr().AppRpcNeedsFramed()
-	case "name_taken":
-		return tr().AppRpcNameTaken()
-	case "spawn_failed":
-		return tr().AppRpcSpawnFailed()
-	case "invalid_params":
-		return tr().AppRpcInvalidParams()
-	case "cancelled":
-		return tr().AppRpcCancelled()
-	}
-	if e.Message != "" {
-		return tr().AppRpcGeneric(e.Method, strconv.Itoa(e.Code), e.Error())
-	}
-	return tr().AppRpcRetry()
-}
 
 // Client speaks JSON-RPC 2.0 with a core: newline-delimited before hello,
 // and optionally 9-byte LE binary framed after HelloFramed.
@@ -863,4 +826,13 @@ func (c *Client) Ping(d time.Duration) bool {
 	}
 	var re *RPCError
 	return errors.As(err, &re)
+}
+
+// PreviewDialer returns a dialer that opens connections from the core's own host (over SSH, through
+// the same session), or nil when the link cannot forward.
+func (c *Client) PreviewDialer() func(ctx context.Context, network, addr string) (net.Conn, error) {
+	if link, ok := c.rw.(*conn); ok {
+		return link.dialPreview
+	}
+	return nil
 }

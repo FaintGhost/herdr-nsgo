@@ -105,7 +105,7 @@ func exercisePiDelivery(t *testing.T, mode string) {
 		}
 		return n
 	}
-	if err := client.submitChat(ctx, addr, follow, "pi", submit); err != nil {
+	if err := submitChat(ctx, client, addr, follow, "pi", submit); err != nil {
 		t.Fatal(err)
 	}
 	// A byte reader would miss a paste sitting unsubmitted in the editor.
@@ -115,7 +115,7 @@ func exercisePiDelivery(t *testing.T, mode string) {
 	case <-time.After(450 * time.Millisecond):
 	}
 	if mode == "promote" {
-		if err := client.steerQueuedChat(ctx, addr, follow); err != nil {
+		if err := steerQueuedChat(ctx, client, addr, follow); err != nil {
 			t.Fatal(err)
 		}
 	}

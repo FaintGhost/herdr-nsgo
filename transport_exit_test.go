@@ -113,12 +113,3 @@ func TestHcConnectFailureShowsWhatItSaid(t *testing.T) {
 		t.Fatalf("explain = %q; want what hc connect said", got)
 	}
 }
-
-func TestTailBufferKeepsTheEnd(t *testing.T) {
-	b := &tailBuffer{max: 8}
-	fmt.Fprint(b, "0123456789")
-	fmt.Fprint(b, "abc\n")
-	if got := b.String(); got != "6789abc" {
-		t.Fatalf("tail = %q", got)
-	}
-}

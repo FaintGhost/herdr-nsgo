@@ -60,7 +60,7 @@ func TestDeliveryPiKeyProtocol(t *testing.T) {
 			if _, err := client.HelloFramed(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			err := client.submitChat(t.Context(), "t1", "follow", "pi", tc.mode)
+			err := submitChat(t.Context(), client, "t1", "follow", "pi", tc.mode)
 			if (err != nil) != (tc.draft != "") {
 				t.Fatalf("unexpected submission result %v", err)
 			}

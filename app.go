@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -2055,7 +2056,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 		// hc can hold a send while the terminal has an unfinished draft (60s by default).
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
-		err := c.submitChat(ctx, effAddr, text, kind, mode)
+		err := submitChat(ctx, c, effAddr, text, kind, mode)
 		if err != nil {
 			a.notifyToastWithKind(chatSendError(err), toastError)
 		}
@@ -2893,7 +2894,7 @@ func (a *App) SteerQueuedChat(key TermKey, text string, onDone func(error)) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		err := c.steerQueuedChat(ctx, effAddr, text)
+		err := steerQueuedChat(ctx, c, effAddr, text)
 		a.endChatSending(key)
 		onDone(err)
 	}()
@@ -2972,7 +2973,7 @@ func (a *App) DeleteSnippet(id string) {
 func explain(err error) string {
 	var re *RPCError
 	if errors.As(err, &re) {
-		return re.Remediation()
+		return rpcRemediation(re)
 	}
 	var mismatch *HostKeyMismatchError
 	if errors.As(err, &mismatch) {
@@ -3022,4 +3023,41 @@ func explain(err error) string {
 		return tr().AppErrTimeout()
 	}
 	return tr().AppErrFallback(msg)
+}
+
+// rpcRemediation is the "how to fix it" line a person reads under the failure.
+// Every kind names the repair, never the symptom alone.
+func rpcRemediation(e *RPCError) string {
+	switch e.Data.Kind {
+	case "not_found":
+		return tr().AppRpcNotFound()
+	case "machine_unknown":
+		return tr().AppRpcMachineUnknown()
+	case "finished":
+		return tr().AppRpcFinished()
+	case "blocked":
+		return tr().AppRpcBlocked()
+	case "status_mismatch":
+		return tr().AppRpcStatusMismatch()
+	case "unavailable":
+		return tr().AppRpcUnavailable()
+	case "config":
+		return tr().AppRpcConfig()
+	case "needs_target":
+		return tr().AppRpcNeedsTarget()
+	case "needs_framed":
+		return tr().AppRpcNeedsFramed()
+	case "name_taken":
+		return tr().AppRpcNameTaken()
+	case "spawn_failed":
+		return tr().AppRpcSpawnFailed()
+	case "invalid_params":
+		return tr().AppRpcInvalidParams()
+	case "cancelled":
+		return tr().AppRpcCancelled()
+	}
+	if e.Message != "" {
+		return tr().AppRpcGeneric(e.Method, strconv.Itoa(e.Code), e.Error())
+	}
+	return tr().AppRpcRetry()
 }

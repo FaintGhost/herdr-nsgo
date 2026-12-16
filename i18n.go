@@ -64,3 +64,13 @@ func tr() locales.Messages {
 	}
 	return locales.In(l)
 }
+
+// The connection layer's errors speak through the catalog (see Words).
+func init() {
+	Words = ErrorWords{
+		HostKeyChanged: func(host, expected, got string) string { return tr().HomeHostKeyChanged(host, expected, got) },
+		HostKeyUnknown: func() string { return tr().HomeHostKeyAskProblem() },
+		KeyUnreadable:  func(err string) string { return tr().AppKeyUnreadable(err) },
+		NoCredentials:  func() string { return tr().AppNoCredentials() },
+	}
+}

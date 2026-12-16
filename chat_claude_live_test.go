@@ -122,7 +122,7 @@ data: {"type":"message_stop"}
 		}
 	}
 	paths := uploadTestPhotos(t, ctx, c, addr, true)
-	if native, err := c.submitChatImages(ctx, addr, paths, prompt, "claude", chatNormal); err != nil || !native {
+	if native, err := submitChatImages(ctx, c, addr, paths, prompt, "claude", chatNormal); err != nil || !native {
 		t.Fatal(native, err, screen())
 	}
 	select {

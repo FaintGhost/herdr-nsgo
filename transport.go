@@ -294,7 +294,7 @@ func authFor(h Host) ([]ssh.AuthMethod, error) {
 		signer, err := ssh.ParsePrivateKey([]byte(normalizeKey(key)))
 		if err != nil {
 			if h.Password == "" || !h.UseLocalKey {
-				return nil, errors.New(tr().AppKeyUnreadable(fmt.Sprint(err)))
+				return nil, &KeyUnreadableError{Err: err}
 			}
 		} else {
 			methods = append(methods, ssh.PublicKeys(signer))
@@ -304,7 +304,7 @@ func authFor(h Host) ([]ssh.AuthMethod, error) {
 		methods = append(methods, ssh.Password(h.Password))
 	}
 	if len(methods) == 0 {
-		return nil, errors.New(tr().AppNoCredentials())
+		return nil, &NoCredentialsError{}
 	}
 	return methods, nil
 }

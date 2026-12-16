@@ -128,7 +128,7 @@ func TestSubmitChatImagesMissingSecond(t *testing.T) {
 	nativeImageWait = 250 * time.Millisecond
 	t.Cleanup(func() { nativeImageWait = prev })
 	c, typed := fakeImageCore(t, "[Image #1]")
-	if _, err := c.submitChatImages(t.Context(), "t1", []string{"/tmp/1.png", "/tmp/2.png"}, "对比", "claude", chatNormal); err == nil {
+	if _, err := submitChatImages(t.Context(), c, "t1", []string{"/tmp/1.png", "/tmp/2.png"}, "对比", "claude", chatNormal); err == nil {
 		t.Fatal("missing second image must prevent submission")
 	}
 	got := waitTyped(t, typed, 2)

@@ -11,9 +11,6 @@ import (
 	"unicode"
 )
 
-const muxKindLabel = "nsgo.mux"
-const muxNameLabel = "nsgo.mux.session"
-
 type muxSession struct {
 	name, target string
 	resumable    bool
@@ -214,5 +211,3 @@ func muxShortcuts(kind string) []muxShortcut {
 	}
 	return nil
 }
-
-func supportedMux(kind string) bool { return slices.Contains([]string{"tmux", "zellij"}, kind) }

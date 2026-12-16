@@ -88,7 +88,7 @@ func (p desktopPane) contains(addr string) bool {
 	return false
 }
 
-func (c *Client) desktopHasPane(ctx context.Context, addr string) (bool, error) {
+func desktopHasPane(ctx context.Context, c *Client, addr string) (bool, error) {
 	machine, local := SplitMachineAddr(addr)
 	params := map[string]string{"name": "herdr-app"}
 	if machine != "" {
@@ -138,7 +138,7 @@ func (a *App) addToDesktop(ctx context.Context, target AggregatedTerminal) (bool
 		return false, err
 	}
 	if t.Labels[desktopSpaceLabel] == "" {
-		exists, err := c.desktopHasPane(ctx, key.Addr)
+		exists, err := desktopHasPane(ctx, c, key.Addr)
 		if err != nil || exists {
 			return false, err
 		}

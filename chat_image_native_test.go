@@ -111,7 +111,7 @@ func TestSubmitChatImageStartup(t *testing.T) {
 		term.Argv = []string{"codex"}
 		return term
 	})
-	if _, err := c.submitChatImage(t.Context(), "t1", "/tmp/probe.png", "text", "codex", chatNormal); err == nil || len(typed()) != 0 {
+	if _, err := submitChatImage(t.Context(), c, "t1", "/tmp/probe.png", "text", "codex", chatNormal); err == nil || len(typed()) != 0 {
 		t.Fatal("typed into the startup screen")
 	}
 }
@@ -123,7 +123,7 @@ func TestSubmitChatImageChangedDialog(t *testing.T) {
 		}
 		return term
 	})
-	_, err := c.submitChatImage(t.Context(), "t1", "/tmp/probe.png", "text", "claude", chatNormal)
+	_, err := submitChatImage(t.Context(), c, "t1", "/tmp/probe.png", "text", "claude", chatNormal)
 	if _, e := c.Get(t.Context(), "t1"); e != nil {
 		t.Fatal(e)
 	}
@@ -147,7 +147,7 @@ func TestSubmitChatImagePastesPathThenText(t *testing.T) {
 	c, typed := fakeImageCore(t, "[Image #1]")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	native, err := c.submitChatImage(ctx, "t1", "/tmp/shot.png", "这是什么报错", "claude", chatNormal)
+	native, err := submitChatImage(ctx, c, "t1", "/tmp/shot.png", "这是什么报错", "claude", chatNormal)
 	if err != nil || !native {
 		t.Fatalf("native=%v err=%v", native, err)
 	}
@@ -166,7 +166,7 @@ func TestSubmitChatImageFallsBackToPathText(t *testing.T) {
 	c, typed := fakeImageCore(t, "/tmp/shot.png")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	native, err := c.submitChatImage(ctx, "t1", "/tmp/shot.png", "", "claude", chatNormal)
+	native, err := submitChatImage(ctx, c, "t1", "/tmp/shot.png", "", "claude", chatNormal)
 	if err != nil || native {
 		t.Fatalf("native=%v err=%v", native, err)
 	}
@@ -198,7 +198,7 @@ func TestSubmitChatImageStopsWhenInputWentElsewhere(t *testing.T) {
 	c, typed := fakeImageCore(t, "Hooks need review · enter confirm · esc skip")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	if _, err := c.submitChatImage(ctx, "t1", "/tmp/shot.png", "看看", "claude", chatNormal); err == nil {
+	if _, err := submitChatImage(ctx, c, "t1", "/tmp/shot.png", "看看", "claude", chatNormal); err == nil {
 		t.Fatal("expected an error when the pasted image is nowhere on screen")
 	}
 	time.Sleep(100 * time.Millisecond)
