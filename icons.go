@@ -22,7 +22,8 @@ var (
 	iconSend     = lucide.ArrowUp()
 	iconRefresh  = lucide.RefreshCw()
 	iconQuote    = lucide.CornerUpLeft()
-	iconSubagent = lucide.GitBranch()
+	// iconChildTerm marks terminals a session opened through herdr (hc run), not its subagents.
+	iconChildTerm = lucide.SquareTerminal()
 	iconClose    = lucide.X()
 	iconChevronR = lucide.ChevronRight()
 	iconChevronU = lucide.ChevronUp()

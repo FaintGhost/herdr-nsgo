@@ -68,6 +68,9 @@ type ChatToolCall struct {
 	// AgentID is the subagent a Claude Code Agent call started, whose transcript is
 	// <session>/subagents/agent-<AgentID>.jsonl.
 	AgentID string `json:"agent_id,omitempty"`
+	// Kind is what the call does (chat_tool_kind.go); Sub is the hc subcommand of a herdr call.
+	Kind string `json:"kind,omitempty"`
+	Sub  string `json:"sub,omitempty"`
 }
 
 // HasDiff reports whether this tool call carries a structured file modification diff.
@@ -524,6 +527,11 @@ func buildToolCall(id, name string, rawArgs any) ChatToolCall {
 	}
 	if isQuestionToolName(name) {
 		tc.RawInput = encodeQuestionRawInput(rawArgs)
+	}
+	kind, sub, target := classifyTool(name, rawArgs)
+	tc.Kind, tc.Sub = kind, sub
+	if target != "" {
+		tc.Target = target
 	}
 	return tc
 }
@@ -1114,7 +1122,12 @@ var stepKinds = []struct {
 	{"read", "读取了 %d 个文件"},
 	{"search", "搜索了 %d 次"},
 	{"web", "查阅了 %d 个网页"},
+	{"background", "开了 %d 个后台命令"},
+	{"monitor", "监视了 %d 处输出"},
 	{"agent", "运行了 %d 个子 agent"},
+	{"herdr", "操作了 %d 次子终端"},
+	{"bgread", "看了 %d 次后台输出"},
+	{"bgstop", "停了 %d 个后台命令"},
 	{"other", "其他 %d 步"},
 }
 
@@ -1152,7 +1165,7 @@ func workingSubagents(items []ChatTurnItem) int {
 	n := 0
 	for _, it := range items[start:] {
 		for _, tc := range it.Tools {
-			if stepKind(tc.Name) == "agent" && !tc.HasResult && tc.Output == "" {
+			if stepKindOf(tc) == toolKindAgent && !tc.HasResult && tc.Output == "" {
 				n++
 			}
 		}
@@ -1165,7 +1178,7 @@ func workingSubagents(items []ChatTurnItem) int {
 func stepSummary(tools []ChatToolCall) string {
 	counts := map[string]int{}
 	for _, tc := range tools {
-		counts[stepKind(tc.Name)]++
+		counts[stepKindOf(tc)]++
 	}
 	var parts []string
 	for _, k := range stepKinds {

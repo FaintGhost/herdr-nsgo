@@ -253,7 +253,7 @@ func stateColor(pal Palette, state string) (fg, soft core.Color, label string) {
 	case "working":
 		return pal.Running, pal.RunningSoft, "运行中"
 	case "done":
-		return pal.Running, pal.RunningSoft, "已完成"
+		return pal.TextSecondary, pal.SurfaceRaised, "已完成"
 	case "live":
 		return pal.TextMuted, pal.SurfaceRaised, "在线"
 	case "idle":
@@ -277,6 +277,19 @@ func stateDotColor(pal Palette, state string) core.Color {
 	default:
 		return pal.Fill
 	}
+}
+
+// withStateDot paints a status dot: filled for a live state, a ring for a finished turn, so a
+// session that is still running and one that has finished never look the same.
+func withStateDot(st core.Style, pal Palette, state string) core.Style {
+	if state == "done" {
+		st.Background = core.Transparent
+		st.BorderWidth = 1.5
+		st.BorderColor = pal.Running
+		return st
+	}
+	st.Background = stateDotColor(pal, state)
+	return st
 }
 
 // StatusBadge renders a quiet semantic status label for terminal state.
@@ -676,14 +689,13 @@ func SessionRowWithDivider(cx *core.Scope, a *App, itemFn func() AggregatedTermi
 			core.View{
 				StyleFunc: func() core.Style {
 					pal := a.paletteOf(cx)
-					return core.Style{
+					return withStateDot(core.Style{
 						Width:        core.Pt(8),
 						Height:       core.Pt(8),
 						CornerRadius: 4,
 						Margin:       core.Edges{Top: 6},
 						FlexShrink:   core.NoShrink,
-						Background:   stateDotColor(pal, itemFn().Terminal.StateWord()),
-					}
+					}, pal, itemFn().Terminal.StateWord())
 				},
 			},
 			core.View{
@@ -735,7 +747,8 @@ func SessionRowWithDivider(cx *core.Scope, a *App, itemFn func() AggregatedTermi
 								ContentFunc: func() string {
 									it := itemFn()
 									st := it.Terminal.StateWord()
-									if st == "blocked" || st == "error" || st == "finished" {
+									// An agent says what it is doing; a shell only says what it is.
+									if st == "blocked" || st == "error" || st == "finished" || st == "working" || st == "done" || st == "idle" && IsAgentTerminal(it.Terminal) {
 										_, _, lbl := stateColor(a.paletteOf(cx), st)
 										return lbl
 									}
@@ -932,13 +945,12 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 							core.View{
 								StyleFunc: func() core.Style {
 									pal := a.paletteOf(cx)
-									return core.Style{
+									return withStateDot(core.Style{
 										Width:        core.Pt(8),
 										Height:       core.Pt(8),
 										CornerRadius: 4,
 										FlexShrink:   core.NoShrink,
-										Background:   stateDotColor(pal, itemFn().Terminal.StateWord()),
-									}
+									}, pal, itemFn().Terminal.StateWord())
 								},
 							},
 							HarnessBrandIcon(cx, a, func() Terminal { return itemFn().Terminal }, "", 15),
