@@ -279,6 +279,8 @@ agentMissAmbiguousMany:
   message: "This folder has {n} {name} sessions and it's unclear which one this is, so the terminal is shown. Send a message in this pane to identify it."
   placeholders:
     n: {type: int}
+sessionPickTitle: "Which {name} session is this pane?"
+sessionPickBody: "This folder has several {name} sessions. Pick one and it will be remembered."
 agentMissAmbiguous: "Can't tell which {name} session this pane is, so the terminal is shown"
 agentMissNotStarted: "No {name} transcript found for this pane yet, so the terminal is shown"
 agentOutputClipped: "… [output too long, clipped] …"
@@ -943,6 +945,9 @@ appNoCredentials: "No credentials: enter a password, or use this device's SSH ke
 
 # --- follow-ups after the groups ---
 sessionImageMarker: "[Image]"
+sessionImageOpen: "View image"
+sessionImageClose: "Close image"
+sessionImageFailed: "Couldn't load the image"
 appSnippetContinueLabel: "Finish the remaining steps"
 appSnippetContinueText: "Finish the remaining steps, run the tests, then report the results."
 appSnippetTestsLabel: "Run tests"

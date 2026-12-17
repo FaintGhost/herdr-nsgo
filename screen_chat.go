@@ -505,8 +505,23 @@ func RenderChatSessionWithCallbacks(
 									return ui.Skeleton{TestID: "chat-history-skeleton", Label: tr().SessionSyncingTranscript(), Lines: 3, Style: core.Style{Padding: core.All(Tokens.Space3)}}
 								},
 							},
+							// Several sessions in the pane's folder and nothing to tell which is its own: ask.
 							core.Show{
-								When: func() bool { return chatCtrl.Source() != SourceLoading && chatCtrl.itemCount() == 0 },
+								When: func() bool {
+									return chatCtrl.Source() != SourceLoading && chatCtrl.itemCount() == 0 && len(chatCtrl.SessionChoices()) > 0
+								},
+								Then: func(cx *core.Scope) core.Node {
+									name := harnessDisplayName(DetectHarnessKind(termFn().Terminal))
+									if name == "" {
+										name = "agent"
+									}
+									return SessionPickerCard(cx, a, name, chatCtrl.SessionChoices(), chatCtrl.PickSession, onSwitchToVT)
+								},
+							},
+							core.Show{
+								When: func() bool {
+									return chatCtrl.Source() != SourceLoading && chatCtrl.itemCount() == 0 && len(chatCtrl.SessionChoices()) == 0
+								},
 								Then: func(cx *core.Scope) core.Node {
 									// The title says which of three cases this is: an agent with nothing said yet,
 									// a shell (which never keeps a conversation), or an agent whose transcript
@@ -704,6 +719,8 @@ func RenderChatSessionWithCallbacks(
 					}
 				},
 			},
+			// A picture from the conversation, full screen.
+			renderChatImageViewer(cx, a, chatCtrl),
 			// Swipe-dismissable Fullscreen Diff Sheet (official NSGo ui/diff + ui.Sheet)
 			core.Presence{
 				When: func() bool { return diffSheet.Get() != nil },
@@ -1084,6 +1101,20 @@ func userTextShown(t string) string {
 	return t
 }
 
+// userBubbleText is what a sent message's bubble says: its text without the lines that only
+// pointed the agent at the pictures shown above it.
+func userBubbleText(it ChatTurnItem) string {
+	if len(it.Images) > 0 {
+		return userTextShown(userTextBesideImages(it.Text))
+	}
+	return userTextShown(it.Text)
+}
+
+// userBubbleVisible is false for a message that was only pictures: the thumbnails stand alone.
+func userBubbleVisible(it ChatTurnItem) bool {
+	return len(it.Images) == 0 || userBubbleText(it) != "" || userBubbleHeader(it) != "" || it.Optimistic
+}
+
 func chatItemMatchesQuery(it ChatTurnItem, q string) bool {
 	if strings.Contains(strings.ToLower(it.Text), q) || strings.Contains(strings.ToLower(userBubbleHeader(it)), q) {
 		return true
@@ -1121,81 +1152,85 @@ func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionControlle
 				// shrink to its text, Android measured long messages wider than the phone and clipped them.
 				Style: core.Style{Width: core.Pct(100), Padding: core.Edges{Left: 32}, AlignItems: core.AlignEnd, Gap: core.Points(4), Animated: arrive},
 				Children: []core.Node{
-					core.View{
-						TestID:      "chat-user-bubble-" + it0.ID,
-						Selectable:  !pickTextByLongPress,
-						OnLongPress: func(core.PressEvent) { a.openTextPick(cx, tr().SessionSelectText(), itemFn().Text, false) },
-						Style:       core.Style{Animated: arriveScale},
-						StyleFunc: func() core.Style {
-							pal := a.paletteOf(cx)
-							return core.Style{
-								FlexShrink:   core.Shrink(1),
-								MinWidth:     core.Pt(0),
-								MaxWidth:     core.Pt(540),
-								Background:   pal.SurfaceRaised,
-								BorderWidth:  1,
-								BorderColor:  pal.Border,
-								CornerRadius: 16,
-								Padding:      core.Symmetric(core.Points(10), core.Points(14)),
-								Gap:          core.Points(4),
-							}
-						},
-						Children: []core.Node{
-							core.Show{
-								When: func() bool { return userBubbleHeader(itemFn()) != "" },
-								Then: func(cx *core.Scope) core.Node {
-									return core.Text{
-										TestID:      "chat-user-header-" + it0.ID,
-										MaxLines:    1,
-										Selectable:  core.SelectableOff,
-										ContentFunc: func() string { return userBubbleHeader(itemFn()) },
-										StyleFunc: func() core.Style {
-											pal := a.paletteOf(cx)
-											return core.Style{
-												Color:      pal.TextMuted,
-												FontSize:   Tokens.FontMonoMeta,
-												FontWeight: core.FontWeightMedium,
-												FontFamily: core.FontMonospace,
-											}
-										},
-									}
+					// Pictures sent with the message sit above its text; a tap opens one full screen.
+					renderChatImageStrip(cx, a, chatCtrl, "chat-user-images-"+it0.ID, func() []ChatImage { return itemFn().Images }, core.AlignEnd),
+					core.Show{When: func() bool { return userBubbleVisible(itemFn()) }, Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							TestID:      "chat-user-bubble-" + it0.ID,
+							Selectable:  !pickTextByLongPress,
+							OnLongPress: func(core.PressEvent) { a.openTextPick(cx, tr().SessionSelectText(), userBubbleText(itemFn()), false) },
+							Style:       core.Style{Animated: arriveScale},
+							StyleFunc: func() core.Style {
+								pal := a.paletteOf(cx)
+								return core.Style{
+									FlexShrink:   core.Shrink(1),
+									MinWidth:     core.Pt(0),
+									MaxWidth:     core.Pt(540),
+									Background:   pal.SurfaceRaised,
+									BorderWidth:  1,
+									BorderColor:  pal.Border,
+									CornerRadius: 16,
+									Padding:      core.Symmetric(core.Points(10), core.Points(14)),
+									Gap:          core.Points(4),
+								}
+							},
+							Children: []core.Node{
+								core.Show{
+									When: func() bool { return userBubbleHeader(itemFn()) != "" },
+									Then: func(cx *core.Scope) core.Node {
+										return core.Text{
+											TestID:      "chat-user-header-" + it0.ID,
+											MaxLines:    1,
+											Selectable:  core.SelectableOff,
+											ContentFunc: func() string { return userBubbleHeader(itemFn()) },
+											StyleFunc: func() core.Style {
+												pal := a.paletteOf(cx)
+												return core.Style{
+													Color:      pal.TextMuted,
+													FontSize:   Tokens.FontMonoMeta,
+													FontWeight: core.FontWeightMedium,
+													FontFamily: core.FontMonospace,
+												}
+											},
+										}
+									},
+								},
+								core.Text{
+									Selectable:  chatSelectable(),
+									ContentFunc: func() string { return userBubbleText(itemFn()) },
+									StyleFunc: func() core.Style {
+										pal := a.paletteOf(cx)
+										fs := a.BodyFontSize()
+										return core.Style{
+											Color:          pal.Text,
+											SelectionColor: pal.AccentSoft,
+											FontSize:       fs,
+											LineHeight:     fs + 7,
+											FontFamily:     a.BodyFontFamily(),
+										}
+									},
+								},
+								core.Show{
+									When: func() bool {
+										if !itemFn().Optimistic {
+											return false
+										}
+										_, ok := chatCtrl.pendingDelivery(it0.ID)
+										return ok
+									},
+									Then: func(cx *core.Scope) core.Node {
+										return deliveryBadge(cx, a, chatCtrl, it0.ID, termFn, onSwitchToVT)
+									},
 								},
 							},
-							core.Text{
-								Selectable:  chatSelectable(),
-								ContentFunc: func() string { return userTextShown(itemFn().Text) },
-								StyleFunc: func() core.Style {
-									pal := a.paletteOf(cx)
-									fs := a.BodyFontSize()
-									return core.Style{
-										Color:          pal.Text,
-										SelectionColor: pal.AccentSoft,
-										FontSize:       fs,
-										LineHeight:     fs + 7,
-										FontFamily:     a.BodyFontFamily(),
-									}
-								},
-							},
-							core.Show{
-								When: func() bool {
-									if !itemFn().Optimistic {
-										return false
-									}
-									_, ok := chatCtrl.pendingDelivery(it0.ID)
-									return ok
-								},
-								Then: func(cx *core.Scope) core.Node {
-									return deliveryBadge(cx, a, chatCtrl, it0.ID, termFn, onSwitchToVT)
-								},
-							},
-						},
-					},
+						}
+					}},
 					// When it was sent, then a quiet 1-tap copy, below the outgoing message.
 					core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 						chatTimeText(cx, a, "chat-user-time-"+it0.ID, itemFn),
 						chat.Actions{
 							TestID: "chat-user-actions-" + it0.ID,
-							Text:   func() string { return itemFn().Text },
+							Text:   func() string { return userBubbleText(itemFn()) },
 						},
 					}},
 				},
@@ -1576,6 +1611,18 @@ func renderChatToolGroup(
 								},
 								// An Agent call opens the chat of the subagent it started.
 								renderOpenSubagentRow(cx, a, chatCtrl, fmt.Sprintf("chat-open-subagent-%s-%d", groupID, initEntry.Index), getTC, true),
+								// Pictures the step brought back, such as a screenshot it took or an image it read.
+								core.Show{
+									When: func() bool { return len(toolImages(getTC())) > 0 },
+									Then: func(cx *core.Scope) core.Node {
+										return core.View{
+											Style: core.Style{Padding: core.Edges{Left: 12, Right: 12, Bottom: 10}},
+											Children: []core.Node{
+												renderChatImageStrip(cx, a, chatCtrl, fmt.Sprintf("chat-tool-images-%s-%d", groupID, initEntry.Index), func() []ChatImage { return toolImages(getTC()) }, core.AlignStart),
+											},
+										}
+									},
+								},
 								core.Show{
 									When: func() bool { return chatCtrl.IsExpanded(expandKey) },
 									Then: func(cx *core.Scope) core.Node {
@@ -1762,7 +1809,7 @@ func renderChatAssistantCard(
 	cardID := itemFn().ID
 
 	return core.View{TestID: "chat-assistant-" + cardID,
-		OnLongPress: func(core.PressEvent) { a.openTextPick(cx, tr().SessionSelectText(), itemFn().Text, false) },
+		OnLongPress: func(core.PressEvent) { a.openTextPick(cx, tr().SessionSelectText(), userBubbleText(itemFn()), false) },
 		Style:       core.Style{MinWidth: core.Pt(0), Gap: 4, Padding: core.Edges{Top: 4, Bottom: 6}},
 		Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {

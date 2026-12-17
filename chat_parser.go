@@ -69,6 +69,8 @@ type ChatToolCall struct {
 	DiffNew      string `json:"diff_new,omitempty"`
 	DiffPatch    string `json:"diff_patch,omitempty"`
 	RawInput     string `json:"raw_input,omitempty"`
+	// Images are the pictures the tool's result carried, such as a screenshot.
+	Images []ChatImage `json:"images,omitempty"`
 	// AgentID is the subagent a Claude Code Agent call started, whose transcript is
 	// <session>/subagents/agent-<AgentID>.jsonl.
 	AgentID string `json:"agent_id,omitempty"`
@@ -104,6 +106,8 @@ type ChatTurnItem struct {
 	// At is when the transcript line the item came from was written, or when an optimistic
 	// message was sent; zero when the transcript keeps no times.
 	At time.Time `json:",omitzero"`
+	// Images are the pictures a user message carried.
+	Images []ChatImage `json:",omitempty"`
 }
 
 const maxSafeJSONLLineBytes = 512 * 1024
@@ -1037,6 +1041,7 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 						FromAgent:  from,
 						Notice:     notice,
 						SourceLine: srcLine,
+						Images:     mergeImages(nil, attachedImagePaths(txt)),
 					})
 				}
 				continue
@@ -1051,11 +1056,16 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 			if json.Unmarshal(env.Message.Content, &blocks) != nil {
 				continue
 			}
-			var userParts []string
+			var userParts, imagePaths []string
 			for _, b := range blocks {
 				if b.Type == "tool_result" {
 					out := extractClaudeToolResultContent(b.Content)
-					attachToolResult(items, toolIdx, b.ToolUseID, out, b.IsError)
+					if attachToolResult(items, toolIdx, b.ToolUseID, out, b.IsError) {
+						if imgs := inlineImages(b.Content); len(imgs) > 0 {
+							loc := toolIdx[b.ToolUseID]
+							items[loc[0]].Tools[loc[1]].Images = imgs
+						}
+					}
 					if id := env.ToolUseResult.AgentID; id != "" {
 						if loc, ok := toolIdx[b.ToolUseID]; ok && loc[0] < len(items) && loc[1] < len(items[loc[0]].Tools) {
 							items[loc[0]].Tools[loc[1]].AgentID = id
@@ -1068,7 +1078,8 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 				}
 				switch b.Type {
 				case "text":
-					if reImageSourceNote.MatchString(b.Text) {
+					if m := reImageSourcePath.FindStringSubmatch(b.Text); m != nil {
+						imagePaths = append(imagePaths, m[1])
 						continue // Claude Code's note of where an image came from, not the user's words
 					}
 					if t, _, notice := cleanUserPrompt(b.Text); notice != "" {
@@ -1091,6 +1102,7 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 						FromAgent:  from,
 						Notice:     notice,
 						SourceLine: srcLine,
+						Images:     mergeImages(inlineImages(env.Message.Content), append(imagePaths, attachedImagePaths(joined)...)),
 					})
 				}
 			}
@@ -1624,6 +1636,7 @@ func parseCodexJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 						FromAgent:  from,
 						Notice:     notice,
 						SourceLine: srcLine,
+						Images:     mergeImages(inlineImages(item.Content), attachedImagePaths(cleaned)),
 					})
 				}
 			} else if role == "assistant" {
@@ -1665,7 +1678,12 @@ func parseCodexJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 		case "function_call_output", "custom_tool_call_output":
 			outStr := extractCodexContentText(item.Output)
 			isErr := strings.Contains(outStr, "Exit code: 1") || strings.HasPrefix(strings.TrimSpace(outStr), "error:")
-			attachToolResult(items, toolIdx, item.CallID, outStr, isErr)
+			if attachToolResult(items, toolIdx, item.CallID, outStr, isErr) {
+				if imgs := inlineImages(item.Output); len(imgs) > 0 {
+					loc := toolIdx[item.CallID]
+					items[loc[0]].Tools[loc[1]].Images = imgs
+				}
+			}
 		}
 	}
 	return clock.stamp(items)
@@ -2200,7 +2218,6 @@ var (
 	reImagePlaceholder = regexp.MustCompile(`\[Image #\d+\]\s*`)
 	reImageTag         = regexp.MustCompile(`<image\b[^>]*>|</image>`)
 	reExtraBlankLines  = regexp.MustCompile(`\n{3,}`)
-	reImageSourceNote  = regexp.MustCompile(`^\s*\[Image: source: [^\]\n]+\]\s*$`)
 )
 
 // tidyImageEcho shows a user message that carried images as one [图片附件] per image above the words,
