@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -177,8 +178,9 @@ func TestOpenSubagentChat(t *testing.T) {
 		if !p.until(func() bool { return p.h.Exists("text:Reading the schema first.") }) {
 			t.Fatalf("pressing %s never showed the subagent's transcript", sel)
 		}
-		if !p.h.Exists("text:子 agent · 只读") {
-			t.Fatal("the subagent chat is not marked read-only")
+		// The subagent works, so it can be messaged, as in Claude Code's own terminal.
+		if !p.h.Exists("id:subagent-message-bar") || p.h.Exists("text:子 agent · 只读") {
+			t.Fatal("a working subagent's chat offers no way to message it")
 		}
 		if p.ui.subagentChat.Get().ctrl.pinned != true {
 			t.Fatal("the subagent chat is not pinned to its file")
@@ -196,6 +198,28 @@ func TestOpenSubagentChat(t *testing.T) {
 	}
 	open("text:查看子 agent 对话 · Design the audit log")
 	open("id:chat-subagent-aba283092586a04de")
+
+	// Once it stops working, its chat is read-only.
+	p.h.Press("id:chat-subagent-aba283092586a04de")
+	if !p.until(func() bool { return p.h.Exists("id:subagent-chat") }) {
+		t.Fatal("the pill did not open the subagent chat again")
+	}
+	done := slices.Clone(p.app.aggTerms.Get())
+	for i := range done {
+		if r, ok := done[i].Terminal.Records["aba283092586a04de"]; ok {
+			recs := maps.Clone(done[i].Terminal.Records)
+			r.State = "done"
+			recs["aba283092586a04de"] = r
+			done[i].Terminal.Records = recs
+		}
+	}
+	p.app.aggTerms.Set(done)
+	if !p.until(func() bool { return p.h.Exists("text:子 agent · 只读") && !p.h.Exists("id:subagent-message-bar") }) {
+		t.Fatal("a finished subagent's chat still offers to message it")
+	}
+	p.app.aggTerms.Set(terms)
+	p.h.Press("id:subagent-chat-back")
+	p.h.Settle()
 
 	// Switching to the terminal closes it, so it stops reading and the back key goes to the session.
 	p.h.Press("id:chat-subagent-aba283092586a04de")

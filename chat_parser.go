@@ -951,7 +951,16 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 			Subtype   string `json:"subtype"`
 			// IsMeta marks what Claude Code injects into the conversation (a loaded skill's text,
 			// command caveats): never the user's words.
-			IsMeta        bool                `json:"isMeta"`
+			IsMeta      bool `json:"isMeta"`
+			IsSidechain bool `json:"isSidechain"`
+			Attachment  struct {
+				Type   string `json:"type"`
+				Prompt string `json:"prompt"`
+				IsMeta bool   `json:"isMeta"`
+				Origin struct {
+					Kind string `json:"kind"`
+				} `json:"origin"`
+			} `json:"attachment"`
 			ToolUseResult claudeToolUseResult `json:"toolUseResult"`
 			Message       struct {
 				ID      string          `json:"id"`
@@ -986,6 +995,16 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 		case "system":
 			if env.Subtype == "compact_boundary" {
 				items = append(items, ChatTurnItem{ID: nonEmpty(env.UUID, fmt.Sprintf("cm-%d", absIdx)), Role: RoleMarker, Text: tr().AgentMarkerCompacted(), SourceLine: srcLine})
+			}
+			continue
+		case "attachment":
+			// What the person typed to a working subagent: Claude Code keeps it in the subagent's
+			// transcript as a queued command, which the subagent reads at its next step.
+			at := env.Attachment
+			if env.IsSidechain && at.Type == "queued_command" && at.Origin.Kind == "human" && !at.IsMeta {
+				if txt := strings.TrimSpace(at.Prompt); txt != "" {
+					items = append(items, ChatTurnItem{ID: nonEmpty(env.UUID, fmt.Sprintf("cq-%d", absIdx)), Role: RoleUser, Text: txt, SourceLine: srcLine})
+				}
 			}
 			continue
 		case "api-request":

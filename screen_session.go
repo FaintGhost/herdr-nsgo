@@ -1174,6 +1174,30 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 						},
 						func(sc *subagentChat) *subagentChat { return sc },
 						func(cx *core.Scope, sc func() *subagentChat, _ func() int) core.Node {
+							// While the subagent works, Claude Code takes messages for it; after, the chat is read-only.
+							running := func() (string, bool) { return subagentRunning(curTerm().Terminal, sc().id) }
+							canMessage := func() bool { _, ok := running(); return ok }
+							draft := core.NewSignal(cx, "")
+							sending := core.NewSignal(cx, false)
+							sendDraft := func() {
+								text := strings.TrimSpace(draft.Get())
+								if text == "" || sending.Get() {
+									return
+								}
+								title, ok := running()
+								if !ok {
+									return
+								}
+								sending.Set(true)
+								ctrl := sc().ctrl
+								a.SendToSubagent(ctrl.Key(), nonEmpty(title, sc().title), text, func(err error) {
+									sending.Set(false)
+									if err == nil {
+										draft.Set("")
+										ctrl.RefreshAsync()
+									}
+								})
+							}
 							return core.View{
 								TestID: "subagent-chat",
 								StyleFunc: func() core.Style {
@@ -1205,7 +1229,12 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 												},
 											},
 											core.Text{
-												Content: tr().SessionSubagentReadOnly(),
+												ContentFunc: func() string {
+													if canMessage() {
+														return tr().SessionSubagent()
+													}
+													return tr().SessionSubagentReadOnly()
+												},
 												StyleFunc: func() core.Style {
 													return core.Style{FlexShrink: core.NoShrink, Color: a.paletteOf(cx).TextMuted, FontSize: Tokens.FontCaption}
 												},
@@ -1215,7 +1244,20 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									core.View{
 										Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 										Children: []core.Node{
-											RenderChatSessionWithCallbacks(cx, a, sc().ctrl, curTerm, nil, nil, nil, func() core.Points { return 24 }),
+											// Without the message bar, the end of the chat clears the phone's
+											// navigation or gesture bar itself.
+											RenderChatSessionWithCallbacks(cx, a, sc().ctrl, curTerm, nil, nil, nil, func() core.Points {
+												if canMessage() {
+													return 16
+												}
+												return 24 + cx.Env().SafeArea().Bottom
+											}),
+										},
+									},
+									core.Show{
+										When: canMessage,
+										Then: func(cx *core.Scope) core.Node {
+											return subagentMessageBar(cx, a, draft, sending, sendDraft)
 										},
 									},
 								},
@@ -2223,6 +2265,71 @@ func sessionEndedBar(cx *core.Scope, a *App, term func() hc.Terminal, onRemove f
 				playSelectionHaptic(cx)
 				onRemove()
 			}),
+		},
+	}
+}
+
+// subagentMessageBar is where a working subagent is messaged: a field and a send button, above the
+// keyboard or the phone's bottom edge.
+func subagentMessageBar(cx *core.Scope, a *App, draft *core.Signal[string], sending *core.Signal[bool], send func()) core.Node {
+	return core.View{
+		TestID: "subagent-message-bar",
+		StyleFunc: func() core.Style {
+			pal := a.paletteOf(cx)
+			bottom := core.Points(8)
+			if cx.Env().KeyboardHeight() == 0 {
+				bottom += cx.Env().SafeArea().Bottom
+			}
+			return core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          Tokens.Space2,
+				Margin:       core.Edges{Left: Tokens.PagePadX, Right: Tokens.PagePadX, Bottom: bottom},
+				Padding:      core.Edges{Top: core.Points(4), Right: core.Points(4), Bottom: core.Points(4), Left: core.Points(12)},
+				Background:   pal.GlassSurface,
+				BorderWidth:  1,
+				BorderColor:  pal.GlassBorder,
+				CornerRadius: core.Points(22),
+				PaddingEnv:   core.EnvEdges{Bottom: core.EnvKeyboard},
+			}
+		},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
+				Children: []core.Node{
+					ui.Input{
+						TestID:      "subagent-message-input",
+						Placeholder: tr().SessionSubagentMessageHint(),
+						Value:       draft.Get,
+						OnChange:    draft.Set,
+						OnSubmit:    func(string) { send() },
+						StyleFunc: func() core.Style {
+							pal := a.paletteOf(cx)
+							return core.Style{
+								Width:      core.Pct(100),
+								MinHeight:  core.Pt(34),
+								Background: core.Transparent,
+								Color:      pal.Text,
+								FontSize:   a.BodyFontSize(),
+							}
+						},
+					},
+				},
+			},
+			core.Show{
+				When: func() bool { return !sending.Get() },
+				Then: func(cx *core.Scope) core.Node {
+					return IconTap(cx, a, "subagent-message-send", tr().SessionSubagentSend(), iconSend, send)
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return core.Text{
+						Content: "…",
+						StyleFunc: func() core.Style {
+							return core.Style{Color: a.paletteOf(cx).TextMuted, Padding: core.Symmetric(0, core.Points(10))}
+						},
+					}
+				},
+			},
 		},
 	}
 }

@@ -115,10 +115,12 @@ func NewSubagentChatController(cx *core.Scope, key TermKey, backend TranscriptBa
 // subagentChat is a subagent's chat open over its session's.
 type subagentChat struct {
 	ctrl  *ChatSessionController
+	id    string
 	title string
 }
 
-// openSubagent opens the chat of subagent id of the open session, read-only, over the session's own.
+// openSubagent opens the chat of subagent id of the open session over the session's own. While the
+// subagent works it can be messaged; otherwise the chat is read-only.
 func (u *uiController) openSubagent(id, title string) {
 	parent := u.activeChat.Get()
 	if parent == nil {
@@ -131,7 +133,7 @@ func (u *uiController) openSubagent(id, title string) {
 	u.closeSubagent()
 	c := NewSubagentChatController(u.app.cx, parent.Key(), u.app.TranscriptBackend(), path, on)
 	c.StartLoop()
-	u.subagentChat.Set(&subagentChat{ctrl: c, title: nonEmpty(title, tr().SessionSubagent())})
+	u.subagentChat.Set(&subagentChat{ctrl: c, id: id, title: nonEmpty(title, tr().SessionSubagent())})
 }
 
 func (u *uiController) closeSubagent() {
