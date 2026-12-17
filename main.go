@@ -480,6 +480,10 @@ func (u *uiController) followTranscriptAvailability(cx *core.Scope) {
 			return
 		}
 		reason := chat.NoTranscriptReason()
+		if len(chat.SessionChoices()) > 0 {
+			// The chat asks which session this pane is; the terminal would hide the question.
+			reason = ""
+		}
 		src := chat.Source()
 		key := u.activeSession.GetUntracked()
 		if key == (TermKey{}) {
@@ -496,7 +500,7 @@ func (u *uiController) followTranscriptAvailability(cx *core.Scope) {
 			}
 			u.autoTerminal[key] = reason
 			u.showMode("vt")
-		case reason == "" && src == SourceJSONL && mode == "vt" && u.autoTerminal[key] != "":
+		case reason == "" && (src == SourceJSONL || len(chat.SessionChoices()) > 0) && mode == "vt" && u.autoTerminal[key] != "":
 			delete(u.autoTerminal, key)
 			u.showMode("chat")
 		}

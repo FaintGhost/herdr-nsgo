@@ -302,6 +302,8 @@ agentMissAmbiguousMany:
   message: "这个目录里有 {n} 个 {name} 会话，认不出是哪一个，先显示终端；在这个窗格发一条消息后就能认出来"
   placeholders:
     n: {type: int}
+sessionPickTitle: "这个窗格是哪个 {name} 会话？"
+sessionPickBody: "同一个目录里有几个 {name} 会话在跑，选一个，之后会记住。"
 agentMissAmbiguous: "认不出这个窗格是哪个 {name} 会话，先显示终端"
 agentMissNotStarted: "还没找到这个窗格的 {name} 对话记录，先显示终端"
 agentOutputClipped: "… [输出超长已裁剪] …"
@@ -1011,6 +1013,9 @@ appNoCredentials: "没有凭据：填密码，或使用本机 SSH 密钥 / 粘�
 sessionImageMarker:
   message: "[图片附件]"
   description: Stands in a sent message for each picture it carried.
+sessionImageOpen: "查看大图"
+sessionImageClose: "关闭图片"
+sessionImageFailed: "图片打不开"
 appSnippetContinueLabel: "继续完成剩余步骤"
 appSnippetContinueText: "继续完成剩余步骤，跑完测试后汇报结果。"
 appSnippetTestsLabel: "运行测试"

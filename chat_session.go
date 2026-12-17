@@ -87,6 +87,8 @@ const (
 type ResolveMiss struct {
 	Kind       MissKind
 	Candidates int
+	// Choices are the candidates the user can pick from, when the resolver can list them.
+	Choices []SessionChoice
 }
 
 // TranscriptBackend abstracts read-only RPC operations needed by TranscriptResolver and ChatSessionController.
@@ -497,7 +499,7 @@ func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term hc.T
 		return ResolvedTranscript{}, nil
 	}
 	curPID := terminalPID(term)
-	curTitle := strings.TrimSpace(term.Title)
+	curTitle := stableTitle(term.Title)
 
 	r.mu.Lock()
 	if hit, ok := r.byKey[key]; ok {
@@ -527,7 +529,7 @@ func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term hc.T
 	case "omp", "pi":
 		resolved, miss, err = r.resolvePiOmp(ctx, key, on, kind, term, backend)
 	case "codex":
-		resolved, miss, err = r.resolveCodex(ctx, key.InstanceID, on, term, backend)
+		resolved, miss, err = r.resolveCodex(ctx, key, on, term, backend)
 	case "antigravity":
 		resolved, miss, err = r.resolveAntigravity(ctx, key.InstanceID, on, term, backend)
 	}
@@ -993,10 +995,10 @@ func pickPiSessionFile(labeled *sessionFile, folder []sessionFile, term hc.Termi
 	return labeled.path, ResolveMiss{}
 }
 
-func (r *TranscriptResolver) resolveCodex(ctx context.Context, instanceID, on string, term hc.Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, error) {
+func (r *TranscriptResolver) resolveCodex(ctx context.Context, key TermKey, on string, term hc.Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, error) {
 	sid := extractSessionIDFromTerm(term)
 	cwd := term.CurrentDir()
-	er, err := backend.MachineExec(ctx, instanceID, hc.ExecParams{
+	er, err := backend.MachineExec(ctx, key.InstanceID, hc.ExecParams{
 		On:      on,
 		Timeout: 5.0,
 		Env: map[string]string{
@@ -1009,22 +1011,32 @@ func (r *TranscriptResolver) resolveCodex(ctx context.Context, instanceID, on st
 	if err != nil {
 		return ResolvedTranscript{}, ResolveMiss{}, transportErr(err)
 	}
-	certain, cands := parseTranscriptListing(er.StdoutText())
+	out := er.StdoutText()
+	certain, rolls := parseCodexListing(out)
 	if certain != "" {
 		return ResolvedTranscript{Path: certain, Format: FormatCodex, On: on}, ResolveMiss{}, nil
 	}
-	if path, miss := pickFreshTranscript(cands, term.CreatedMS, parseProcStart(er.StdoutText()), nil); path != "" {
-		return ResolvedTranscript{Path: path, Format: FormatCodex, On: on}, ResolveMiss{}, nil
-	} else {
-		return ResolvedTranscript{}, miss, nil
+	screen := func() string {
+		rr, err := backend.ReadTerminal(ctx, key, 120)
+		if err != nil {
+			return ""
+		}
+		return rr.Text
 	}
+	path, miss := pickCodexRollout(rolls, term.CreatedMS, parseProcStart(out), r.claimedPaths(key, on, backend), term.Title, screen)
+	if path != "" {
+		return ResolvedTranscript{Path: path, Format: FormatCodex, On: on}, ResolveMiss{}, nil
+	}
+	return ResolvedTranscript{}, miss, nil
 }
 
-// codexSessionScript prints "S<TAB>path" for the rollout named by HC_SID, else "M<TAB>mtime<TAB>path"
-// for recent rollouts whose session_meta line has the pane's cwd.
+// codexSessionScript prints "S<TAB>path" for the rollout named by HC_SID. Otherwise, for each recent
+// rollout whose session_meta line has the pane's cwd, it prints "M<TAB>mtime<TAB>path", "X<TAB>path"
+// when a sub-agent wrote it, "F<TAB>path<TAB>text" with the start of the first thing the user typed,
+// and "N<TAB>path<TAB>json" with the thread's line in session_index.jsonl (its name).
 const codexSessionScript = `if [ -n "$HC_SID" ]; then f=$(ls -1t "$HOME/.codex/sessions"/*/*/*/*"$HC_SID"*.jsonl 2>/dev/null | head -n 1); if [ -n "$f" ]; then printf 'S\t%s\n' "$f"; exit 0; fi; fi
 ` + procStartSnippet + `
-ls -1t "$HOME/.codex/sessions"/*/*/*/*.jsonl 2>/dev/null | head -n 15 | while IFS= read -r f; do head -n 1 "$f" | grep -Fq "\"cwd\":\"$HC_CWD\"" || continue; m=$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null); printf 'M\t%s\t%s\n' "$m" "$f"; done`
+ls -1t "$HOME/.codex/sessions"/*/*/*/*.jsonl 2>/dev/null | head -n 15 | while IFS= read -r f; do h=$(head -n 1 "$f"); case "$h" in *"\"cwd\":\"$HC_CWD\""*) ;; *) continue;; esac; m=$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null); printf 'M\t%s\t%s\n' "$m" "$f"; case "$h" in *'"source":{"subagent"'*|*'"thread_source":"subagent"'*) printf 'X\t%s\n' "$f"; continue;; esac; t=$(head -n 80 "$f" | grep -o -e '"role":"user","content":\[{"type":"input_text","text":"[^"<][^"]\{0,160\}' -e '"type":"user_message","message":"[^"<][^"]\{0,160\}' | grep -v -e '"text":"# AGENTS' -e '"message":"# AGENTS' | head -n 1 | sed -e 's/.*"text":"//' -e 's/.*"message":"//'); [ -n "$t" ] && printf 'F\t%s\t%s\n' "$f" "$t"; id=$(printf '%s' "$f" | sed -n 's/.*\([0-9a-f]\{8\}-[0-9a-f]\{4\}-[0-9a-f]\{4\}-[0-9a-f]\{4\}-[0-9a-f]\{12\}\)\.jsonl$/\1/p'); if [ -n "$id" ] && [ -f "$HOME/.codex/session_index.jsonl" ]; then n=$(grep -F "\"$id\"" "$HOME/.codex/session_index.jsonl" | tail -n 1); [ -n "$n" ] && printf 'N\t%s\t%s\n' "$f" "$n"; fi; done`
 
 func (r *TranscriptResolver) resolveAntigravity(ctx context.Context, instanceID, on string, term hc.Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, error) {
 	sid := extractSessionIDFromTerm(term)
@@ -1201,6 +1213,7 @@ type ChatSessionController struct {
 	// so a turn arriving mid-drag does not pull the view from under the finger.
 	readerScrolling bool
 	scrollRef       core.Ref
+	viewed          *core.Signal[*viewedImage] // the picture open full screen (chat_image_view.go)
 }
 
 func NewChatSessionController(
@@ -2095,7 +2108,7 @@ func (c *ChatSessionController) rebuildMergedLocked() {
 			merged = append(merged, c.parsedItems[next])
 			next++
 		}
-		merged = append(merged, ChatTurnItem{ID: opt.id, Role: RoleUser, Text: opt.text, DeliveryMode: opt.mode, Optimistic: true, At: opt.typedAt})
+		merged = append(merged, ChatTurnItem{ID: opt.id, Role: RoleUser, Text: opt.text, DeliveryMode: opt.mode, Optimistic: true, At: opt.typedAt, Images: mergeImages(nil, attachedImagePaths(opt.text))})
 	}
 	merged = append(merged, c.parsedItems[next:]...)
 	seenUser := false
