@@ -2284,12 +2284,12 @@ func subagentMessageBar(cx *core.Scope, a *App, draft *core.Signal[string], send
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
 				Gap:          Tokens.Space2,
-				Margin:       core.Edges{Left: Tokens.PagePadX, Right: Tokens.PagePadX, Bottom: bottom},
-				Padding:      core.Edges{Top: core.Points(4), Right: core.Points(4), Bottom: core.Points(4), Left: core.Points(12)},
+				Margin:       core.Edges{Left: Tokens.Space3, Right: Tokens.Space3, Bottom: bottom},
+				Padding:      core.Edges{Top: core.Points(6), Right: core.Points(6), Bottom: core.Points(6), Left: core.Points(12)},
 				Background:   pal.GlassSurface,
 				BorderWidth:  1,
 				BorderColor:  pal.GlassBorder,
-				CornerRadius: core.Points(22),
+				CornerRadius: core.Points(24),
 				PaddingEnv:   core.EnvEdges{Bottom: core.EnvKeyboard},
 			}
 		},
@@ -2297,8 +2297,10 @@ func subagentMessageBar(cx *core.Scope, a *App, draft *core.Signal[string], send
 			core.View{
 				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 				Children: []core.Node{
-					ui.Input{
+					// The bare field, as in the main composer: the bar is the only box around it.
+					base.Input{
 						TestID:      "subagent-message-input",
+						Label:       tr().SessionSubagentMessageHint(),
 						Placeholder: tr().SessionSubagentMessageHint(),
 						Value:       draft.Get,
 						OnChange:    draft.Set,
@@ -2306,11 +2308,14 @@ func subagentMessageBar(cx *core.Scope, a *App, draft *core.Signal[string], send
 						StyleFunc: func() core.Style {
 							pal := a.paletteOf(cx)
 							return core.Style{
-								Width:      core.Pct(100),
-								MinHeight:  core.Pt(34),
-								Background: core.Transparent,
-								Color:      pal.Text,
-								FontSize:   a.BodyFontSize(),
+								Width:            core.Pct(100),
+								MinHeight:        core.Pt(34),
+								Padding:          core.Symmetric(core.Points(7), core.Points(4)),
+								Background:       core.Transparent,
+								Color:            pal.Text,
+								PlaceholderColor: pal.TextMuted,
+								CaretColor:       pal.Accent,
+								FontSize:         a.BodyFontSize(),
 							}
 						},
 					},
@@ -2319,7 +2324,36 @@ func subagentMessageBar(cx *core.Scope, a *App, draft *core.Signal[string], send
 			core.Show{
 				When: func() bool { return !sending.Get() },
 				Then: func(cx *core.Scope) core.Node {
-					return IconTap(cx, a, "subagent-message-send", tr().SessionSubagentSend(), iconSend, send)
+					// The same round send key as the main composer: muted while empty, the accent once there is text.
+					empty := func() bool { return strings.TrimSpace(draft.Get()) == "" }
+					return base.Button{
+						TestID:   "subagent-message-send",
+						Label:    tr().SessionSubagentSend(),
+						Disabled: empty,
+						OnPress:  func(core.PressEvent) { playSelectionHaptic(cx); send() },
+						Style: core.Style{
+							Width:          core.Pt(34),
+							Height:         core.Pt(34),
+							FlexShrink:     core.NoShrink,
+							CornerRadius:   17,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+						},
+						StyleFunc: func() core.Style {
+							p := a.paletteOf(cx)
+							if empty() {
+								return core.Style{Background: p.Fill}
+							}
+							return core.Style{Background: p.Accent}
+						},
+						Children: []core.Node{ui.Icon(lucide.ArrowUp, 17, func() core.Color {
+							p := a.paletteOf(cx)
+							if empty() {
+								return p.TextMuted
+							}
+							return p.AccentFg
+						})},
+					}
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return core.Text{
