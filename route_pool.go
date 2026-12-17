@@ -43,13 +43,50 @@ func routeParts(route string) (relayed bool, instanceID, addr string) {
 func (p *CorePool) probeLoop() {
 	tick := time.NewTicker(routeProbeEvery)
 	defer tick.Stop()
-	p.probeOnce(time.Now())
+	if !isAway() {
+		p.probeOnce(time.Now())
+	}
+	var lastAwayPing time.Time
 	for {
 		select {
 		case <-p.stopProbe:
 			return
 		case at := <-tick.C:
-			p.probeOnce(at)
+			if !isAway() {
+				p.probeOnce(at)
+				lastAwayPing = time.Time{}
+				continue
+			}
+			// Away: no route is measured, and each main link is only kept from going quiet.
+			if awayPingDue(lastAwayPing, at) {
+				lastAwayPing = at
+				p.pingMainLinks()
+			}
+		}
+	}
+}
+
+// awayPingDue reports whether, away, the main links are due a ping at the tick at: on the first
+// tick once away, then every awayPingEvery.
+func awayPingDue(last, at time.Time) bool {
+	return last.IsZero() || at.Sub(last) >= awayPingEvery
+}
+
+// pingMainLinks asks each machine's main link for a byte. A link that does not answer is closed
+// by its watchdog and the worker dials again.
+func (p *CorePool) pingMainLinks() {
+	p.mu.Lock()
+	workers := make([]*coreWorker, 0, len(p.workers))
+	for _, w := range p.workers {
+		workers = append(workers, w)
+	}
+	p.mu.Unlock()
+	for _, w := range workers {
+		w.mu.Lock()
+		c := w.client
+		w.mu.Unlock()
+		if c != nil {
+			go c.Ping(routeProbeTimeout)
 		}
 	}
 }

@@ -656,6 +656,21 @@ func (st *SessionTerminal) ScrollToBottom() {
 	}
 }
 
+// Detach closes the live stream and keeps the screen as it is, so nothing streams while nobody
+// looks; ReattachIfDetached brings the stream back.
+func (st *SessionTerminal) Detach() {
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	stream := st.stream
+	st.stream = nil
+	st.mu.Unlock()
+	if stream != nil {
+		_ = stream.Close()
+	}
+}
+
 // Close releases the framed attach channel and native terminal, saving the latest frame to cache.
 func (st *SessionTerminal) Close() {
 	st.mu.Lock()

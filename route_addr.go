@@ -100,6 +100,16 @@ func (w *coreWorker) keepAlts(ctx context.Context) {
 	tick := time.NewTicker(routeProbeEvery)
 	defer tick.Stop()
 	for {
+		if isAway() {
+			// Away, no route is measured, so the spare links only cost battery.
+			w.closeAlts()
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			continue
+		}
 		w.mu.Lock()
 		active := w.activeAddr
 		var need []string
@@ -133,6 +143,17 @@ func (w *coreWorker) keepAlts(ctx context.Context) {
 			return
 		case <-tick.C:
 		}
+	}
+}
+
+// closeAlts closes the spare links to the host's other addresses.
+func (w *coreWorker) closeAlts() {
+	w.mu.Lock()
+	alts := w.alts
+	w.alts = make(map[string]*hc.Client)
+	w.mu.Unlock()
+	for _, c := range alts {
+		_ = c.Close()
 	}
 }
 
