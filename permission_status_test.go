@@ -16,7 +16,7 @@ func permTerm(app, msg string) hc.Terminal {
 	return hc.Terminal{State: "live", Argv: []string{"claude"}, Status: &hc.Status{App: app, State: "blocked", Kind: "permission", Msg: msg}}
 }
 
-func readFixture(t *testing.T, name string) string {
+func readPermFixture(t *testing.T, name string) string {
 	t.Helper()
 	b, err := os.ReadFile("testdata/permission/" + name)
 	if err != nil {
@@ -75,7 +75,7 @@ func TestStatusPermissionCardNeedsNoScreen(t *testing.T) {
 // A screen read of the same dialog adds the choices only it shows, between Allow and Deny; a
 // read of another dialog adds nothing.
 func TestStatusPermissionCardAddsTheScreensOtherChoices(t *testing.T) {
-	bash, ok := ParseInteractivePrompt(readFixture(t, "claude-2.1.351-bash.screen.txt"), "claude", "permission")
+	bash, ok := ParseInteractivePrompt(readPermFixture(t, "claude-2.1.351-bash.screen.txt"), "claude", "permission")
 	if !ok {
 		t.Fatal("bash fixture did not parse")
 	}
@@ -92,7 +92,7 @@ func TestStatusPermissionCardAddsTheScreensOtherChoices(t *testing.T) {
 		t.Fatalf("allow/deny %+v", p.Options)
 	}
 
-	write, ok := ParseInteractivePrompt(readFixture(t, "claude-2.1.351-write.screen.txt"), "claude", "permission")
+	write, ok := ParseInteractivePrompt(readPermFixture(t, "claude-2.1.351-write.screen.txt"), "claude", "permission")
 	if !ok {
 		t.Fatal("write fixture did not parse")
 	}
@@ -165,7 +165,7 @@ func TestStatusPermissionAnswersByItsFixedKeys(t *testing.T) {
 func TestStatusPermissionScreenChoiceUsesTheScreen(t *testing.T) {
 	permissionPollEvery, permissionWaitFor = time.Millisecond, 50*time.Millisecond
 	t.Cleanup(func() { permissionPollEvery, permissionWaitFor = 150*time.Millisecond, 3*time.Second })
-	screen := readFixture(t, "claude-2.1.351-bash.screen.txt")
+	screen := readPermFixture(t, "claude-2.1.351-bash.screen.txt")
 	bash, _ := ParseInteractivePrompt(screen, "claude", "permission")
 	msg := "approve Bash: touch /tmp/claude/demo/perm-demo.txt"
 	sp, _ := ParseStatusPermission(permTerm("claude-code", msg))
