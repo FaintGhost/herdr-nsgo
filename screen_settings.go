@@ -15,7 +15,7 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 	a := u.app
 	open := func(page string) func() { return func() { u.subPage.Set(page) } }
 
-	appearance := settingsGroup(cx, a, tr().SettingsAppearance(),
+	appearance := settingsGroup(cx, a, "appearance", tr().SettingsAppearance(),
 		settingsSegmented(cx, a, true,
 			settingsOption{TestID: "theme-light", Label: tr().SettingsThemeLight(), Active: func() bool { return a.themeMode.Get() == ThemeLight }, Choose: func() { a.SetThemeMode(ThemeLight) }},
 			settingsOption{TestID: "theme-dark", Label: tr().SettingsThemeDark(), Active: func() bool { return a.themeMode.Get() == ThemeDark }, Choose: func() { a.SetThemeMode(ThemeDark) }},
@@ -47,7 +47,7 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 			}),
 	)
 
-	chatAndTerminal := settingsGroup(cx, a, tr().SettingsChatAndTerminal(),
+	chatAndTerminal := settingsGroup(cx, a, "chat", tr().SettingsChatAndTerminal(),
 		settingsRow(cx, a, "", func() string { return tr().SettingsTerminalFontSize() }, nil,
 			settingsStepper(cx, a, "font-dec-btn", "font-inc-btn",
 				func() string { return fmt.Sprintf("%.0f px", a.vtFontSize.Get()) },
@@ -64,7 +64,7 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 			a.observeDefault.Get, a.SetObserveDefault),
 	)
 
-	notifications := settingsGroup(cx, a, tr().SettingsNotifications(),
+	notifyRows := []core.Node{
 		core.View{Children: []core.Node{
 			settingsToggleRow(cx, a, "settings-notify", tr().SettingsNotify(), tr().SettingsNotifyHint(),
 				a.notifyAlerts.Get, func(v bool) {
@@ -75,9 +75,24 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 				}),
 			settingsNotifyPrompt(cx, a),
 		}},
-	)
+	}
+	if keepAliveAvailable() {
+		// Android can keep the app, and so its notifications, running in the background.
+		notifyRows = append(notifyRows, settingsToggleRowLive(cx, a, "settings-keep-alive", tr().SettingsKeepAlive(), a.keepAliveHint,
+			a.BackgroundKeepAlive, func(v bool) {
+				a.SetBackgroundKeepAlive(v)
+				if v {
+					// The service's own notification needs the permission too.
+					a.RequestNotificationPermissionIfNeeded(true)
+				}
+			}))
+	}
+	// The app raises these itself, so without the keep-alive they stop when the system suspends it
+	// in the background.
+	notifyRows = append(notifyRows, settingsNote(cx, a, tr().SettingsNotifyBackgroundNote()))
+	notifications := settingsGroup(cx, a, "notifications", tr().SettingsNotifications(), notifyRows...)
 
-	snippets := settingsGroup(cx, a, tr().SettingsSnippets(),
+	snippets := settingsGroup(cx, a, "snippets", tr().SettingsSnippets(),
 		settingsRow(cx, a, "settings-open-snippets",
 			func() string {
 				if n := len(a.snippets.Get()); n > 0 {
@@ -89,14 +104,19 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 			nil, open("settings-snippets")),
 	)
 
-	security := settingsGroup(cx, a, tr().SettingsSecurity(),
+	security := settingsGroup(cx, a, "security", tr().SettingsSecurity(),
 		settingsRow(cx, a, "settings-open-key", func() string { return tr().SettingsKey() },
 			func() string { return tr().SettingsKeyHint() }, nil, open("settings-key")),
 		settingsRow(cx, a, "settings-open-hosts", func() string { return tr().SettingsTrustedHosts() },
 			func() string { return trustedHostsSummary(a) }, nil, open("settings-hosts")),
+		settingsRow(cx, a, "settings-clear-cache", func() string { return tr().SettingsClearCache() },
+			func() string { return tr().SettingsClearCacheHint() }, nil, func() {
+				a.ClearLocalCaches()
+				a.notifyToastWithKind(tr().SettingsCacheCleared(), toastSuccess)
+			}),
 	)
 
-	updates := settingsGroup(cx, a, tr().SettingsUpdates(),
+	updates := settingsGroup(cx, a, "updates", tr().SettingsUpdates(),
 		settingsToggleRow(cx, a, "settings-auto-update", tr().SettingsAutoUpdate(), tr().SettingsAutoUpdateHint(),
 			func() bool { return a.AutoUpdate(cx) },
 			func(v bool) { a.SetAutoUpdate(cx, v) }),
@@ -105,7 +125,7 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 			func() { a.CheckForAppUpdates(cx, false) }),
 	)
 
-	about := settingsGroup(cx, a, tr().SettingsAbout(),
+	about := settingsGroup(cx, a, "about", tr().SettingsAbout(),
 		settingsRow(cx, a, "settings-tokens-btn", func() string { return tr().SettingsDesignGallery() }, nil, nil, open("tokens")),
 	)
 

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 func TestParseAllFourHarnessesAndVTFallback(t *testing.T) {
@@ -198,9 +200,9 @@ func TestSplitMarkdownBlocksAndTruncation(t *testing.T) {
 }
 
 func TestIsAgentTerminal(t *testing.T) {
-	agentTerm := Terminal{Status: &Status{App: "claude-code"}}
-	ompTerm := Terminal{Labels: map[string]string{"alma.session": "omp:id:123"}}
-	shellTerm := Terminal{Foreground: &Foreground{Name: "zsh"}}
+	agentTerm := hc.Terminal{Status: &hc.Status{App: "claude-code"}}
+	ompTerm := hc.Terminal{Labels: map[string]string{"alma.session": "omp:id:123"}}
+	shellTerm := hc.Terminal{Foreground: &hc.Foreground{Name: "zsh"}}
 	if !IsAgentTerminal(agentTerm) || !IsAgentTerminal(ompTerm) {
 		t.Fatal("expected claude-code and omp terminals recognized as Agent")
 	}

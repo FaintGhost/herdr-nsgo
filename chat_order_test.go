@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -24,7 +25,7 @@ func TestDeliveryMergedPiUI(t *testing.T) {
 			c.confirmSubmission(id)
 		}
 		return RenderChatSession(cx, a, c, func() AggregatedTerminal {
-			return AggregatedTerminal{Key: key, Terminal: Terminal{State: "idle", Argv: []string{"pi"}}}
+			return AggregatedTerminal{Key: key, Terminal: hc.Terminal{State: "idle", Argv: []string{"pi"}}}
 		}, func() {})
 	}, nsgotest.Size(390, 600))
 	h.Post(func() {

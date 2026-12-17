@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 type fakeTranscriptBackend struct {
@@ -17,8 +19,8 @@ type fakeTranscriptBackend struct {
 	terms       map[TermKey]AggregatedTerminal
 	files       map[string][]string // key: on+"::"+path -> 1-indexed lines slice
 	execCalls   int
-	fileReads   []FileReadParams
-	execHandler func(instanceID string, p ExecParams) (ExecResult, error)
+	fileReads   []hc.FileReadParams
+	execHandler func(instanceID string, p hc.ExecParams) (hc.ExecResult, error)
 	// claudeHome, when set, makes the fake answer claudeOpenScript the way the far side would,
 	// from files, with this as the remote $HOME.
 	claudeHome string
@@ -31,15 +33,15 @@ func (f *fakeTranscriptBackend) FindTerminal(key TermKey) (AggregatedTerminal, b
 	return t, ok
 }
 
-func (f *fakeTranscriptBackend) FileRead(_ context.Context, _ string, p FileReadParams) (FileReadResult, error) {
+func (f *fakeTranscriptBackend) FileRead(_ context.Context, _ string, p hc.FileReadParams) (hc.FileReadResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.fileReads = append(f.fileReads, p)
 	lines, ok := f.files[p.On+"::"+p.Path]
 	if !ok {
-		e := &RPCError{Message: "not_found"}
+		e := &hc.RPCError{Message: "not_found"}
 		e.Data.Kind = "not_found"
-		return FileReadResult{}, e
+		return hc.FileReadResult{}, e
 	}
 	total := len(lines)
 	off := p.Offset
@@ -47,16 +49,16 @@ func (f *fakeTranscriptBackend) FileRead(_ context.Context, _ string, p FileRead
 		off = 1
 	}
 	if off > total {
-		e := &RPCError{Message: fmt.Sprintf("offset %d: the file has %d lines", off, total)}
+		e := &hc.RPCError{Message: fmt.Sprintf("offset %d: the file has %d lines", off, total)}
 		e.Data.Kind = "invalid_params"
-		return FileReadResult{}, e
+		return hc.FileReadResult{}, e
 	}
 	end := total
 	if p.Limit > 0 && off+p.Limit-1 < end {
 		end = off + p.Limit - 1
 	}
 	chunk := strings.Join(lines[off-1:end], "\n") + "\n"
-	return FileReadResult{
+	return hc.FileReadResult{
 		Text:  chunk,
 		First: off,
 		Last:  end,
@@ -64,7 +66,7 @@ func (f *fakeTranscriptBackend) FileRead(_ context.Context, _ string, p FileRead
 	}, nil
 }
 
-func (f *fakeTranscriptBackend) MachineExec(_ context.Context, instanceID string, p ExecParams) (ExecResult, error) {
+func (f *fakeTranscriptBackend) MachineExec(_ context.Context, instanceID string, p hc.ExecParams) (hc.ExecResult, error) {
 	f.mu.Lock()
 	f.execCalls++
 	h := f.execHandler
@@ -78,17 +80,17 @@ func (f *fakeTranscriptBackend) MachineExec(_ context.Context, instanceID string
 		})
 		f.mu.Unlock()
 		code := int32(0)
-		return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString(out)}, nil
+		return hc.ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString(out)}, nil
 	}
 	if h != nil {
 		return h(instanceID, p)
 	}
 	code := int32(0)
-	return ExecResult{Code: &code}, nil
+	return hc.ExecResult{Code: &code}, nil
 }
 
-func (f *fakeTranscriptBackend) ReadTerminal(_ context.Context, _ TermKey, _ int) (ReadResult, error) {
-	return ReadResult{}, errors.New("unused")
+func (f *fakeTranscriptBackend) ReadTerminal(_ context.Context, _ TermKey, _ int) (hc.ReadResult, error) {
+	return hc.ReadResult{}, errors.New("unused")
 }
 
 func TestChatSessionResolverPaginationTailAndOptimisticDedup(t *testing.T) {
@@ -116,31 +118,31 @@ func TestChatSessionResolverPaginationTailAndOptimisticDedup(t *testing.T) {
 		terms: map[TermKey]AggregatedTerminal{
 			claudeKey: {
 				Key: claudeKey,
-				Terminal: Terminal{
+				Terminal: hc.Terminal{
 					Address:    "t9",
 					Cwd:        "/Volumes/ExternalSSD/workspace/app",
 					State:      "live",
-					Foreground: &Foreground{PID: 34488, Name: "2.1.330", Cwd: "/Volumes/ExternalSSD/workspace/app", Argv: []string{"claude"}},
-					Status:     &Status{App: "claude-code", State: "working"},
+					Foreground: &hc.Foreground{PID: 34488, Name: "2.1.330", Cwd: "/Volumes/ExternalSSD/workspace/app", Argv: []string{"claude"}},
+					Status:     &hc.Status{App: "claude-code", State: "working"},
 				},
 			},
 			ompKey: {
 				Key: ompKey,
-				Terminal: Terminal{
+				Terminal: hc.Terminal{
 					Address: "kr/t12",
 					Cwd:     "/root/pp/comic",
 					State:   "live",
 					Labels:  map[string]string{"alma.session": "omp:id:01a16527-21ee-725b-9549-ee5a9106c718"},
-					Status:  &Status{App: "omp", State: "done"},
+					Status:  &hc.Status{App: "omp", State: "done"},
 				},
 			},
 			shellKey: {
 				Key: shellKey,
-				Terminal: Terminal{
+				Terminal: hc.Terminal{
 					Address:    "t5",
 					Cwd:        "/",
 					State:      "live",
-					Foreground: &Foreground{PID: 100, Name: "zsh"},
+					Foreground: &hc.Foreground{PID: 100, Name: "zsh"},
 				},
 			},
 		},
@@ -153,15 +155,15 @@ func TestChatSessionResolverPaginationTailAndOptimisticDedup(t *testing.T) {
 			},
 		},
 	}
-	backend.execHandler = func(_ string, p ExecParams) (ExecResult, error) {
+	backend.execHandler = func(_ string, p hc.ExecParams) (hc.ExecResult, error) {
 		code := int32(0)
 		if strings.Contains(p.Line, "$HOME") && p.On == "" {
-			return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte("/Users/dev"))}, nil
+			return hc.ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte("/Users/dev"))}, nil
 		}
 		if p.On == "kr" && p.Env["HC_SID"] == "01a16527-21ee-725b-9549-ee5a9106c718" {
-			return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte("L\t0\t" + ompPath + "\n"))}, nil
+			return hc.ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte("L\t0\t" + ompPath + "\n"))}, nil
 		}
-		return ExecResult{Code: &code}, nil
+		return hc.ExecResult{Code: &code}, nil
 	}
 
 	// The far side finds the pid file and sends the transcript's last lines in one exec.
@@ -266,11 +268,11 @@ func TestLiveCoreChatSessionEndToEnd(t *testing.T) {
 	if _, err := exec.LookPath("hc"); err != nil {
 		t.Skip("hc is not on PATH")
 	}
-	rw, err := dialLocal()
+	rw, err := hc.DialLocal()
 	if err != nil {
-		t.Fatalf("dialLocal: %v", err)
+		t.Fatalf("DialLocal: %v", err)
 	}
-	c := NewClient(rw)
+	c := hc.NewClient(rw)
 	defer c.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
@@ -284,8 +286,8 @@ func TestLiveCoreChatSessionEndToEnd(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 
-	termMap := make(map[string]Terminal, len(ls.Terminals))
-	byKind := make(map[string]Terminal)
+	termMap := make(map[string]hc.Terminal, len(ls.Terminals))
+	byKind := make(map[string]hc.Terminal)
 	for i, tm := range ls.Terminals {
 		if tm.Finished() {
 			continue
@@ -293,7 +295,7 @@ func TestLiveCoreChatSessionEndToEnd(t *testing.T) {
 		k := DetectHarnessKind(tm)
 		if k == "" {
 			// Try fetching full record only for local terminals where foreground argv might reveal the harness.
-			if on, _ := SplitMachineAddr(tm.Address); on == "" {
+			if on, _ := hc.SplitMachineAddr(tm.Address); on == "" {
 				if full, gerr := c.Get(ctx, tm.Address); gerr == nil {
 					tm = full
 					k = DetectHarnessKind(tm)
@@ -301,7 +303,7 @@ func TestLiveCoreChatSessionEndToEnd(t *testing.T) {
 			}
 		}
 		if k != "" {
-			if on, _ := SplitMachineAddr(tm.Address); on == "" {
+			if on, _ := hc.SplitMachineAddr(tm.Address); on == "" {
 				if full, gerr := c.Get(ctx, tm.Address); gerr == nil {
 					tm = full
 				}
@@ -360,10 +362,10 @@ func TestLiveCoreChatSessionEndToEnd(t *testing.T) {
 // A terminal keeps the alma.session label of the agent it ran before: a Claude resumed where Pi ran is
 // read by its own --resume, not by the Pi session the label still names.
 func TestSessionIDIgnoresAnotherHarnessLabel(t *testing.T) {
-	claude := func(label string) Terminal {
-		return Terminal{
-			Status:     &Status{App: "claude-code"},
-			Foreground: &Foreground{Name: "claude", Argv: []string{"/root/.local/bin/claude", "--resume", "d6358249-1304-474e-83d6-50f32db42c0e"}},
+	claude := func(label string) hc.Terminal {
+		return hc.Terminal{
+			Status:     &hc.Status{App: "claude-code"},
+			Foreground: &hc.Foreground{Name: "claude", Argv: []string{"/root/.local/bin/claude", "--resume", "d6358249-1304-474e-83d6-50f32db42c0e"}},
 			Labels:     map[string]string{"alma.session": label},
 		}
 	}

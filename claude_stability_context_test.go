@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -45,7 +46,7 @@ type flakyClaudeBackend struct {
 	term     AggregatedTerminal
 	files    map[string][]string
 	offline  bool
-	execHook func(ExecParams) (ExecResult, error)
+	execHook func(hc.ExecParams) (hc.ExecResult, error)
 }
 
 func (b *flakyClaudeBackend) FindTerminal(key TermKey) (AggregatedTerminal, bool) {
@@ -57,34 +58,34 @@ func (b *flakyClaudeBackend) FindTerminal(key TermKey) (AggregatedTerminal, bool
 	return AggregatedTerminal{}, false
 }
 
-func makeRPCError(code int, kind, msg string) *RPCError {
-	e := &RPCError{Code: code, Message: msg}
+func makeRPCError(code int, kind, msg string) *hc.RPCError {
+	e := &hc.RPCError{Code: code, Message: msg}
 	e.Data.Kind = kind
 	return e
 }
 
-func (b *flakyClaudeBackend) FileRead(_ context.Context, _ string, p FileReadParams) (FileReadResult, error) {
+func (b *flakyClaudeBackend) FileRead(_ context.Context, _ string, p hc.FileReadParams) (hc.FileReadResult, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.offline {
-		return FileReadResult{}, errors.New("instance offline")
+		return hc.FileReadResult{}, errors.New("instance offline")
 	}
 	lines, ok := b.files[p.Path]
 	if !ok {
-		return FileReadResult{}, makeRPCError(-32004, "not_found", "not found")
+		return hc.FileReadResult{}, makeRPCError(-32004, "not_found", "not found")
 	}
 	start := p.Offset
 	if start < 1 {
 		start = 1
 	}
 	if start > len(lines) {
-		return FileReadResult{}, makeRPCError(-32602, "invalid_params", "offset exceeds the file has 1 lines")
+		return hc.FileReadResult{}, makeRPCError(-32602, "invalid_params", "offset exceeds the file has 1 lines")
 	}
 	end := start + p.Limit - 1
 	if p.Limit <= 0 || end > len(lines) {
 		end = len(lines)
 	}
-	return FileReadResult{
+	return hc.FileReadResult{
 		Text:  strings.Join(lines[start-1:end], "\n"),
 		First: start,
 		Last:  end,
@@ -92,22 +93,22 @@ func (b *flakyClaudeBackend) FileRead(_ context.Context, _ string, p FileReadPar
 	}, nil
 }
 
-func (b *flakyClaudeBackend) MachineExec(_ context.Context, _ string, p ExecParams) (ExecResult, error) {
+func (b *flakyClaudeBackend) MachineExec(_ context.Context, _ string, p hc.ExecParams) (hc.ExecResult, error) {
 	b.mu.Lock()
 	offline := b.offline
 	hook := b.execHook
 	b.mu.Unlock()
 	if offline {
-		return ExecResult{}, errors.New("instance offline")
+		return hc.ExecResult{}, errors.New("instance offline")
 	}
 	if hook != nil {
 		return hook(p)
 	}
-	return ExecResult{}, nil
+	return hc.ExecResult{}, nil
 }
 
-func (b *flakyClaudeBackend) ReadTerminal(_ context.Context, _ TermKey, _ int) (ReadResult, error) {
-	return ReadResult{Text: "❯ raw plaintext screen\n● raw plaintext output"}, nil
+func (b *flakyClaudeBackend) ReadTerminal(_ context.Context, _ TermKey, _ int) (hc.ReadResult, error) {
+	return hc.ReadResult{Text: "❯ raw plaintext screen\n● raw plaintext output"}, nil
 }
 
 func TestClaudeNeverRegressesToVTFallbackOnTransientErrOrFileRotation(t *testing.T) {
@@ -117,12 +118,12 @@ func TestClaudeNeverRegressesToVTFallbackOnTransientErrOrFileRotation(t *testing
 	fb := &flakyClaudeBackend{
 		term: AggregatedTerminal{
 			Key: key,
-			Terminal: Terminal{
+			Terminal: hc.Terminal{
 				Address:   "t1",
 				Cwd:       "/repo",
 				Argv:      []string{"claude"},
 				CreatedMS: 1796090000 * 1000,
-				Foreground: &Foreground{
+				Foreground: &hc.Foreground{
 					PID:  501,
 					Name: "bash",
 					Cwd:  "/repo/subdir",
@@ -136,13 +137,13 @@ func TestClaudeNeverRegressesToVTFallbackOnTransientErrOrFileRotation(t *testing
 			},
 		},
 	}
-	fb.execHook = func(p ExecParams) (ExecResult, error) {
+	fb.execHook = func(p hc.ExecParams) (hc.ExecResult, error) {
 		if strings.Contains(p.Line, "$HOME") && strings.Contains(p.Line, "printf %s") {
-			return ExecResult{Stdout: base64.StdEncoding.EncodeToString([]byte("/Users/dev"))}, nil
+			return hc.ExecResult{Stdout: base64.StdEncoding.EncodeToString([]byte("/Users/dev"))}, nil
 		}
 		if p.Line == claudeOpenScript {
 			code := int32(127) // no Python on this machine
-			return ExecResult{Code: &code}, nil
+			return hc.ExecResult{Code: &code}, nil
 		}
 		// Verify launch cwd slug (-repo) is provided even when Foreground.Cwd is /repo/subdir!
 		if p.Env["HC_LAUNCH_SLUG"] != "-repo" {
@@ -158,7 +159,7 @@ func TestClaudeNeverRegressesToVTFallbackOnTransientErrOrFileRotation(t *testing
 			}
 		}
 		fb.mu.Unlock()
-		return ExecResult{Stdout: base64.StdEncoding.EncodeToString([]byte(listing.String()))}, nil
+		return hc.ExecResult{Stdout: base64.StdEncoding.EncodeToString([]byte(listing.String()))}, nil
 	}
 
 	resolver := NewTranscriptResolver()
@@ -211,12 +212,12 @@ func TestOpenSessionNeverTrapsClaudeInVTAndContextRingToast(t *testing.T) {
 			key: {
 				Key:          key,
 				InstanceName: "Mac",
-				Terminal: Terminal{
+				Terminal: hc.Terminal{
 					Address:    "t1",
 					Title:      "Claude Code",
 					Cwd:        "/repo",
 					Argv:       []string{"claude"},
-					Foreground: &Foreground{PID: 900, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}},
+					Foreground: &hc.Foreground{PID: 900, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}},
 					State:      "idle",
 				},
 			},
@@ -239,12 +240,12 @@ func TestOpenSessionNeverTrapsClaudeInVTAndContextRingToast(t *testing.T) {
 		a.SetTranscriptBackend(fb)
 		// Start with a snapshot where Claude metadata hasn't populated yet (transient shell fg).
 		snaps := a.instances.Get()
-		snaps[1].Terminals = []Terminal{{
+		snaps[1].Terminals = []hc.Terminal{{
 			Address:    "t1",
 			Title:      "zsh",
 			Cwd:        "/repo",
 			Argv:       []string{"zsh"},
-			Foreground: &Foreground{PID: 900, Name: "bash", Cwd: "/repo"},
+			Foreground: &hc.Foreground{PID: 900, Name: "bash", Cwd: "/repo"},
 			State:      "idle",
 		}}
 		a.SeedSnapshots(snaps)
@@ -265,12 +266,12 @@ func TestOpenSessionNeverTrapsClaudeInVTAndContextRingToast(t *testing.T) {
 
 	// Now pool sync arrives with Claude metadata -> must auto-upgrade to Chat mode!
 	snaps := appRef.instances.Get()
-	snaps[1].Terminals = []Terminal{{
+	snaps[1].Terminals = []hc.Terminal{{
 		Address:    "t1",
 		Title:      "Claude Code",
 		Cwd:        "/repo",
 		Argv:       []string{"claude"},
-		Foreground: &Foreground{PID: 900, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}},
+		Foreground: &hc.Foreground{PID: 900, Name: "claude", Cwd: "/repo", Argv: []string{"claude"}},
 		State:      "idle",
 	}}
 	appRef.SeedSnapshots(snaps)

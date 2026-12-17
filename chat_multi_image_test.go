@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -128,7 +129,7 @@ func TestSubmitChatImagesMissingSecond(t *testing.T) {
 	nativeImageWait = 250 * time.Millisecond
 	t.Cleanup(func() { nativeImageWait = prev })
 	c, typed := fakeImageCore(t, "[Image #1]")
-	if _, err := c.submitChatImages(t.Context(), "t1", []string{"/tmp/1.png", "/tmp/2.png"}, "对比", "claude", chatNormal); err == nil {
+	if _, err := submitChatImages(t.Context(), c, "t1", []string{"/tmp/1.png", "/tmp/2.png"}, "对比", "claude", chatNormal); err == nil {
 		t.Fatal("missing second image must prevent submission")
 	}
 	got := waitTyped(t, typed, 2)
@@ -154,7 +155,7 @@ func TestComposerRetrySecondUpload(t *testing.T) {
 		Name  string
 		Bytes int
 	}
-	fakeFramedServer(t, srv, func(method string, params json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
+	hc.FakeFramedServer(t, srv, func(method string, params json.RawMessage, _ func(uint32, hc.FrameKind, []byte)) (any, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		switch method {
@@ -167,7 +168,7 @@ func TestComposerRetrySecondUpload(t *testing.T) {
 				return nil, errors.New("upload interrupted")
 			}
 		case "terminal.put_finish":
-			return PutResult{Path: "/tmp/" + current.Name, Bytes: current.Bytes}, nil
+			return hc.PutResult{Path: "/tmp/" + current.Name, Bytes: current.Bytes}, nil
 		case "terminal.send":
 			var msg struct{ Text string }
 			if err := json.Unmarshal(params, &msg); err != nil {
@@ -177,7 +178,7 @@ func TestComposerRetrySecondUpload(t *testing.T) {
 		}
 		return struct{}{}, nil
 	}, nil)
-	client := NewClient(cli)
+	client := hc.NewClient(cli)
 	defer client.Close()
 	if _, err := client.HelloFramed(t.Context()); err != nil {
 		t.Fatal(err)

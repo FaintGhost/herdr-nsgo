@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -83,7 +84,7 @@ func TestUIAmbiguousSessionShowsTerminalWithReason(t *testing.T) {
 		a.SetTranscriptBackend(f.be)
 		at, _ := f.be.FindTerminal(f.key)
 		snaps := a.instances.Get()
-		snaps = append(snaps, InstanceSnapshot{InstanceID: "vps", InstanceName: "vps", State: "connected", Online: true, Terminals: []Terminal{at.Terminal}})
+		snaps = append(snaps, InstanceSnapshot{InstanceID: "vps", InstanceName: "vps", State: "connected", Online: true, Terminals: []hc.Terminal{at.Terminal}})
 		a.SeedSnapshots(snaps)
 		node, ctrl := rootWithController(cx, a)
 		uiRef = ctrl

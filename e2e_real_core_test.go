@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -34,11 +35,11 @@ func TestE2ERealCore(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
-	rw, err := dialLocal()
+	rw, err := hc.DialLocal()
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := NewClient(rw)
+	client := hc.NewClient(rw)
 	if _, err := client.HelloFramed(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +66,7 @@ func TestE2ERealCore(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	shell, err := client.Run(ctx, RunParams{Argv: []string{bash, "--norc", "--noprofile", "-i"}, Cwd: dir, Name: fmt.Sprintf("e2e-shell-%d", time.Now().UnixNano()%1e6), NoNotify: true})
+	shell, err := client.Run(ctx, hc.RunParams{Argv: []string{bash, "--norc", "--noprofile", "-i"}, Cwd: dir, Name: fmt.Sprintf("e2e-shell-%d", time.Now().UnixNano()%1e6), NoNotify: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +75,7 @@ func TestE2ERealCore(t *testing.T) {
 	var app *App
 	var ui *uiController
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		hosts, _ := json.Marshal([]Host{{ID: "local", Label: "本机", Target: "local"}})
+		hosts, _ := json.Marshal([]hc.Host{{ID: "local", Label: "本机", Target: "local"}})
 		cx.Storage().SetItem(hostsKey, string(hosts))
 		a := NewApp(cx)
 		node, ctrl := rootWithController(cx, a)

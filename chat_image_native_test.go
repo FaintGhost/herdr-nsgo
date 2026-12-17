@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 func TestNativeImageMarker(t *testing.T) {
@@ -26,33 +28,33 @@ func TestNativeImageMarker(t *testing.T) {
 }
 
 // fakeImageCore is a core whose claude terminal shows screen once a pasted image path arrives.
-func fakeImageCore(t *testing.T, screen string) (*Client, func() []string) {
-	return imageCoreWithState(t, screen, func(term Terminal, pasted bool) Terminal { return term })
+func fakeImageCore(t *testing.T, screen string) (*hc.Client, func() []string) {
+	return imageCoreWithState(t, screen, func(term hc.Terminal, pasted bool) hc.Terminal { return term })
 }
 
-func imageCoreWithState(t *testing.T, screen string, state func(Terminal, bool) Terminal) (*Client, func() []string) {
+func imageCoreWithState(t *testing.T, screen string, state func(hc.Terminal, bool) hc.Terminal) (*hc.Client, func() []string) {
 	t.Helper()
 	cli, srv := net.Pipe()
 	var mu sync.Mutex
 	var typed []string
 	pasted := false
-	term := Terminal{Address: "t1", State: "idle", Cols: 100, Rows: 30, Status: &Status{State: "idle", App: "claude"}}
-	fakeFramedServer(t, srv, func(method string, _ json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
+	term := hc.Terminal{Address: "t1", State: "idle", Cols: 100, Rows: 30, Status: &hc.Status{State: "idle", App: "claude"}}
+	hc.FakeFramedServer(t, srv, func(method string, _ json.RawMessage, _ func(uint32, hc.FrameKind, []byte)) (any, error) {
 		switch method {
 		case "terminal.get":
 			return state(term, pasted), nil
 		case "terminal.attach":
-			return AttachResult{Channel: 7, Terminal: state(term, pasted)}, nil
+			return hc.AttachResult{Channel: 7, Terminal: state(term, pasted)}, nil
 		case "terminal.read":
 			mu.Lock()
 			defer mu.Unlock()
 			if pasted {
-				return ReadResult{Text: "❯ " + screen}, nil
+				return hc.ReadResult{Text: "❯ " + screen}, nil
 			}
-			return ReadResult{Text: "❯ "}, nil
+			return hc.ReadResult{Text: "❯ "}, nil
 		}
 		return map[string]any{}, nil
-	}, func(_ uint32, _ FrameKind, body []byte) {
+	}, func(_ uint32, _ hc.FrameKind, body []byte) {
 		if len(body) == 0 {
 			return // the stream closing, not input
 		}
@@ -63,7 +65,7 @@ func imageCoreWithState(t *testing.T, screen string, state func(Terminal, bool) 
 			pasted = true
 		}
 	})
-	c := NewClient(cli)
+	c := hc.NewClient(cli)
 	t.Cleanup(func() { c.Close() })
 	if _, err := c.HelloFramed(t.Context()); err != nil {
 		t.Fatal(err)
@@ -105,25 +107,25 @@ func TestImageReceiptRequiresExactCaption(t *testing.T) {
 }
 
 func TestSubmitChatImageStartup(t *testing.T) {
-	c, typed := imageCoreWithState(t, "probe.png", func(term Terminal, _ bool) Terminal {
+	c, typed := imageCoreWithState(t, "probe.png", func(term hc.Terminal, _ bool) hc.Terminal {
 		term.Status = nil
 		term.State = "live"
 		term.Argv = []string{"codex"}
 		return term
 	})
-	if _, err := c.submitChatImage(t.Context(), "t1", "/tmp/probe.png", "text", "codex", chatNormal); err == nil || len(typed()) != 0 {
+	if _, err := submitChatImage(t.Context(), c, "t1", "/tmp/probe.png", "text", "codex", chatNormal); err == nil || len(typed()) != 0 {
 		t.Fatal("typed into the startup screen")
 	}
 }
 
 func TestSubmitChatImageChangedDialog(t *testing.T) {
-	c, typed := imageCoreWithState(t, "[Image #1]", func(term Terminal, pasted bool) Terminal {
+	c, typed := imageCoreWithState(t, "[Image #1]", func(term hc.Terminal, pasted bool) hc.Terminal {
 		if pasted {
-			term.Status = &Status{State: "blocked", Kind: "permission", App: "claude"}
+			term.Status = &hc.Status{State: "blocked", Kind: "permission", App: "claude"}
 		}
 		return term
 	})
-	_, err := c.submitChatImage(t.Context(), "t1", "/tmp/probe.png", "text", "claude", chatNormal)
+	_, err := submitChatImage(t.Context(), c, "t1", "/tmp/probe.png", "text", "claude", chatNormal)
 	if _, e := c.Get(t.Context(), "t1"); e != nil {
 		t.Fatal(e)
 	}
@@ -147,7 +149,7 @@ func TestSubmitChatImagePastesPathThenText(t *testing.T) {
 	c, typed := fakeImageCore(t, "[Image #1]")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	native, err := c.submitChatImage(ctx, "t1", "/tmp/shot.png", "这是什么报错", "claude", chatNormal)
+	native, err := submitChatImage(ctx, c, "t1", "/tmp/shot.png", "这是什么报错", "claude", chatNormal)
 	if err != nil || !native {
 		t.Fatalf("native=%v err=%v", native, err)
 	}
@@ -166,7 +168,7 @@ func TestSubmitChatImageFallsBackToPathText(t *testing.T) {
 	c, typed := fakeImageCore(t, "/tmp/shot.png")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	native, err := c.submitChatImage(ctx, "t1", "/tmp/shot.png", "", "claude", chatNormal)
+	native, err := submitChatImage(ctx, c, "t1", "/tmp/shot.png", "", "claude", chatNormal)
 	if err != nil || native {
 		t.Fatalf("native=%v err=%v", native, err)
 	}
@@ -198,7 +200,7 @@ func TestSubmitChatImageStopsWhenInputWentElsewhere(t *testing.T) {
 	c, typed := fakeImageCore(t, "Hooks need review · enter confirm · esc skip")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	if _, err := c.submitChatImage(ctx, "t1", "/tmp/shot.png", "看看", "claude", chatNormal); err == nil {
+	if _, err := submitChatImage(ctx, c, "t1", "/tmp/shot.png", "看看", "claude", chatNormal); err == nil {
 		t.Fatal("expected an error when the pasted image is nowhere on screen")
 	}
 	time.Sleep(100 * time.Millisecond)

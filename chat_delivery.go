@@ -6,6 +6,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // The mode is the user’s intent. Only a transcript echo confirms delivery.
@@ -64,7 +66,7 @@ func alternateSubmitKey(kind string, mode chatSubmitMode) string {
 	return ""
 }
 
-func (c *Client) submitChat(ctx context.Context, addr, text, kind string, mode chatSubmitMode) error {
+func submitChat(ctx context.Context, c *hc.Client, addr, text, kind string, mode chatSubmitMode) error {
 	key := alternateSubmitKey(kind, mode)
 	piBusy := kind == "pi" && (mode == chatQueue || mode == chatSteer)
 	if !piBusy && key == "" {
@@ -74,7 +76,7 @@ func (c *Client) submitChat(ctx context.Context, addr, text, kind string, mode c
 	if strings.ContainsAny(text, "\x1b\x00") {
 		return errors.New(tr().AgentErrControlChars())
 	}
-	terminal, err := c.chatTerminal(ctx, addr, kind)
+	terminal, err := chatTerminal(ctx, c, addr, kind)
 	if err != nil {
 		return err
 	}
@@ -88,7 +90,7 @@ func (c *Client) submitChat(ctx context.Context, addr, text, kind string, mode c
 		}
 	}
 	// Observe attachments discard input. Reuse the current dimensions for this short-lived writer.
-	stream, res, err := c.Attach(ctx, AttachParams{Terminal: addr, Resumed: true, Cols: terminal.Cols, Rows: terminal.Rows})
+	stream, res, err := c.Attach(ctx, hc.AttachParams{Terminal: addr, Resumed: true, Cols: terminal.Cols, Rows: terminal.Rows})
 	if err != nil {
 		return err
 	}
@@ -100,7 +102,7 @@ func (c *Client) submitChat(ctx context.Context, addr, text, kind string, mode c
 		return errors.New(tr().AgentErrCodexStateChanged())
 	}
 	if !piBusy {
-		return c.typeInto(stream, res, "\x1b[200~"+text+"\x1b[201~"+key)
+		return typeInto(c, stream, res, "\x1b[200~"+text+"\x1b[201~"+key)
 	}
 	// Let hc encode the key in the active keyboard protocol. ESC CR is a newline
 	// in Pi's enhanced keyboard mode, leaving the whole message in the editor.
@@ -113,7 +115,7 @@ func (c *Client) submitChat(ctx context.Context, addr, text, kind string, mode c
 			return errors.New(tr().AgentErrPiEditorNotEmpty())
 		}
 	}
-	if err := c.typeInto(stream, res, "\x1b[200~"+text+"\x1b[201~"); err != nil {
+	if err := typeInto(c, stream, res, "\x1b[200~"+text+"\x1b[201~"); err != nil {
 		return err
 	}
 	key = "enter"
@@ -125,10 +127,10 @@ func (c *Client) submitChat(ctx context.Context, addr, text, kind string, mode c
 }
 
 // chatTerminal fetches addr and refuses a terminal that cannot take a typed message for kind.
-func (c *Client) chatTerminal(ctx context.Context, addr, kind string) (Terminal, error) {
+func chatTerminal(ctx context.Context, c *hc.Client, addr, kind string) (hc.Terminal, error) {
 	terminal, err := c.Get(ctx, addr)
 	if err != nil {
-		return Terminal{}, err
+		return hc.Terminal{}, err
 	}
 	if terminal.Cols <= 0 || terminal.Rows <= 0 {
 		return terminal, errors.New(tr().AgentErrNoTerminalSize())
@@ -140,9 +142,9 @@ func (c *Client) chatTerminal(ctx context.Context, addr, kind string) (Terminal,
 }
 
 // typeInto writes p to an attached terminal as input, as automatic input when the core marks it so.
-func (c *Client) typeInto(stream *AttachStream, res AttachResult, p string) error {
+func typeInto(c *hc.Client, stream *hc.AttachStream, res hc.AttachResult, p string) error {
 	if res.AutomaticInput {
-		return c.writeFrame(stream.Channel(), FrameAutomaticInput, []byte(p))
+		return c.WriteFrame(stream.Channel(), hc.FrameAutomaticInput, []byte(p))
 	}
 	_, err := stream.Write([]byte(p))
 	return err
@@ -163,7 +165,7 @@ func nativeImageMarker(kind string) string {
 	return ""
 }
 
-func imageInputReady(t Terminal) bool {
+func imageInputReady(t hc.Terminal) bool {
 	switch t.StateWord() {
 	case "idle", "done", "working":
 		return true
@@ -171,7 +173,7 @@ func imageInputReady(t Terminal) bool {
 	return false
 }
 
-func sameImageTarget(before, now Terminal, kind string) bool {
+func sameImageTarget(before, now hc.Terminal, kind string) bool {
 	return !now.NeedsYou() && !now.Finished() && DetectHarnessKind(now) == kind &&
 		now.CreatedMS == before.CreatedMS && now.Turn == before.Turn && (kind != "codex" || imageInputReady(now))
 }
@@ -179,13 +181,13 @@ func sameImageTarget(before, now Terminal, kind string) bool {
 // submitChatImage pastes imagePath on its own so the harness attaches the image natively, waits for the
 // attachment to show, then pastes text and submits. It reports whether the attachment showed; when it did
 // not, the path stays in the message as text, which the agent can still read.
-func (c *Client) submitChatImage(ctx context.Context, addr, imagePath, text, kind string, mode chatSubmitMode) (bool, error) {
-	return c.submitChatImages(ctx, addr, []string{imagePath}, text, kind, mode)
+func submitChatImage(ctx context.Context, c *hc.Client, addr, imagePath, text, kind string, mode chatSubmitMode) (bool, error) {
+	return submitChatImages(ctx, c, addr, []string{imagePath}, text, kind, mode)
 }
 
 // Paste one path at a time into the same editor. A multi-image send requires
 // evidence for each attachment before the one and only submit key.
-func (c *Client) submitChatImages(ctx context.Context, addr string, paths []string, text, kind string, mode chatSubmitMode) (bool, error) {
+func submitChatImages(ctx context.Context, c *hc.Client, addr string, paths []string, text, kind string, mode chatSubmitMode) (bool, error) {
 	marker := nativeImageMarker(kind)
 	if marker == "" || len(paths) == 0 {
 		return false, errors.New(tr().AgentErrNoNativeImages())
@@ -198,7 +200,7 @@ func (c *Client) submitChatImages(ctx context.Context, addr string, paths []stri
 	if strings.ContainsAny(text, "\x1b\x00") {
 		return false, errors.New(tr().AgentErrControlChars())
 	}
-	terminal, err := c.chatTerminal(ctx, addr, kind)
+	terminal, err := chatTerminal(ctx, c, addr, kind)
 	if err != nil {
 		return false, err
 	}
@@ -216,7 +218,7 @@ func (c *Client) submitChatImages(ctx context.Context, addr string, paths []stri
 			return false, errors.New(tr().AgentErrAttachmentPathOnScreen())
 		}
 	}
-	stream, res, err := c.Attach(ctx, AttachParams{Terminal: addr, Resumed: true, Cols: terminal.Cols, Rows: terminal.Rows})
+	stream, res, err := c.Attach(ctx, hc.AttachParams{Terminal: addr, Resumed: true, Cols: terminal.Cols, Rows: terminal.Rows})
 	if err != nil {
 		return false, err
 	}
@@ -227,7 +229,7 @@ func (c *Client) submitChatImages(ctx context.Context, addr string, paths []stri
 	latest := res.Terminal
 	native := false
 	for i, imagePath := range paths {
-		if err := c.typeInto(stream, res, "\x1b[200~"+imagePath+"\x1b[201~"); err != nil {
+		if err := typeInto(c, stream, res, "\x1b[200~"+imagePath+"\x1b[201~"); err != nil {
 			return false, err
 		}
 		name := path.Base(imagePath)
@@ -264,7 +266,7 @@ func (c *Client) submitChatImages(ctx context.Context, addr string, paths []stri
 	if text != "" {
 		tail = "\x1b[200~" + text + "\x1b[201~" + submit
 	}
-	return native, c.typeInto(stream, res, tail)
+	return native, typeInto(c, stream, res, tail)
 }
 
 // piEditor reads the current input and the rows above it, never a previous
@@ -324,8 +326,8 @@ func piOnlyFollowUp(screen, text string) bool {
 	return !strings.HasPrefix(last, "Steering:") && !strings.HasPrefix(last, "Follow-up:")
 }
 
-func (c *Client) steerQueuedChat(ctx context.Context, addr, text string) error {
-	before, err := c.chatTerminal(ctx, addr, "pi")
+func steerQueuedChat(ctx context.Context, c *hc.Client, addr, text string) error {
+	before, err := chatTerminal(ctx, c, addr, "pi")
 	if err != nil {
 		return err
 	}
@@ -353,7 +355,7 @@ func (c *Client) steerQueuedChat(ctx context.Context, addr, text string) error {
 		if !ok || draft != text || !strings.Contains(above, "Restored 1 queued message to editor") {
 			continue
 		}
-		now, err := c.chatTerminal(ctx, addr, "pi")
+		now, err := chatTerminal(ctx, c, addr, "pi")
 		if err != nil {
 			return err
 		}
@@ -455,14 +457,14 @@ func (c *ChatSessionController) promote(a *App, id string) {
 		}
 		c.mu.Unlock()
 		if err != nil {
-			a.notifyToast(tr().AgentSteerUnconfirmed(explain(err)))
+			a.notifyToastWithKind(tr().AgentSteerUnconfirmed(explain(err)), toastWarn)
 		}
 		c.bumpRev(false)
 		c.RefreshAsync()
 	})
 }
 
-func (c *ChatSessionController) activity(t Terminal) string {
+func (c *ChatSessionController) activity(t hc.Terminal) string {
 	if c.rev != nil {
 		_ = c.rev.Get()
 	}

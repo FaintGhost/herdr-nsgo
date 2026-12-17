@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // An Agent call learns its subagent from the structured toolUseResult Claude Code writes with its
@@ -48,12 +50,12 @@ func TestSubagentChatStaysOnItsFile(t *testing.T) {
 	}
 	key := TermKey{InstanceID: "mac", Addr: "t1"}
 	be := &fakeTranscriptBackend{
-		terms: map[TermKey]AggregatedTerminal{key: {Key: key, Terminal: Terminal{
+		terms: map[TermKey]AggregatedTerminal{key: {Key: key, Terminal: hc.Terminal{
 			Address:    "t1",
 			Cwd:        "/Volumes/ExternalSSD/workspace/app",
 			State:      "live",
-			Foreground: &Foreground{PID: 34488, Name: "2.1.330", Cwd: "/Volumes/ExternalSSD/workspace/app", Argv: []string{"claude"}},
-			Status:     &Status{App: "claude-code", State: "working"},
+			Foreground: &hc.Foreground{PID: 34488, Name: "2.1.330", Cwd: "/Volumes/ExternalSSD/workspace/app", Argv: []string{"claude"}},
+			Status:     &hc.Status{App: "claude-code", State: "working"},
 		}}},
 		files: map[string][]string{
 			"::/Users/dev/.claude/sessions/34488.json": {`{"pid":34488,"sessionId":"s1","cwd":"/Volumes/ExternalSSD/workspace/app"}`},
@@ -157,7 +159,7 @@ func TestOpenSubagentChat(t *testing.T) {
 	terms := slices.Clone(p.app.aggTerms.Get())
 	for i := range terms {
 		if terms[i].Key == (TermKey{InstanceID: "mac", Addr: "t1"}) {
-			terms[i].Terminal.Records = map[string]Status{
+			terms[i].Terminal.Records = map[string]hc.Status{
 				"aba283092586a04de": {App: "claude-code", State: "working", Title: "Design the audit log"},
 				"b9uwq9wvj":         {App: "claude-code", State: "working", Title: "Run tests in background"},
 			}

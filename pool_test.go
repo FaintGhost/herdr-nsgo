@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 func TestCorePoolDeduplicatesDirectOverRelay(t *testing.T) {
@@ -22,10 +24,10 @@ func TestCorePoolDeduplicatesDirectOverRelay(t *testing.T) {
 			InstanceName: "mac-mini",
 			CoreID:       "core-mac",
 			Online:       true,
-			Machines:     []MachineView{{Name: "kr", ID: "core-kr", Host: "100.97.151.80"}},
-			Terminals: []Terminal{
+			Machines:     []hc.MachineView{{Name: "kr", ID: "core-kr", Host: "100.97.151.80"}},
+			Terminals: []hc.Terminal{
 				{Address: "t1", Name: "herdr-nsgo-dev", State: "idle"},
-				{Address: "kr/t7", Name: "wms-token", State: "blocked", Status: &Status{State: "blocked", Kind: "permission", App: "claude"}},
+				{Address: "kr/t7", Name: "wms-token", State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission", App: "claude"}},
 			},
 		},
 		{
@@ -33,8 +35,8 @@ func TestCorePoolDeduplicatesDirectOverRelay(t *testing.T) {
 			InstanceName: "kr",
 			CoreID:       "core-kr",
 			Online:       true,
-			Terminals: []Terminal{
-				{Address: "t7", Name: "wms-token", State: "blocked", Status: &Status{State: "blocked", Kind: "permission", App: "claude"}},
+			Terminals: []hc.Terminal{
+				{Address: "t7", Name: "wms-token", State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission", App: "claude"}},
 			},
 		},
 	}
@@ -79,11 +81,11 @@ func TestCorePoolDeduplicatesDirectOverRelay(t *testing.T) {
 func TestGroupSessionsNestsChildrenAndSeparatesFinished(t *testing.T) {
 	p1 := "kr/t1d"
 	items := []AggregatedTerminal{
-		{Key: TermKey{InstanceID: "kr", Addr: "kr/t1d"}, InstanceName: "kr", Terminal: Terminal{Address: "kr/t1d", Name: "main-agent", State: "live"}},
-		{Key: TermKey{InstanceID: "kr", Addr: "kr/t1m"}, InstanceName: "kr", Terminal: Terminal{Address: "kr/t1m", Name: "child-1", Parent: &p1, State: "finished"}},
-		{Key: TermKey{InstanceID: "kr", Addr: "kr/t1n"}, InstanceName: "kr", Terminal: Terminal{Address: "kr/t1n", Name: "child-2", Parent: &p1, State: "working"}},
-		{Key: TermKey{InstanceID: "kr", Addr: "kr/t1p"}, InstanceName: "kr", Terminal: Terminal{Address: "kr/t1p", Name: "child-3", Parent: &p1, State: "live", Status: &Status{State: "done"}}},
-		{Key: TermKey{InstanceID: "kr", Addr: "t3"}, InstanceName: "kr", Terminal: Terminal{Address: "t3", Name: "old-zsh", State: "finished"}},
+		{Key: TermKey{InstanceID: "kr", Addr: "kr/t1d"}, InstanceName: "kr", Terminal: hc.Terminal{Address: "kr/t1d", Name: "main-agent", State: "live"}},
+		{Key: TermKey{InstanceID: "kr", Addr: "kr/t1m"}, InstanceName: "kr", Terminal: hc.Terminal{Address: "kr/t1m", Name: "child-1", Parent: &p1, State: "finished"}},
+		{Key: TermKey{InstanceID: "kr", Addr: "kr/t1n"}, InstanceName: "kr", Terminal: hc.Terminal{Address: "kr/t1n", Name: "child-2", Parent: &p1, State: "working"}},
+		{Key: TermKey{InstanceID: "kr", Addr: "kr/t1p"}, InstanceName: "kr", Terminal: hc.Terminal{Address: "kr/t1p", Name: "child-3", Parent: &p1, State: "live", Status: &hc.Status{State: "done"}}},
+		{Key: TermKey{InstanceID: "kr", Addr: "t3"}, InstanceName: "kr", Terminal: hc.Terminal{Address: "t3", Name: "old-zsh", State: "finished"}},
 	}
 
 	active, finished := GroupSessions(items)
@@ -105,7 +107,7 @@ func TestGroupSessionsExcludesFinishedChildrenAndGrandchildren(t *testing.T) {
 		{
 			Key:          TermKey{InstanceID: "mac", Addr: rootAddr},
 			InstanceName: "mac",
-			Terminal:     Terminal{Address: rootAddr, Name: "main-session", State: "live", Status: &Status{State: "done"}},
+			Terminal:     hc.Terminal{Address: rootAddr, Name: "main-session", State: "live", Status: &hc.Status{State: "done"}},
 		},
 	}
 
@@ -120,12 +122,12 @@ func TestGroupSessionsExcludesFinishedChildrenAndGrandchildren(t *testing.T) {
 		items = append(items, AggregatedTerminal{
 			Key:          TermKey{InstanceID: "mac", Addr: addr},
 			InstanceName: "mac",
-			Terminal: Terminal{
+			Terminal: hc.Terminal{
 				Address: addr,
 				Name:    fmt.Sprintf("sub-%d", i),
 				Parent:  &p,
 				State:   "live",
-				Status:  &Status{State: st},
+				Status:  &hc.Status{State: st},
 			},
 		})
 	}
@@ -133,14 +135,14 @@ func TestGroupSessionsExcludesFinishedChildrenAndGrandchildren(t *testing.T) {
 	// 2 finished direct children (one with a stale blocked status).
 	for i := range 2 {
 		p := rootAddr
-		var stale *Status
+		var stale *hc.Status
 		if i == 0 {
-			stale = &Status{State: "blocked", Kind: "permission", App: "claude"}
+			stale = &hc.Status{State: "blocked", Kind: "permission", App: "claude"}
 		}
 		items = append(items, AggregatedTerminal{
 			Key:          TermKey{InstanceID: "mac", Addr: fmt.Sprintf("kr/tdead%d", i)},
 			InstanceName: "mac",
-			Terminal: Terminal{
+			Terminal: hc.Terminal{
 				Address:  fmt.Sprintf("kr/tdead%d", i),
 				Name:     fmt.Sprintf("dead-direct-%d", i),
 				Parent:   &p,
@@ -157,7 +159,7 @@ func TestGroupSessionsExcludesFinishedChildrenAndGrandchildren(t *testing.T) {
 		items = append(items, AggregatedTerminal{
 			Key:          TermKey{InstanceID: "mac", Addr: fmt.Sprintf("kr/tcmd%d", i)},
 			InstanceName: "mac",
-			Terminal: Terminal{
+			Terminal: hc.Terminal{
 				Address:  fmt.Sprintf("kr/tcmd%d", i),
 				Name:     fmt.Sprintf("drain-test-%d", i),
 				Parent:   &parentAddr,
@@ -173,7 +175,7 @@ func TestGroupSessionsExcludesFinishedChildrenAndGrandchildren(t *testing.T) {
 	items = append(items, AggregatedTerminal{
 		Key:          TermKey{InstanceID: "mac", Addr: "kr/tlive-grand"},
 		InstanceName: "mac",
-		Terminal:     Terminal{Address: "kr/tlive-grand", Name: "live-grandchild", Parent: &deadMid, State: "live", Status: &Status{State: "idle"}},
+		Terminal:     hc.Terminal{Address: "kr/tlive-grand", Name: "live-grandchild", Parent: &deadMid, State: "live", Status: &hc.Status{State: "idle"}},
 	})
 	// 2. Finished root with a live child stays in active so the live child is not hidden.
 	deadRoot := "kr/told-root"
@@ -181,12 +183,12 @@ func TestGroupSessionsExcludesFinishedChildrenAndGrandchildren(t *testing.T) {
 		AggregatedTerminal{
 			Key:          TermKey{InstanceID: "mac", Addr: deadRoot},
 			InstanceName: "mac",
-			Terminal:     Terminal{Address: deadRoot, Name: "old-root", State: "finished", ExitCode: &exitZero},
+			Terminal:     hc.Terminal{Address: deadRoot, Name: "old-root", State: "finished", ExitCode: &exitZero},
 		},
 		AggregatedTerminal{
 			Key:          TermKey{InstanceID: "mac", Addr: "kr/told-root-live-kid"},
 			InstanceName: "mac",
-			Terminal:     Terminal{Address: "kr/told-root-live-kid", Name: "orphan-survivor", Parent: &deadRoot, State: "live", Status: &Status{State: "idle"}},
+			Terminal:     hc.Terminal{Address: "kr/told-root-live-kid", Name: "orphan-survivor", Parent: &deadRoot, State: "live", Status: &hc.Status{State: "idle"}},
 		},
 	)
 	// 3. Finished root with only a finished child -> both appear in finished once (no duplicates).
@@ -195,12 +197,12 @@ func TestGroupSessionsExcludesFinishedChildrenAndGrandchildren(t *testing.T) {
 		AggregatedTerminal{
 			Key:          TermKey{InstanceID: "mac", Addr: deadPairRoot},
 			InstanceName: "mac",
-			Terminal:     Terminal{Address: deadPairRoot, Name: "pair-root", State: "finished", ExitCode: &exitZero},
+			Terminal:     hc.Terminal{Address: deadPairRoot, Name: "pair-root", State: "finished", ExitCode: &exitZero},
 		},
 		AggregatedTerminal{
 			Key:          TermKey{InstanceID: "mac", Addr: "kr/tpair-kid"},
 			InstanceName: "mac",
-			Terminal:     Terminal{Address: "kr/tpair-kid", Name: "pair-kid", Parent: &deadPairRoot, State: "finished", ExitCode: &exitZero},
+			Terminal:     hc.Terminal{Address: "kr/tpair-kid", Name: "pair-kid", Parent: &deadPairRoot, State: "finished", ExitCode: &exitZero},
 		},
 	)
 
@@ -252,47 +254,47 @@ func TestGroupSessionsExcludesFinishedChildrenAndGrandchildren(t *testing.T) {
 func TestInlineApprovalWhitelist(t *testing.T) {
 	cases := []struct {
 		name      string
-		term      Terminal
+		term      hc.Terminal
 		wantAllow bool
 	}{
 		{
 			name:      "claude permission blocked allowed",
-			term:      Terminal{State: "blocked", Status: &Status{State: "blocked", Kind: "permission", App: "claude"}},
+			term:      hc.Terminal{State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission", App: "claude"}},
 			wantAllow: true,
 		},
 		{
 			name:      "codex permission blocked allowed",
-			term:      Terminal{State: "blocked", Status: &Status{State: "blocked", Kind: "permission", App: "codex"}},
+			term:      hc.Terminal{State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission", App: "codex"}},
 			wantAllow: true,
 		},
 		{
 			name:      "antigravity permission allowed",
-			term:      Terminal{State: "blocked", Status: &Status{State: "blocked", Kind: "permission", App: "antigravity"}},
+			term:      hc.Terminal{State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission", App: "antigravity"}},
 			wantAllow: true,
 		},
 		{
 			name:      "agy permission allowed",
-			term:      Terminal{State: "blocked", Status: &Status{State: "blocked", Kind: "permission", App: "agy"}},
+			term:      hc.Terminal{State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission", App: "agy"}},
 			wantAllow: true,
 		},
 		{
 			name:      "unknown app permission rejected",
-			term:      Terminal{State: "blocked", Status: &Status{State: "blocked", Kind: "permission", App: "mystery-cli"}},
+			term:      hc.Terminal{State: "blocked", Status: &hc.Status{State: "blocked", Kind: "permission", App: "mystery-cli"}},
 			wantAllow: false,
 		},
 		{
 			name:      "question kind never inline",
-			term:      Terminal{State: "blocked", Status: &Status{State: "blocked", Kind: "question", App: "claude"}},
+			term:      hc.Terminal{State: "blocked", Status: &hc.Status{State: "blocked", Kind: "question", App: "claude"}},
 			wantAllow: false,
 		},
 		{
 			name:      "auth kind never inline",
-			term:      Terminal{State: "blocked", Status: &Status{State: "blocked", Kind: "auth", App: "claude"}},
+			term:      hc.Terminal{State: "blocked", Status: &hc.Status{State: "blocked", Kind: "auth", App: "claude"}},
 			wantAllow: false,
 		},
 		{
 			name:      "working state never inline",
-			term:      Terminal{State: "working", Status: &Status{State: "working", Kind: "permission", App: "claude"}},
+			term:      hc.Terminal{State: "working", Status: &hc.Status{State: "working", Kind: "permission", App: "claude"}},
 			wantAllow: false,
 		},
 	}
@@ -347,29 +349,29 @@ func TestFrameCacheLRUEviction(t *testing.T) {
 
 func TestPoolEventsUpdateWithoutPolling(t *testing.T) {
 	var mu sync.Mutex
-	var pushEvent func(Event)
+	var pushEvent func(hc.Event)
 
-	dialer := func(_ context.Context, h Host) (io.ReadWriteCloser, error) {
+	dialer := func(_ context.Context, h hc.Host) (io.ReadWriteCloser, error) {
 		cli, srv := net.Pipe()
-		fakeFramedServer(t, srv, func(method string, params json.RawMessage, writeFrame func(uint32, FrameKind, []byte)) (any, error) {
+		hc.FakeFramedServer(t, srv, func(method string, params json.RawMessage, writeFrame func(uint32, hc.FrameKind, []byte)) (any, error) {
 			switch method {
 			case "events.subscribe":
 				ch := uint32(1)
 				mu.Lock()
-				pushEvent = func(ev Event) {
+				pushEvent = func(ev hc.Event) {
 					raw, _ := json.Marshal(ev)
-					writeFrame(ch, FrameData, raw)
+					writeFrame(ch, hc.FrameData, raw)
 				}
 				mu.Unlock()
-				return SubscribeResult{
+				return hc.SubscribeResult{
 					Channel:   &ch,
 					Seq:       1,
-					Terminals: []Terminal{{Address: "t1", Name: "worker", State: "working"}},
+					Terminals: []hc.Terminal{{Address: "t1", Name: "worker", State: "working"}},
 				}, nil
 			case "machine.list":
-				return MachineListResult{}, nil
+				return hc.MachineListResult{}, nil
 			case "templates.list":
-				return TemplatesResult{Templates: []Template{{Name: "claude", Description: "Claude Code"}}}, nil
+				return hc.TemplatesResult{Templates: []hc.Template{{Name: "claude", Description: "Claude Code"}}}, nil
 			}
 			return map[string]any{}, nil
 		}, nil)
@@ -383,7 +385,7 @@ func TestPoolEventsUpdateWithoutPolling(t *testing.T) {
 	})
 	defer pool.Close()
 
-	pool.SetHosts([]Host{{ID: "kr", Label: "kr", Target: "kr:22", User: "root"}})
+	pool.SetHosts([]hc.Host{{ID: "kr", Label: "kr", Target: "kr:22", User: "root"}})
 
 	// Wait for initial snapshot from events.subscribe.
 	deadline := time.After(3 * time.Second)
@@ -405,8 +407,8 @@ pushBlocked:
 	if fn == nil {
 		t.Fatal("pushEvent not registered")
 	}
-	data, _ := json.Marshal(map[string]any{"reported": true, "status": Status{State: "blocked", Kind: "permission", App: "claude", Msg: "Allow git push?"}})
-	fn(Event{Type: "status", Terminal: "t1", Seq: 2, Data: data})
+	data, _ := json.Marshal(map[string]any{"reported": true, "status": hc.Status{State: "blocked", Kind: "permission", App: "claude", Msg: "Allow git push?"}})
+	fn(hc.Event{Type: "status", Terminal: "t1", Seq: 2, Data: data})
 
 	deadline2 := time.After(3 * time.Second)
 	for {

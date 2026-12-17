@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 func TestChatDeliveryAfterUserEcho(t *testing.T) {
@@ -16,7 +18,7 @@ func TestChatDeliveryAfterUserEcho(t *testing.T) {
 	c.source = SourceJSONL
 	c.lastLine = 40
 	id := c.beginChatSend("看这里", string(chatQueue))
-	term := Terminal{State: "idle"}
+	term := hc.Terminal{State: "idle"}
 	if c.activity(term) != "发送中" {
 		t.Fatal(c.activity(term))
 	}
@@ -90,11 +92,11 @@ func TestLivePiFollowUpGesture(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
-	rw, err := dialLocal()
+	rw, err := hc.DialLocal()
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := NewClient(rw)
+	client := hc.NewClient(rw)
 	defer client.Close()
 	if _, err = client.HelloFramed(ctx); err != nil {
 		t.Fatal(err)
@@ -105,7 +107,7 @@ tty.setraw(0)
 p=pathlib.Path(sys.argv[1]);(p/'ready').touch();b=b''
 while not b.endswith(b'\x1b\r'): b+=os.read(0,4096)
 (p/'result').write_bytes(b)`
-	term, err := client.Run(ctx, RunParams{Argv: []string{"python3", "-c", script, dir, "pi"}, NoNotify: true})
+	term, err := client.Run(ctx, hc.RunParams{Argv: []string{"python3", "-c", script, dir, "pi"}, NoNotify: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +121,7 @@ while not b.endswith(b'\x1b\r'): b+=os.read(0,4096)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if err = client.submitChat(ctx, term.Address, "一\n二", "pi", chatQueue); err != nil {
+	if err = submitChat(ctx, client, term.Address, "一\n二", "pi", chatQueue); err != nil {
 		t.Fatal(err)
 	}
 	for {
@@ -140,13 +142,13 @@ while not b.endswith(b'\x1b\r'): b+=os.read(0,4096)
 // The activity line says one short thing: the reply's phase, or while the agent works, what its
 // status says, never both joined into a sentence.
 func TestChatActivityReadsShort(t *testing.T) {
-	working := func(msg string) Terminal {
-		return Terminal{State: "live", Status: &Status{State: "working", App: "claude", Msg: msg}}
+	working := func(msg string) hc.Terminal {
+		return hc.Terminal{State: "live", Status: &hc.Status{State: "working", App: "claude", Msg: msg}}
 	}
-	idle := Terminal{State: "live", Status: &Status{State: "idle", App: "claude"}}
+	idle := hc.Terminal{State: "live", Status: &hc.Status{State: "idle", App: "claude"}}
 	for _, tc := range []struct {
 		phase string
-		term  Terminal
+		term  hc.Terminal
 		want  string
 	}{
 		{"正在发送", idle, "发送中"},

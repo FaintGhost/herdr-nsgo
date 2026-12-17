@@ -11,11 +11,13 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // hcFileRead is what hc's file.read answers for lines first..last of raw: each line with its own
 // newline, and a last line without one counted as a line.
-func hcFileRead(raw string, first int) FileReadResult {
+func hcFileRead(raw string, first int) hc.FileReadResult {
 	var lines []string
 	for rest := raw; rest != ""; {
 		i := strings.IndexByte(rest, '\n')
@@ -26,7 +28,7 @@ func hcFileRead(raw string, first int) FileReadResult {
 		lines = append(lines, rest[:i+1])
 		rest = rest[i+1:]
 	}
-	return FileReadResult{Text: strings.Join(lines[first-1:], ""), First: first, Last: len(lines), Lines: len(lines)}
+	return hc.FileReadResult{Text: strings.Join(lines[first-1:], ""), First: first, Last: len(lines), Lines: len(lines)}
 }
 
 // claudeHome lays out a Claude session for pid 4242 under a fresh home, the way Claude Code does.
@@ -58,19 +60,19 @@ type countingBackend struct {
 	noPython     bool
 }
 
-func (c *countingBackend) FileRead(ctx context.Context, id string, p FileReadParams) (FileReadResult, error) {
+func (c *countingBackend) FileRead(ctx context.Context, id string, p hc.FileReadParams) (hc.FileReadResult, error) {
 	c.reads.Add(1)
 	raw, err := os.ReadFile(p.Path)
 	if err != nil {
-		e := &RPCError{Message: "not_found"}
+		e := &hc.RPCError{Message: "not_found"}
 		e.Data.Kind = "not_found"
-		return FileReadResult{}, e
+		return hc.FileReadResult{}, e
 	}
 	full := hcFileRead(string(raw), 1)
 	if p.Offset > full.Lines {
-		e := &RPCError{Message: "offset past the end"}
+		e := &hc.RPCError{Message: "offset past the end"}
 		e.Data.Kind = "invalid_params"
-		return FileReadResult{}, e
+		return hc.FileReadResult{}, e
 	}
 	w := hcFileRead(string(raw), max(1, p.Offset))
 	if p.Limit > 0 && w.First+p.Limit-1 < w.Last {
@@ -80,17 +82,17 @@ func (c *countingBackend) FileRead(ctx context.Context, id string, p FileReadPar
 	return w, nil
 }
 
-func (c *countingBackend) MachineExec(ctx context.Context, id string, p ExecParams) (ExecResult, error) {
+func (c *countingBackend) MachineExec(ctx context.Context, id string, p hc.ExecParams) (hc.ExecResult, error) {
 	c.execs.Add(1)
 	if c.noPython && strings.Contains(p.Line, "python3") {
 		code := int32(127)
-		return ExecResult{Code: &code}, nil
+		return hc.ExecResult{Code: &code}, nil
 	}
 	return c.localShellExecBackend.MachineExec(ctx, id, p)
 }
 
-func claudeTerm(cwd string) Terminal {
-	return Terminal{Address: "t1", Cwd: cwd, Argv: []string{"claude"}, Foreground: &Foreground{PID: 4242, Name: "claude", Cwd: cwd}}
+func claudeTerm(cwd string) hc.Terminal {
+	return hc.Terminal{Address: "t1", Cwd: cwd, Argv: []string{"claude"}, Foreground: &hc.Foreground{PID: 4242, Name: "claude", Cwd: cwd}}
 }
 
 // The far side's script hands back exactly the window file.read would, whatever the file's end looks like.

@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/base/terminal"
 	"github.com/nsgo-dev/nsgo/core"
 )
@@ -30,7 +31,7 @@ type SessionTerminal struct {
 	observe atomic.Bool
 
 	mu                sync.Mutex
-	stream            *AttachStream
+	stream            *hc.AttachStream
 	screen            *VTScreen
 	ghostty           *terminal.Terminal
 	ghosttyIO         *sessionGhosttyBridge
@@ -289,7 +290,7 @@ func (st *SessionTerminal) FeedPlaintextFallback(data []byte) {
 }
 
 // Attach binds a live framed *AttachStream to this SessionTerminal and starts reading VT bytes.
-func (st *SessionTerminal) Attach(stream *AttachStream, cols, rows int) {
+func (st *SessionTerminal) Attach(stream *hc.AttachStream, cols, rows int) {
 	st.mu.Lock()
 	if st.closed {
 		st.mu.Unlock()
@@ -342,7 +343,7 @@ func (st *SessionTerminal) Attach(stream *AttachStream, cols, rows int) {
 	go st.readLoop(stream)
 }
 
-func (st *SessionTerminal) readLoop(stream *AttachStream) {
+func (st *SessionTerminal) readLoop(stream *hc.AttachStream) {
 	buf := make([]byte, 16*1024)
 	first := true
 	for {
@@ -527,7 +528,7 @@ func (st *SessionTerminal) resizeLocal(cols, rows int) {
 	st.bumpRevImmediate()
 }
 
-func (st *SessionTerminal) resizeRemote(stream *AttachStream, cols, rows int) {
+func (st *SessionTerminal) resizeRemote(stream *hc.AttachStream, cols, rows int) {
 	if cols < 20 {
 		cols = 58
 	}

@@ -8,20 +8,22 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // Old host records, with one address, read as before; several addresses keep their order.
 func TestHostAltTargetsCompat(t *testing.T) {
-	var old Host
+	var old hc.Host
 	if err := json.Unmarshal([]byte(`{"id":"kr","label":"kr","target":"100.97.151.80:22","user":"root"}`), &old); err != nil {
 		t.Fatal(err)
 	}
 	if got := old.Addresses(); len(got) != 1 || got[0] != "100.97.151.80:22" {
 		t.Fatalf("old record addresses %v", got)
 	}
-	h := Host{Target: "192.168.1.5:22", AltTargets: "100.97.151.80:22, 192.168.1.5:22 "}
+	h := hc.Host{Target: "192.168.1.5:22", AltTargets: "100.97.151.80:22, 192.168.1.5:22 "}
 	raw, _ := json.Marshal(h)
-	var back Host
+	var back hc.Host
 	_ = json.Unmarshal(raw, &back)
 	if got := back.Addresses(); len(got) != 2 || got[0] != "192.168.1.5:22" || got[1] != "100.97.151.80:22" {
 		t.Fatalf("addresses %v, want the first and the other, once each", got)
@@ -30,17 +32,17 @@ func TestHostAltTargetsCompat(t *testing.T) {
 
 // addrServers serves one fake core per address; dialDelay holds a dial back, pingDelay a round trip.
 func addrServers(t *testing.T, dialDelay, pingDelay map[string]time.Duration) DialFunc {
-	return func(_ context.Context, h Host) (io.ReadWriteCloser, error) {
+	return func(_ context.Context, h hc.Host) (io.ReadWriteCloser, error) {
 		time.Sleep(dialDelay[h.Target])
 		cli, srv := net.Pipe()
 		target := h.Target
-		fakeFramedServerAs(t, srv, "core-kr", func(method string, _ json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
+		hc.FakeFramedServerAs(t, srv, "core-kr", func(method string, _ json.RawMessage, _ func(uint32, hc.FrameKind, []byte)) (any, error) {
 			switch method {
 			case "events.subscribe":
 				ch := uint32(1)
-				return SubscribeResult{Channel: &ch, Seq: 1, Terminals: []Terminal{{Address: "t7", Name: "wms", State: "idle"}}}, nil
+				return hc.SubscribeResult{Channel: &ch, Seq: 1, Terminals: []hc.Terminal{{Address: "t7", Name: "wms", State: "idle"}}}, nil
 			case "machine.list":
-				return MachineListResult{}, nil
+				return hc.MachineListResult{}, nil
 			case "server.status":
 				time.Sleep(pingDelay[target])
 			}
@@ -64,7 +66,7 @@ func TestPoolRacesAddresses(t *testing.T) {
 	pool := NewCorePool(addrServers(t, map[string]time.Duration{"slow:22": 400 * time.Millisecond}, nil), func() {})
 	pool.probeLoopOff = true
 	defer pool.Close()
-	pool.SetHosts([]Host{{ID: "kr", Label: "kr", Target: "slow:22", AltTargets: "fast:22"}})
+	pool.SetHosts([]hc.Host{{ID: "kr", Label: "kr", Target: "slow:22", AltTargets: "fast:22"}})
 	waitFor(t, func() bool { return activeAddress(pool, "kr") != "" })
 	if got := activeAddress(pool, "kr"); got != "fast:22" {
 		t.Fatalf("uses %q, want the address that answered first", got)
@@ -79,7 +81,7 @@ func TestPoolMovesToFasterAddress(t *testing.T) {
 		map[string]time.Duration{"a:22": 60 * time.Millisecond}), func() {})
 	pool.probeLoopOff = true
 	defer pool.Close()
-	pool.SetHosts([]Host{{ID: "kr", Label: "kr", Target: "a:22", AltTargets: "b:22"}})
+	pool.SetHosts([]hc.Host{{ID: "kr", Label: "kr", Target: "a:22", AltTargets: "b:22"}})
 	waitFor(t, func() bool { return activeAddress(pool, "kr") == "a:22" })
 
 	var mu sync.Mutex

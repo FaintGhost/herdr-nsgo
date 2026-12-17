@@ -87,7 +87,7 @@ func textPickSheet(cx *core.Scope, a *App) base.Sheet {
 		if cx != nil {
 			cx.SetClipboard(p.text)
 		}
-		a.notifyToast(tr().CommonCopied())
+		a.notifyToastWithKind(tr().CommonCopied(), toastSuccess)
 		closeFn()
 	})
 	return SheetModalFixed(cx, a, "text-pick-sheet", p.title, "text-pick-close", closeFn,

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -21,7 +22,7 @@ const browseProject = `import json, os, sys
 from pathlib import Path
 root = Path.cwd().resolve()
 p = (root / sys.argv[1]).resolve()
-if not p.is_relative_to(root): sys.exit('路径超出会话目录')
+if not p.is_relative_to(root): sys.exit('herdr:outside')
 offset = int(sys.argv[2])
 if p.is_dir():
     hidden = {'.git', 'node_modules', '__pycache__', '.venv', '.next', 'DerivedData'}
@@ -34,11 +35,31 @@ elif p.is_file():
         data=f.read(16388)
     end=min(16384,len(data))
     while end<len(data) and end>0 and data[end]&0xc0==0x80: end-=1
-    if not end and data or b'\0' in data: sys.exit('此文件不能作为文本预览')
+    if not end and data or b'\0' in data: sys.exit('herdr:binary')
     try: text=data[:end].decode('utf-8')
-    except UnicodeDecodeError: sys.exit('此文件不是 UTF-8 文本')
+    except UnicodeDecodeError: sys.exit('herdr:not-utf8')
     print(json.dumps(dict(text=text, next=offset+end if len(data)>end else 0), ensure_ascii=False))
-else: sys.exit('文件已移动或无法访问')`
+else: sys.exit('herdr:gone')`
+
+// projectBrowseProblem says why the host's command failed. The script reports its own refusals as
+// codes, said here in the language on screen; anything else (git, a missing python3) is the
+// host's own words.
+func projectBrowseProblem(stderr string) string {
+	msg := strings.TrimSpace(stderr)
+	switch {
+	case strings.Contains(msg, "herdr:outside"):
+		return tr().HomeProjOutside()
+	case strings.Contains(msg, "herdr:binary"):
+		return tr().HomeProjBinary()
+	case strings.Contains(msg, "herdr:not-utf8"):
+		return tr().HomeProjNotUTF8()
+	case strings.Contains(msg, "herdr:gone"):
+		return tr().HomeProjGone()
+	case msg == "":
+		return tr().HomeProjReadFailed()
+	}
+	return msg
+}
 
 type projectEntry struct {
 	Name      string `json:"name"`
@@ -69,17 +90,13 @@ func loadProjectPage(ctx context.Context, b TranscriptBackend, t AggregatedTermi
 		}
 		argv = append(argv, "--", ".")
 	}
-	on, _ := SplitMachineAddr(t.Key.Addr)
-	out, err := b.MachineExec(ctx, t.Key.InstanceID, ExecParams{On: on, Cwd: cwd, Argv: argv, Timeout: 8})
+	on, _ := hc.SplitMachineAddr(t.Key.Addr)
+	out, err := b.MachineExec(ctx, t.Key.InstanceID, hc.ExecParams{On: on, Cwd: cwd, Argv: argv, Timeout: 8})
 	if err != nil {
 		return p, err
 	}
 	if out.Code == nil || *out.Code != 0 {
-		msg := strings.TrimSpace(out.StderrText())
-		if msg == "" {
-			msg = tr().HomeProjReadFailed()
-		}
-		return p, errors.New(msg)
+		return p, errors.New(projectBrowseProblem(out.StderrText()))
 	}
 	if loc.view == "files" {
 		if out.Truncated {

@@ -1,4 +1,4 @@
-package main
+package hc
 
 import (
 	"bufio"
@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"strconv"
+	"net"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,43 +41,6 @@ func (e *RPCError) Error() string {
 // Kind is the stable failure name, or "" when the core sent none.
 func (e *RPCError) Kind() string { return e.Data.Kind }
 
-// Remediation is the "how to fix it" line a person reads under the failure.
-// Every kind names the repair, never the symptom alone.
-func (e *RPCError) Remediation() string {
-	switch e.Data.Kind {
-	case "not_found":
-		return tr().AppRpcNotFound()
-	case "machine_unknown":
-		return tr().AppRpcMachineUnknown()
-	case "finished":
-		return tr().AppRpcFinished()
-	case "blocked":
-		return tr().AppRpcBlocked()
-	case "status_mismatch":
-		return tr().AppRpcStatusMismatch()
-	case "unavailable":
-		return tr().AppRpcUnavailable()
-	case "config":
-		return tr().AppRpcConfig()
-	case "needs_target":
-		return tr().AppRpcNeedsTarget()
-	case "needs_framed":
-		return tr().AppRpcNeedsFramed()
-	case "name_taken":
-		return tr().AppRpcNameTaken()
-	case "spawn_failed":
-		return tr().AppRpcSpawnFailed()
-	case "invalid_params":
-		return tr().AppRpcInvalidParams()
-	case "cancelled":
-		return tr().AppRpcCancelled()
-	}
-	if e.Message != "" {
-		return tr().AppRpcGeneric(e.Method, strconv.Itoa(e.Code), e.Error())
-	}
-	return tr().AppRpcRetry()
-}
-
 // Client speaks JSON-RPC 2.0 with a core: newline-delimited before hello,
 // and optionally 9-byte LE binary framed after HelloFramed.
 type Client struct {
@@ -99,6 +62,7 @@ type Client struct {
 	streams     map[uint32]*AttachStream
 	eventChans  map[uint32]chan queuedFrame
 	earlyFrames map[uint32][]queuedFrame
+	earlySince  map[uint32]time.Time // when each channel's first early frame came
 	events      func(Event)
 	closed      chan struct{}
 	once        sync.Once
@@ -111,11 +75,11 @@ type reply struct {
 }
 
 // NewClient starts reading from rw. It does not handshake; call Hello or HelloFramed.
-func NewClient(rw io.ReadWriteCloser) *Client { return newClient(rw, defaultLinkDeadAfter) }
+func NewClient(rw io.ReadWriteCloser) *Client { return NewClientDeadAfter(rw, DefaultLinkDeadAfter) }
 
-// newClient is NewClient with the watchdog's window: a link that owes an answer and sends nothing
+// NewClientDeadAfter is NewClient with the watchdog's window: a link that owes an answer and sends nothing
 // for deadAfter is closed.
-func newClient(rw io.ReadWriteCloser, deadAfter time.Duration) *Client {
+func NewClientDeadAfter(rw io.ReadWriteCloser, deadAfter time.Duration) *Client {
 	w := &wire{rw: rw}
 	c := &Client{
 		rw:          rw,
@@ -126,6 +90,7 @@ func newClient(rw io.ReadWriteCloser, deadAfter time.Duration) *Client {
 		streams:     make(map[uint32]*AttachStream),
 		eventChans:  make(map[uint32]chan queuedFrame),
 		earlyFrames: make(map[uint32][]queuedFrame),
+		earlySince:  make(map[uint32]time.Time),
 		closed:      make(chan struct{}),
 	}
 	go c.readLoop()
@@ -161,7 +126,7 @@ func (c *Client) readLoop() {
 	}
 	// Binary framed loop after hello(framed: true).
 	for {
-		ch, kind, body, err := readRawFrame(br)
+		ch, kind, body, err := ReadRawFrame(br)
 		if err != nil {
 			c.failRead(err)
 			return
@@ -181,6 +146,11 @@ func (c *Client) dispatchStreamFrame(ch uint32, kind FrameKind, body []byte) {
 	if events == nil && stream == nil {
 		// Frames on a freshly opened channel can arrive before Attach/Subscribe
 		// finishes decoding its JSON-RPC reply; buffer them briefly so initial paint is never lost.
+		now := time.Now()
+		if _, waiting := c.earlySince[ch]; !waiting {
+			c.dropStaleEarlyFramesLocked(now)
+			c.earlySince[ch] = now
+		}
 		if len(c.earlyFrames[ch]) < 64 {
 			c.earlyFrames[ch] = append(c.earlyFrames[ch], queuedFrame{kind: kind, body: body})
 		}
@@ -208,7 +178,7 @@ func (c *Client) readEvents(ch uint32, early []queuedFrame, frames <-chan queued
 	grant := func(n uint32) bool {
 		var b [4]byte
 		binary.LittleEndian.PutUint32(b[:], n)
-		return c.writeFrame(ch, FrameCredit, b[:]) == nil
+		return c.WriteFrame(ch, FrameCredit, b[:]) == nil
 	}
 	if !grant(window) {
 		_ = c.Close()
@@ -358,14 +328,30 @@ func (c *Client) dispatchJSON(line []byte, checkFramedUpgrade bool) bool {
 	return upgraded
 }
 
-func (c *Client) writeFrame(ch uint32, kind FrameKind, body []byte) error {
+// WriteFrame sends one frame on channel ch; frames from several goroutines do not interleave.
+func (c *Client) WriteFrame(ch uint32, kind FrameKind, body []byte) error {
 	c.writeMu.Lock()
-	err := writeRawFrame(c.wire, ch, kind, body)
+	err := WriteRawFrame(c.wire, ch, kind, body)
 	c.writeMu.Unlock()
 	if err != nil {
 		c.failWrite(err)
 	}
 	return err
+}
+
+// earlyFrameWait is how long frames wait for the call that opens their channel. No reply takes
+// this long to decode, so frames older than this belong to a stream already closed here.
+const earlyFrameWait = 30 * time.Second
+
+// dropStaleEarlyFramesLocked forgets frames nobody claimed: the core keeps sending on a channel
+// until it has read this side's CLOSE. Caller holds c.mu.
+func (c *Client) dropStaleEarlyFramesLocked(now time.Time) {
+	for ch, since := range c.earlySince {
+		if now.Sub(since) > earlyFrameWait {
+			delete(c.earlyFrames, ch)
+			delete(c.earlySince, ch)
+		}
+	}
 }
 
 func (c *Client) removeStream(ch uint32) {
@@ -437,7 +423,7 @@ func (c *Client) Call(ctx context.Context, method string, params, out any) error
 		var raw []byte
 		raw, err = json.Marshal(msg)
 		if err == nil {
-			err = c.writeFrame(0, FrameData, raw)
+			err = c.WriteFrame(0, FrameData, raw)
 		}
 	} else {
 		c.writeMu.Lock()
@@ -650,14 +636,34 @@ func (c *Client) Attach(ctx context.Context, p AttachParams) (*AttachStream, Att
 		return nil, AttachResult{}, err
 	}
 	stream := newAttachStream(c, res.Channel)
+	// The early frames go in under c.mu so no later frame overtakes them. A CLOSE among them ends
+	// the stream, and ending a stream takes c.mu: that happens after the unlock, and the stream is
+	// never registered. A link that ended since the reply closes the stream the same way.
+	ended := false
 	c.mu.Lock()
 	early := c.earlyFrames[res.Channel]
 	delete(c.earlyFrames, res.Channel)
+	delete(c.earlySince, res.Channel)
 	for _, f := range early {
+		if f.kind == FrameClose {
+			ended = true
+			break
+		}
 		stream.deliver(f.kind, f.body)
 	}
-	c.streams[res.Channel] = stream
+	var linkErr error
+	select {
+	case <-c.closed:
+		ended, linkErr = true, c.err
+	default:
+	}
+	if !ended {
+		c.streams[res.Channel] = stream
+	}
 	c.mu.Unlock()
+	if ended {
+		stream.closeLocal(linkErr)
+	}
 	return stream, res, nil
 }
 
@@ -695,7 +701,7 @@ func (c *Client) SendForced(ctx context.Context, addr, text string) (SendResult,
 	defer stream.Close()
 	payload := []byte("\x1b[200~" + text + "\x1b[201~\r")
 	if res.AutomaticInput {
-		if werr := c.writeFrame(stream.Channel(), FrameAutomaticInput, payload); werr != nil {
+		if werr := c.WriteFrame(stream.Channel(), FrameAutomaticInput, payload); werr != nil {
 			return SendResult{}, werr
 		}
 		return SendResult{}, nil
@@ -741,6 +747,7 @@ func (c *Client) Subscribe(ctx context.Context) (SubscribeResult, error) {
 		c.mu.Lock()
 		early := c.earlyFrames[ch]
 		delete(c.earlyFrames, ch)
+		delete(c.earlySince, ch)
 		c.eventChans[ch] = frames
 		c.mu.Unlock()
 		go c.readEvents(ch, early, frames)
@@ -820,4 +827,13 @@ func (c *Client) Ping(d time.Duration) bool {
 	}
 	var re *RPCError
 	return errors.As(err, &re)
+}
+
+// PreviewDialer returns a dialer that opens connections from the core's own host (over SSH, through
+// the same session), or nil when the link cannot forward.
+func (c *Client) PreviewDialer() func(ctx context.Context, network, addr string) (net.Conn, error) {
+	if link, ok := c.rw.(*conn); ok {
+		return link.dialPreview
+	}
+	return nil
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // Regression tests for every Critical & Important finding from the Whole-Branch Review.
@@ -82,7 +84,7 @@ func TestPrefetchTranscriptPreservesPiHeaderEffort(t *testing.T) {
 
 	fb := &fakeTranscriptBackend{
 		terms: map[TermKey]AggregatedTerminal{
-			key: {Key: key, Terminal: Terminal{Address: "t6", Cwd: "/repo", Argv: []string{"pi", "--session", path}}},
+			key: {Key: key, Terminal: hc.Terminal{Address: "t6", Cwd: "/repo", Argv: []string{"pi", "--session", path}}},
 		},
 		files: map[string][]string{"::" + path: lines},
 	}

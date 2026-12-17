@@ -10,17 +10,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
 func TestMuxPickerNavigation(t *testing.T) {
-	b := &fakeTranscriptBackend{execHandler: func(_ string, p ExecParams) (ExecResult, error) {
+	b := &fakeTranscriptBackend{execHandler: func(_ string, p hc.ExecParams) (hc.ExecResult, error) {
 		s := "$2|project one\n"
 		if slices.Contains(p.Argv, "zellij") {
 			s = "daily work [Created 2h ago] \narchive [Created 1d ago] (EXITED - attach to resurrect)\n"
 		}
-		return ExecResult{Code: new(int32(0)), Stdout: base64.StdEncoding.EncodeToString([]byte(s))}, nil
+		return hc.ExecResult{Code: new(int32(0)), Stdout: base64.StdEncoding.EncodeToString([]byte(s))}, nil
 	}}
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		app, node := testSeededApp(cx)
@@ -67,7 +68,7 @@ func TestMuxRunAndReuse(t *testing.T) {
 		if strings.Contains(params.Argv[2], s.name) {
 			t.Fatal("interpolated host name")
 		}
-		rows := []Terminal{{Address: "t1", Labels: params.Labels}, {Address: "peer/t2", ExitCode: new(0), Labels: params.Labels}, {Address: "peer/t3", Labels: params.Labels}}
+		rows := []hc.Terminal{{Address: "t1", Labels: params.Labels}, {Address: "peer/t2", ExitCode: new(0), Labels: params.Labels}, {Address: "peer/t3", Labels: params.Labels}}
 		if key, ok := existingMuxClient(rows, "host", params); !ok || key != (TermKey{"host", "peer/t3"}) {
 			t.Fatal(key, ok)
 		}
@@ -86,18 +87,18 @@ func TestLiveMuxLifecycle(t *testing.T) {
 	if container == "" {
 		t.Skip("set HERDR_TEST_MUX_CONTAINER to a disposable container with tmux and zellij")
 	}
-	rw, err := dialLocal()
+	rw, err := hc.DialLocal()
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := NewClient(rw)
+	c := hc.NewClient(rw)
 	defer c.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 55*time.Second)
 	defer cancel()
 	if _, err = c.HelloFramed(ctx); err != nil {
 		t.Fatal(err)
 	}
-	backend := &fakeTranscriptBackend{execHandler: func(_ string, p ExecParams) (ExecResult, error) {
+	backend := &fakeTranscriptBackend{execHandler: func(_ string, p hc.ExecParams) (hc.ExecResult, error) {
 		p.Argv = append([]string{"docker", "exec", container}, p.Argv...)
 		return c.MachineExec(ctx, p)
 	}}
@@ -116,7 +117,7 @@ func TestLiveMuxLifecycle(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer func() { _, _ = c.Kill(ctx, res.Address); _ = c.Rm(ctx, res.Address) }()
-				stream, _, err := c.Attach(ctx, AttachParams{Terminal: res.Address, Cols: 100, Rows: 32})
+				stream, _, err := c.Attach(ctx, hc.AttachParams{Terminal: res.Address, Cols: 100, Rows: 32})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -148,7 +149,7 @@ func TestLiveMuxLifecycle(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					idx := slices.IndexFunc(r.Terminals, func(v Terminal) bool { return v.Address == res.Address })
+					idx := slices.IndexFunc(r.Terminals, func(v hc.Terminal) bool { return v.Address == res.Address })
 					if idx < 0 || r.Terminals[idx].Finished() {
 						break
 					}

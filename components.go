@@ -2,11 +2,11 @@ package main
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -43,38 +43,6 @@ func pressAnimStyle(v *core.AnimatedValue) *core.AnimatedStyle {
 		return nil
 	}
 	return &core.AnimatedStyle{Scale: v}
-}
-
-// AppName returns the detected agent/harness name from Status.App or Foreground.Name.
-// WorkingRecord is one of a terminal's subagents or background tasks that core reports working.
-type WorkingRecord struct{ ID, Title string }
-
-// WorkingRecords lists the subagents and background tasks core reports working for this terminal,
-// ordered by id so the list does not reshuffle between updates. A record without a title shows its id.
-func (t Terminal) WorkingRecords() []WorkingRecord {
-	var out []WorkingRecord
-	for id, r := range t.Records {
-		if r.State != "working" {
-			continue
-		}
-		title := strings.TrimSpace(r.Title)
-		if title == "" {
-			title = id
-		}
-		out = append(out, WorkingRecord{ID: id, Title: title})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out
-}
-
-func (t Terminal) AppName() string {
-	if t.Status != nil && t.Status.App != "" {
-		return t.Status.App
-	}
-	if t.Foreground != nil && t.Foreground.Name != "" {
-		return t.Foreground.Name
-	}
-	return ""
 }
 
 // HarnessIconBadge renders a quiet neutral Lucide terminal badge (kept for switcher compatibility).
@@ -120,7 +88,7 @@ func harnessBrandSVG(kind string) *core.SVG {
 }
 
 // HarnessBrandIcon renders the crisp official brand icon for Claude, Codex, Gemini, and Pi sessions.
-func HarnessBrandIcon(cx *core.Scope, a *App, termFn func() Terminal, keyStr string, size core.Points) core.Node {
+func HarnessBrandIcon(cx *core.Scope, a *App, termFn func() hc.Terminal, keyStr string, size core.Points) core.Node {
 	return core.Show{
 		When: func() bool {
 			return harnessBrandSVG(DetectHarnessKind(termFn())) != nil
@@ -155,7 +123,7 @@ func HarnessBrandIcon(cx *core.Scope, a *App, termFn func() Terminal, keyStr str
 
 // sessionKindLabel is the row's kind word. It follows the agent the icon shows, so a Claude or
 // Codex that runs under node, or behind a wrapper script, is not called "node" or "Shell".
-func sessionKindLabel(t Terminal) string {
+func sessionKindLabel(t hc.Terminal) string {
 	lbl := shortHarnessLabel(t.AppName())
 	switch lbl {
 	case "Claude", "Codex", "Gemini", "Pi", "OpenCode":
@@ -189,7 +157,7 @@ func shortHarnessLabel(app string) string {
 }
 
 // attentionWhy explains concisely why a terminal needs user attention or reported completion.
-func attentionWhy(t Terminal) string {
+func attentionWhy(t hc.Terminal) string {
 	switch t.StateWord() {
 	case "error":
 		return tr().AppStateError()
@@ -210,7 +178,7 @@ func attentionWhy(t Terminal) string {
 }
 
 // firstLine extracts a clean single-line status summary (incorporating OSC 7501 Title + Msg) for cards and notifications.
-func firstLine(st *Status, t Terminal) string {
+func firstLine(st *hc.Status, t hc.Terminal) string {
 	if st != nil {
 		title := strings.TrimSpace(st.Title)
 		msg := strings.TrimSpace(st.Msg)
@@ -725,7 +693,7 @@ func SessionRowWithDivider(cx *core.Scope, a *App, itemFn func() AggregatedTermi
 									Gap:        core.Points(6),
 								},
 								Children: []core.Node{
-									HarnessBrandIcon(cx, a, func() Terminal { return itemFn().Terminal }, itemFn().Key.String(), 15),
+									HarnessBrandIcon(cx, a, func() hc.Terminal { return itemFn().Terminal }, itemFn().Key.String(), 15),
 									core.Text{
 										MaxLines:    1,
 										ContentFunc: func() string { return itemFn().Terminal.Label() },
@@ -953,7 +921,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 									}, pal, itemFn().Terminal.StateWord())
 								},
 							},
-							HarnessBrandIcon(cx, a, func() Terminal { return itemFn().Terminal }, "", 15),
+							HarnessBrandIcon(cx, a, func() hc.Terminal { return itemFn().Terminal }, "", 15),
 							core.Text{
 								MaxLines: 1,
 								ContentFunc: func() string {
@@ -1259,7 +1227,7 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 
 // attentionOpenLabel names where an attention card's open button goes. A question opens the chat,
 // except inside that chat, where the button opens the terminal; everything else opens the terminal.
-func attentionOpenLabel(t Terminal, inChat bool) string {
+func attentionOpenLabel(t hc.Terminal, inChat bool) string {
 	question := t.StateWord() == "blocked" && t.Status != nil && t.Status.Kind == "question"
 	switch {
 	case question && inChat:
@@ -2258,7 +2226,7 @@ func CompletionReportCard(
 									}
 								},
 							},
-							HarnessBrandIcon(cx, a, func() Terminal { return itemFn().Terminal }, "", 15),
+							HarnessBrandIcon(cx, a, func() hc.Terminal { return itemFn().Terminal }, "", 15),
 							core.Text{
 								MaxLines:    1,
 								ContentFunc: func() string { return itemFn().Terminal.Label() },

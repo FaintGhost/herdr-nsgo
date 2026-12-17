@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -80,7 +81,7 @@ func TestSnapshotStoreInstantOpenAndLRU(t *testing.T) {
 
 	// Seed a brand-new ChatSessionController BEFORE any RefreshSync runs -> 0ms Frame-0 items!
 	ctrl := NewChatSessionController(nil, targetKey, nil, nil, nil)
-	if online := NewChatSessionController(nil, targetKey, nil, nil, nil); online.SeedFromSnapshot(store, &Terminal{Status: &Status{State: "working"}}) || len(online.Items()) > 0 {
+	if online := NewChatSessionController(nil, targetKey, nil, nil, nil); online.SeedFromSnapshot(store, &hc.Terminal{Status: &hc.Status{State: "working"}}) || len(online.Items()) > 0 {
 		t.Fatal("working session opened on old cached messages")
 	}
 	if !ctrl.SeedFromSnapshot(store, nil) {
@@ -120,20 +121,20 @@ func TestUIMoshiGlassComposerDiffSheetQuickSwitcherAndSubagents(t *testing.T) {
 		snaps := a.instances.Get()
 		for i := range snaps {
 			if snaps[i].InstanceID == "mac" {
-				snaps[i].Terminals[0].Foreground = &Foreground{
+				snaps[i].Terminals[0].Foreground = &hc.Foreground{
 					PID:  34488,
 					Name: "2.1.330",
 					Cwd:  "/Volumes/ExternalSSD/workspace/herdr-nsgo",
 					Argv: []string{"claude"},
 				}
-				snaps[i].Terminals = append(snaps[i].Terminals, Terminal{
+				snaps[i].Terminals = append(snaps[i].Terminals, hc.Terminal{
 					Address:    "t9",
 					Name:       "subagent-reviewer",
 					Cwd:        "/Volumes/ExternalSSD/workspace/herdr-nsgo",
 					State:      "working",
 					Parent:     &parentAddr,
-					Status:     &Status{State: "working", App: "claude", Msg: "Reviewing diff"},
-					Foreground: &Foreground{PID: 34499, Name: "claude", Argv: []string{"claude"}},
+					Status:     &hc.Status{State: "working", App: "claude", Msg: "Reviewing diff"},
+					Foreground: &hc.Foreground{PID: 34499, Name: "claude", Argv: []string{"claude"}},
 				})
 			}
 		}

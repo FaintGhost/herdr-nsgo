@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // Machines reachable only through a relay are offered for a direct connection: the relay asks the
@@ -21,12 +23,12 @@ import (
 type Suggestion struct {
 	Via     string // the relaying instance
 	ViaName string
-	Machine MachineView
+	Machine hc.MachineView
 }
 
 // suggestedMachines lists, once each, the machines relayed by online cores that no snapshot reaches
 // directly and no saved host records.
-func suggestedMachines(snaps []InstanceSnapshot, hosts []Host) []Suggestion {
+func suggestedMachines(snaps []InstanceSnapshot, hosts []hc.Host) []Suggestion {
 	known := map[string]bool{}
 	for _, s := range snaps {
 		if s.CoreID != "" {
@@ -171,21 +173,22 @@ func usableLANAddress(a string) bool {
 	return true
 }
 
-var sshAliasRe = regexp.MustCompile(`^[A-Za-z0-9._@:-]+$`)
+// An alias handed to ssh as an argument: a name, never something that reads as an option.
+var sshAliasRe = regexp.MustCompile(`^[A-Za-z0-9._@:][A-Za-z0-9._@:-]*$`)
 
 // discoverMachine asks machine m, through the core c that relays it, for its facts, and reads how
 // that core's ssh reaches it.
-func discoverMachine(ctx context.Context, c *Client, m MachineView) (machineFacts, error) {
+func discoverMachine(ctx context.Context, c *hc.Client, m hc.MachineView) (machineFacts, error) {
 	if c == nil {
 		return machineFacts{}, errors.New(tr().HomeRelayNotConnected())
 	}
-	res, err := c.MachineExec(ctx, ExecParams{On: m.Name, Line: factsScript, Timeout: 15})
+	res, err := c.MachineExec(ctx, hc.ExecParams{On: m.Name, Line: factsScript, Timeout: 15})
 	if err != nil {
 		return machineFacts{}, fmt.Errorf("%s%w", tr().HomeDiscoverFailed(m.Name), err)
 	}
 	relaySSH := ""
 	if alias := m.Target; alias != "" && sshAliasRe.MatchString(alias) {
-		if r, err := c.MachineExec(ctx, ExecParams{Argv: []string{"ssh", "-G", alias}, Timeout: 10}); err == nil {
+		if r, err := c.MachineExec(ctx, hc.ExecParams{Argv: []string{"ssh", "-G", alias}, Timeout: 10}); err == nil {
 			relaySSH = r.StdoutText()
 		}
 	}
@@ -197,8 +200,8 @@ func discoverMachine(ctx context.Context, c *Client, m MachineView) (machineFact
 }
 
 // hostFromFacts is the add form's prefill for machine m.
-func hostFromFacts(m MachineView, f machineFacts) Host {
-	h := Host{Label: m.Name, User: f.User, CoreID: m.ID, UseLocalKey: true, PinnedFP: strings.Join(f.Fingerprints, ",")}
+func hostFromFacts(m hc.MachineView, f machineFacts) hc.Host {
+	h := hc.Host{Label: m.Name, User: f.User, CoreID: m.ID, UseLocalKey: true, PinnedFP: strings.Join(f.Fingerprints, ",")}
 	if len(f.Addresses) > 0 {
 		h.Target = f.Addresses[0]
 		h.AltTargets = strings.Join(f.Addresses[1:], ", ")
@@ -207,7 +210,7 @@ func hostFromFacts(m MachineView, f machineFacts) Host {
 }
 
 // DiscoverHost looks machine m up through the instance via that relays it, for the add form.
-func (a *App) DiscoverHost(via string, m MachineView) (Host, error) {
+func (a *App) DiscoverHost(via string, m hc.MachineView) (hc.Host, error) {
 	if a.discover != nil {
 		return a.discover(via, m)
 	}
@@ -215,14 +218,14 @@ func (a *App) DiscoverHost(via string, m MachineView) (Host, error) {
 	defer cancel()
 	f, err := discoverMachine(ctx, a.pool.ClientFor(via), m)
 	if err != nil {
-		return Host{}, err
+		return hc.Host{}, err
 	}
 	return hostFromFacts(m, f), nil
 }
 
 // authorizeLine adds the public key it reads on stdin to the account's authorized_keys, once. The key
 // never passes through the shell's quoting.
-const authorizeLine = `k=$(cat) && ` + addKeyLine
+const authorizeLine = `k=$(cat) && ` + hc.AddKeyLine
 
 // AuthorizeViaRelay adds this phone's public key to machine's authorized_keys through the instance
 // via that relays it. The caller asks the person first.
@@ -231,13 +234,13 @@ func (a *App) AuthorizeViaRelay(via, machine string) error {
 	if pub == "" {
 		return errors.New(tr().HomeNoPhoneKey())
 	}
-	p := ExecParams{On: machine, Line: authorizeLine, Input: base64.StdEncoding.EncodeToString([]byte(pub + "\n")), Timeout: 15}
+	p := hc.ExecParams{On: machine, Line: authorizeLine, Input: base64.StdEncoding.EncodeToString([]byte(pub + "\n")), Timeout: 15}
 	exec := a.relayExec
 	if exec == nil {
-		exec = func(via string, p ExecParams) (ExecResult, error) {
+		exec = func(via string, p hc.ExecParams) (hc.ExecResult, error) {
 			c := a.pool.ClientFor(via)
 			if c == nil {
-				return ExecResult{}, errors.New(tr().HomeRelayNotConnected())
+				return hc.ExecResult{}, errors.New(tr().HomeRelayNotConnected())
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
@@ -259,7 +262,7 @@ func (a *App) AuthorizeViaRelay(via, machine string) error {
 }
 
 // learnCoreIDs writes each connected instance's CoreID onto its host record when the record lacks it.
-func learnCoreIDs(hosts []Host, snaps []InstanceSnapshot) ([]Host, bool) {
+func learnCoreIDs(hosts []hc.Host, snaps []InstanceSnapshot) ([]hc.Host, bool) {
 	ids := make(map[string]string, len(snaps))
 	for _, s := range snaps {
 		if s.Online && s.CoreID != "" {
@@ -267,7 +270,7 @@ func learnCoreIDs(hosts []Host, snaps []InstanceSnapshot) ([]Host, bool) {
 		}
 	}
 	changed := false
-	out := append([]Host(nil), hosts...)
+	out := append([]hc.Host(nil), hosts...)
 	for i, h := range out {
 		if id := ids[h.EffectiveID()]; id != "" && h.CoreID != id {
 			out[i].CoreID = id

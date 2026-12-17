@@ -66,8 +66,8 @@ func browserPreviewSheet(cx *core.Scope, a *App, key TermKey, close func()) core
 			feedback.Set(tr().SessionInstanceOffline())
 			return
 		}
-		conn, ok := c.rw.(*conn)
-		if !ok || conn.dialPreview == nil {
+		dial := c.PreviewDialer()
+		if dial == nil {
 			feedback.Set(tr().SessionPreviewNoForward())
 			return
 		}
@@ -76,7 +76,7 @@ func browserPreviewSheet(cx *core.Scope, a *App, key TermKey, close func()) core
 		}
 		var ctx context.Context
 		ctx, cancel = context.WithCancel(cx.Context())
-		s, err := openPreview(ctx, port.Get(), conn.dialPreview)
+		s, err := openPreview(ctx, port.Get(), dial)
 		if err != nil {
 			feedback.Set(err.Error())
 			return

@@ -6,15 +6,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"net"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/herdr/herdr-nsgo/locales"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/updater"
+	"golang.org/x/crypto/ssh"
 )
 
 // Connection states, as the UI shows them.
@@ -57,6 +63,9 @@ type AppPrefs struct {
 	ObserveDefault bool           `json:"observe_default"`
 	FrameCacheOn   bool           `json:"frame_cache_on"`
 	NotifyAlerts   bool           `json:"notify_alerts"`
+	// KeepAlive is Android's 后台保持连接: a foreground service keeps the links up after the
+	// person leaves the app (keep_alive.go). Off unless they switch it on.
+	KeepAlive bool `json:"keep_alive,omitempty"`
 	// AutoUpdate is the Android build's own 自动检查更新: there the app reads its appcast itself
 	// (self_update.go), so NSGo's updater preference does not apply. LastUpdateCheck is Unix seconds.
 	AutoUpdate         bool            `json:"auto_update"`
@@ -116,38 +125,6 @@ type toastNotice struct {
 	Seq  uint64
 }
 
-func classifyToastKind(msg string) toastKind {
-	s := strings.TrimSpace(msg)
-	low := strings.ToLower(s)
-	words := toastWords(low)
-	// English warnings that would otherwise read as errors ("deny sent" holds "deny").
-	if words.hasAny("deny sent", "sent deny", "denial sent") || words.text == " denied " {
-		return toastWarn
-	}
-	for _, kw := range []string{"失败", "错误", "无法", "超过", "尚未连上", "已断连", "不在", "未连接", "尚未接入", "error", "failed", "timeout", "refused", "denied"} {
-		if strings.Contains(low, kw) {
-			return toastError
-		}
-	}
-	if words.hasAny("fail", "fails", "couldn't", "could not", "cannot", "can't", "unable", "timed out",
-		"not connected", "isn't connected", "disconnected", "no longer", "exceeds", "not found") {
-		return toastError
-	}
-	for _, kw := range []string{"已发送拒绝", "已经变了", "离线", "请先", "剪贴板中没有", "未连上"} {
-		if strings.Contains(low, kw) {
-			return toastWarn
-		}
-	}
-	if words.hasAny("offline", "first", "nothing was sent", "nothing sent", "clipboard is empty",
-		"nothing in the clipboard", "not in the clipboard") {
-		return toastWarn
-	}
-	if strings.HasPrefix(s, "已") || englishDoneToast(words.list) {
-		return toastSuccess
-	}
-	return toastInfo
-}
-
 // toastText is a lowercased toast split into words, so English keywords match whole words only.
 type toastText struct {
 	list []string
@@ -158,39 +135,6 @@ func toastWords(low string) toastText {
 	low = strings.ReplaceAll(low, "’", "'")
 	list := strings.FieldsFunc(low, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' })
 	return toastText{list: list, text: " " + strings.Join(list, " ") + " "}
-}
-
-func (t toastText) hasAny(phrases ...string) bool {
-	for _, p := range phrases {
-		if strings.Contains(t.text, " "+p+" ") {
-			return true
-		}
-	}
-	return false
-}
-
-// englishDoneWords are past participles an English success toast leads or ends with
-// ("Copied", "Uploaded: …", "Terminal stopped"), the counterpart of the Chinese 已 prefix.
-var englishDoneWords = map[string]bool{
-	"copied": true, "saved": true, "sent": true, "uploaded": true, "selected": true, "deleted": true,
-	"removed": true, "switched": true, "added": true, "updated": true, "enabled": true, "disabled": true,
-	"cleared": true, "moved": true, "renamed": true, "recorded": true, "stopped": true, "created": true,
-	"pinned": true, "unpinned": true, "restored": true, "applied": true, "allowed": true, "queued": true,
-}
-
-func englishDoneToast(words []string) bool {
-	if len(words) == 0 {
-		return false
-	}
-	switch words[0] {
-	case "no", "not", "nothing":
-		return false
-	}
-	if englishDoneWords[words[0]] || englishDoneWords[words[len(words)-1]] {
-		return true
-	}
-	n := len(words)
-	return n >= 2 && words[n-2] == "turned" && (words[n-1] == "on" || words[n-1] == "off")
 }
 
 // toastInProgress reports a toast about work under way (正在…, "Uploading …"), which stays up longer.
@@ -230,12 +174,15 @@ func toastDurationFor(kind toastKind, msg string) time.Duration {
 // App owns the multi-instance CorePool, secrets, TOFU store, preferences, LRU frame cache,
 // snippets, and reactive NSGo signals read by all 8 screens.
 type App struct {
-	cx        *core.Scope
-	secrets   SecretBackend
-	tofu      *TOFUStore
-	pool      *CorePool
-	cache     *FrameCache
-	snapshots *SnapshotStore
+	cx      *core.Scope
+	secrets SecretBackend
+	tofu    *hc.TOFUStore
+	// hostKeyAsked is the host keys already asked about in this run, by instance and fingerprint
+	// (raiseHostKeyAsks). UI thread only.
+	hostKeyAsked map[string]bool
+	pool         *CorePool
+	cache        *FrameCache
+	snapshots    *SnapshotStore
 
 	// Primary v1.0 multi-instance signals
 	instances            *core.Signal[[]InstanceSnapshot]
@@ -256,6 +203,9 @@ type App struct {
 	observeDefault       *core.Signal[bool]
 	frameCacheOn         *core.Signal[bool]
 	notifyAlerts         *core.Signal[bool]
+	keepAliveOn          *core.Signal[bool]
+	keepAliveProblem     *core.Signal[keepAliveProblem]
+	keepAlive            keepAlive
 	autoUpdate           *core.Signal[bool]
 	lastUpdateCheck      int64
 	notifPerm            *core.Signal[core.NotificationPermission]
@@ -263,13 +213,14 @@ type App struct {
 	sessionSort          *core.Signal[SessionSortMode]
 	manualSessionOrder   *core.Signal[[]string]
 	snippets             *core.Signal[[]Snippet]
-	tofuRecords          *core.Signal[[]TOFURecord]
-	pausedHosts          *core.Signal[[]Host]                          // machines turned off for now (Host.Enabled false)
-	routeViews           *core.Signal[map[string][]RouteView]          // each machine's routes by CoreID, refreshed every probe
-	discover             func(via string, m MachineView) (Host, error) // tests stand in for the relay lookup
-	testConn             func(Host) (HelloResult, int64, error)        // tests stand in for TestConnection's dial
-	relayExec            func(via string, p ExecParams) (ExecResult, error)
+	tofuRecords          *core.Signal[[]hc.TOFURecord]
+	pausedHosts          *core.Signal[[]hc.Host]                             // machines turned off for now (Host.Enabled false)
+	routeViews           *core.Signal[map[string][]RouteView]                // each machine's routes by CoreID, refreshed every probe
+	discover             func(via string, m hc.MachineView) (hc.Host, error) // tests stand in for the relay lookup
+	testConn             func(hc.Host) (hc.HelloResult, int64, error)        // tests stand in for TestConnection's dial
+	relayExec            func(via string, p hc.ExecParams) (hc.ExecResult, error)
 	localPubKey          *core.Signal[string]
+	localKeyTrouble      *core.Signal[string] // localKeyUnreadable and its kin, "" when the key is fine
 	toastMsg             *core.Signal[string]
 	toast                *core.Signal[toastNotice]
 	textPick             *core.Signal[textPick] // what a long press opened for selecting (text_pick.go)
@@ -286,15 +237,15 @@ type App struct {
 	conn       *core.Signal[string]
 	problem    *core.Signal[string]
 	coreName   *core.Signal[string]
-	terms      *core.Signal[[]Terminal]
-	machines   *core.Signal[[]MachineView]
+	terms      *core.Signal[[]hc.Terminal]
+	machines   *core.Signal[[]hc.MachineView]
 	texts      *core.Signal[map[string]string]
 	composes   *core.Signal[map[string]string]
 	chatImages *core.Signal[map[TermKey]chatImageDraft]
 	filter     *core.Signal[string]
 
 	mu                    sync.Mutex
-	hosts                 []Host
+	hosts                 []hc.Host
 	cachedSnaps           []InstanceSnapshot
 	homeCache             []InstanceSnapshot // the session list remembered from the last run, while cold-starting
 	cachedAgg             []AggregatedTerminal
@@ -326,6 +277,12 @@ type App struct {
 // NewApp wires state, secrets, TOFU store, preferences, snippets, and starts CorePool.
 func NewApp(cx *core.Scope) *App {
 	prefs := loadPrefs(cx)
+	// The chosen language first: the phrases a fresh install offers are read in it just below.
+	if cx != nil {
+		if l := normalizeLanguage(prefs.Language); l != "" {
+			cx.SetLocale(l)
+		}
+	}
 	a := &App{
 		cx:                   cx,
 		secrets:              NewSecretStore(cx),
@@ -352,6 +309,8 @@ func NewApp(cx *core.Scope) *App {
 		observeDefault:       core.NewSignal(cx, prefs.ObserveDefault),
 		frameCacheOn:         core.NewSignal(cx, prefs.FrameCacheOn),
 		notifyAlerts:         core.NewSignal(cx, prefs.NotifyAlerts),
+		keepAliveOn:          core.NewSignal(cx, prefs.KeepAlive),
+		keepAliveProblem:     core.NewSignal(cx, keepAliveFine),
 		autoUpdate:           core.NewSignal(cx, prefs.AutoUpdate),
 		lastUpdateCheck:      prefs.LastUpdateCheck,
 		notifPerm:            core.NewSignal(cx, core.NotificationsNotAsked),
@@ -359,10 +318,11 @@ func NewApp(cx *core.Scope) *App {
 		sessionSort:          core.NewSignal(cx, prefs.SessionSort),
 		manualSessionOrder:   core.NewSignalFunc(cx, append([]string(nil), prefs.ManualSessionOrder...), nil),
 		snippets:             core.NewSignalFunc(cx, loadSnippets(cx), nil),
-		tofuRecords:          core.NewSignalFunc(cx, []TOFURecord(nil), nil),
-		pausedHosts:          core.NewSignalFunc(cx, []Host(nil), nil),
+		tofuRecords:          core.NewSignalFunc(cx, []hc.TOFURecord(nil), nil),
+		pausedHosts:          core.NewSignalFunc(cx, []hc.Host(nil), nil),
 		routeViews:           core.NewSignalFunc(cx, map[string][]RouteView(nil), nil),
 		localPubKey:          core.NewSignal(cx, ""),
+		localKeyTrouble:      core.NewSignal(cx, ""),
 		toastMsg:             core.NewSignal(cx, ""),
 		toast:                core.NewSignal(cx, toastNotice{}),
 		textPick:             core.NewSignal(cx, textPick{}),
@@ -384,8 +344,8 @@ func NewApp(cx *core.Scope) *App {
 		conn:       core.NewSignal(cx, stateOff),
 		problem:    core.NewSignal(cx, ""),
 		coreName:   core.NewSignal(cx, ""),
-		terms:      core.NewSignalFunc(cx, []Terminal(nil), nil),
-		machines:   core.NewSignalFunc(cx, []MachineView(nil), nil),
+		terms:      core.NewSignalFunc(cx, []hc.Terminal(nil), nil),
+		machines:   core.NewSignalFunc(cx, []hc.MachineView(nil), nil),
 		texts:      core.NewSignalFunc(cx, map[string]string{}, nil),
 		composes:   core.NewSignalFunc(cx, map[string]string{}, nil),
 		chatImages: core.NewSignalFunc(cx, map[TermKey]chatImageDraft{}, nil),
@@ -395,9 +355,6 @@ func NewApp(cx *core.Scope) *App {
 	if cx != nil {
 		cx.SetTheme(AppThemeFor(prefs.ThemePreset))
 		ApplyAppearance(cx, prefs.ThemeMode)
-		if l := normalizeLanguage(prefs.Language); l != "" {
-			cx.SetLocale(l)
-		}
 	}
 	a.transcriptResolver.SetSnapshotStore(a.snapshots)
 
@@ -407,12 +364,12 @@ func NewApp(cx *core.Scope) *App {
 	})
 	a.ensureLocalKey()
 
-	a.pool = NewCorePool(func(ctx context.Context, h Host) (io.ReadWriteCloser, error) {
+	a.pool = NewCorePool(func(ctx context.Context, h hc.Host) (io.ReadWriteCloser, error) {
 		if dialHostForTest != nil {
 			return dialHostForTest(ctx, h)
 		}
 		resolved := a.resolveCredentials(h)
-		return DialWithTOFU(ctx, resolved, a.tofu)
+		return hc.DialWithTOFU(ctx, resolved, a.tofu)
 	}, func() {
 		a.syncPoolToSignals()
 	})
@@ -539,7 +496,7 @@ func (a *App) post(fn func()) {
 
 // dialHostForTest, when set, replaces the SSH dial of every machine, so a test can run the whole app
 // against a fake core over the real protocol.
-var dialHostForTest func(ctx context.Context, h Host) (io.ReadWriteCloser, error)
+var dialHostForTest func(ctx context.Context, h hc.Host) (io.ReadWriteCloser, error)
 
 // withColdStartCache returns live with each machine that is still connecting showing its sessions from
 // cached, the list remembered from the last run. still reports whether any machine shows remembered sessions.
@@ -566,6 +523,8 @@ func withColdStartCache(live, cached []InstanceSnapshot) (shown []InstanceSnapsh
 func (a *App) syncPoolToSignals() {
 	a.post(func() {
 		snaps := a.pool.Snapshots()
+		a.raiseHostKeyAsks(snaps)
+		a.syncKeepAlive()
 		agg := AggregateTerminals(snaps)
 		a.mu.Lock()
 		learned, changed := learnCoreIDs(a.hosts, snaps)
@@ -578,8 +537,8 @@ func (a *App) syncPoolToSignals() {
 			a.persistHosts(learned)
 		}
 
-		var flatTerms []Terminal
-		var flatMachines []MachineView
+		var flatTerms []hc.Terminal
+		var flatMachines []hc.MachineView
 		connState := stateOff
 		problem := ""
 		coreName := ""
@@ -716,14 +675,14 @@ func (a *App) RequestNotificationPermissionIfNeeded(force bool) {
 						a.post(func() {
 							a.notifPerm.Set(next)
 							if next == core.NotificationsGranted && force {
-								a.notifyToast(tr().AppNotifyGranted())
+								a.notifyToastWithKind(tr().AppNotifyGranted(), toastSuccess)
 							}
 						})
 					})
 				case core.NotificationsDenied:
 					if force {
 						a.cx.OpenPermissionSettings(core.PermissionNotifications, nil)
-						a.notifyToast(tr().AppNotifyOpenSettings())
+						a.notifyToastWithKind(tr().AppNotifyOpenSettings(), toastInfo)
 					}
 				}
 			})
@@ -762,28 +721,72 @@ func (a *App) dispatchAlertNotification(at AggregatedTerminal) {
 // Local SSH ed25519 key & SecretStore credentials
 
 func (a *App) ensureLocalKey() {
+	stored := ""
 	if a.cx != nil {
-		if pub, ok := a.cx.Storage().GetItem(localPubKeyKey); ok && pub != "" {
-			if _, okPriv, err := a.secrets.Get(localPrivKeyID); err == nil && okPriv {
-				a.localPubKey.Set(pub)
-				return
-			}
-		}
+		stored, _ = a.cx.Storage().GetItem(localPubKeyKey)
 	}
-	priv, pub, err := GenerateED25519Key()
+	priv, ok, err := a.secrets.Get(localPrivKeyID)
 	if err != nil {
+		// The store could not be read just now. The key is most likely still in it, and every
+		// machine trusts that key: making a new one here would lock this phone out of all of them.
+		log.Printf("device key: the secret store could not be read, keeping the key: %v", err)
+		a.localPubKey.Set(stored)
+		a.localKeyTrouble.Set(localKeyUnreadable)
 		return
 	}
-	_ = a.secrets.Set(localPrivKeyID, priv)
+	if ok {
+		if pub, perr := hc.PublicKeyLine(priv); perr == nil {
+			if pub != stored && a.cx != nil {
+				a.cx.Storage().SetItem(localPubKeyKey, pub)
+			}
+			a.localPubKey.Set(pub)
+			return
+		}
+	}
+	priv, pub, err := hc.GenerateED25519Key()
+	if err != nil {
+		a.localKeyTrouble.Set(localKeyUnsaved)
+		return
+	}
+	if err := a.secrets.Set(localPrivKeyID, priv); err != nil {
+		// A public key whose private half was never saved authorizes nothing.
+		log.Printf("device key: could not save a new key: %v", err)
+		a.localKeyTrouble.Set(localKeyUnsaved)
+		return
+	}
 	if a.cx != nil {
 		a.cx.Storage().SetItem(localPubKeyKey, pub)
 	}
 	a.localPubKey.Set(pub)
+	if stored != "" {
+		// There was a key before and its private half is gone: machines still trust the old one.
+		a.localKeyTrouble.Set(localKeyReplaced)
+	}
+}
+
+// What went wrong with this device's key at startup, for the key page and the instances screen.
+const (
+	localKeyUnreadable = "unreadable" // the secret store failed; the key was left alone
+	localKeyUnsaved    = "unsaved"    // a new key could not be made or saved
+	localKeyReplaced   = "replaced"   // the old key's private half was gone; a new key was made
+)
+
+// localKeyNotice is the sentence for a key trouble, "" for none.
+func localKeyNotice(trouble string) string {
+	switch trouble {
+	case localKeyUnreadable:
+		return tr().SettingsKeyUnreadable()
+	case localKeyUnsaved:
+		return tr().SettingsKeyUnsaved()
+	case localKeyReplaced:
+		return tr().SettingsKeyReplaced()
+	}
+	return ""
 }
 
 // RegenerateLocalKey generates a fresh ed25519 keypair in SecretStore.
 func (a *App) RegenerateLocalKey() error {
-	priv, pub, err := GenerateED25519Key()
+	priv, pub, err := hc.GenerateED25519Key()
 	if err != nil {
 		return err
 	}
@@ -793,14 +796,17 @@ func (a *App) RegenerateLocalKey() error {
 	if a.cx != nil {
 		a.cx.Storage().SetItem(localPubKeyKey, pub)
 	}
-	a.post(func() { a.localPubKey.Set(pub) })
+	a.post(func() {
+		a.localPubKey.Set(pub)
+		a.localKeyTrouble.Set("")
+	})
 	return nil
 }
 
 func secretPassAccount(id string) string { return "herdr-nsgo.host." + id + ".pass" }
 func secretKeyAccount(id string) string  { return "herdr-nsgo.host." + id + ".key" }
 
-func (a *App) resolveCredentials(h Host) Host {
+func (a *App) resolveCredentials(h hc.Host) hc.Host {
 	out := h
 	id := h.EffectiveID()
 	if out.Key == "" {
@@ -824,7 +830,7 @@ func (a *App) resolveCredentials(h Host) Host {
 // ---------------------------------------------------------------------------
 // Hosts (multi-instance)
 
-func (a *App) loadHosts() []Host {
+func (a *App) loadHosts() []hc.Host {
 	if a.cx == nil {
 		return nil
 	}
@@ -835,7 +841,7 @@ func (a *App) loadHosts() []Host {
 		if !ok || raw == "" {
 			return nil
 		}
-		var legacy []Host
+		var legacy []hc.Host
 		if json.Unmarshal([]byte(raw), &legacy) != nil {
 			return nil
 		}
@@ -865,18 +871,18 @@ func (a *App) loadHosts() []Host {
 		}
 		return legacy
 	}
-	var out []Host
+	var out []hc.Host
 	if json.Unmarshal([]byte(raw), &out) != nil {
 		return nil
 	}
 	return out
 }
 
-func (a *App) persistHosts(hosts []Host) {
+func (a *App) persistHosts(hosts []hc.Host) {
 	if a.cx == nil {
 		return
 	}
-	sanitized := make([]Host, len(hosts))
+	sanitized := make([]hc.Host, len(hosts))
 	for i, h := range hosts {
 		h.Password = ""
 		h.Key = ""
@@ -888,25 +894,32 @@ func (a *App) persistHosts(hosts []Host) {
 }
 
 // Hosts returns the current saved instance configurations (without secrets).
-func (a *App) Hosts() []Host {
+func (a *App) Hosts() []hc.Host {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]Host(nil), a.hosts...)
+	return append([]hc.Host(nil), a.hosts...)
 }
 
 // SaveHost stores or updates an instance configuration, saving secrets in SecretStore.
-func (a *App) SaveHost(h Host) {
+func (a *App) SaveHost(h hc.Host) {
 	if h.ID == "" {
 		h.ID = h.EffectiveID()
 	}
 	if h.Label == "" {
 		h.Label = h.Target
 	}
+	var saveErr error
 	if h.Password != "" {
-		_ = a.secrets.Set(secretPassAccount(h.ID), h.Password)
+		saveErr = a.secrets.Set(secretPassAccount(h.ID), h.Password)
 	}
 	if h.Key != "" {
-		_ = a.secrets.Set(secretKeyAccount(h.ID), h.Key)
+		if err := a.secrets.Set(secretKeyAccount(h.ID), h.Key); err != nil {
+			saveErr = err
+		}
+	}
+	if saveErr != nil {
+		log.Printf("host %s: could not save its credentials: %v", h.ID, saveErr)
+		a.notifyToastWithKind(tr().AppSecretSaveFailed(), toastError)
 	}
 	meta := h
 	meta.Password = ""
@@ -914,7 +927,7 @@ func (a *App) SaveHost(h Host) {
 	meta.CredRev = time.Now().UnixNano()
 
 	a.mu.Lock()
-	kept := make([]Host, 0, len(a.hosts)+1)
+	kept := make([]hc.Host, 0, len(a.hosts)+1)
 	replaced := false
 	for _, old := range a.hosts {
 		if old.EffectiveID() == meta.ID {
@@ -988,8 +1001,8 @@ func (a *App) sessionRoute(at AggregatedTerminal) routeLabel {
 }
 
 // pausedOf is the hosts turned off for now.
-func pausedOf(hosts []Host) []Host {
-	var out []Host
+func pausedOf(hosts []hc.Host) []hc.Host {
+	var out []hc.Host
 	for _, h := range hosts {
 		if !h.IsEnabled() {
 			out = append(out, h)
@@ -1002,7 +1015,7 @@ func pausedOf(hosts []Host) []Host {
 // relays through it; its record and credentials stay.
 func (a *App) SetHostEnabled(id string, on bool) {
 	a.mu.Lock()
-	kept := make([]Host, 0, len(a.hosts))
+	kept := make([]hc.Host, 0, len(a.hosts))
 	for _, h := range a.hosts {
 		if h.EffectiveID() == id {
 			v := on
@@ -1023,9 +1036,14 @@ func (a *App) SetHostEnabled(id string, on bool) {
 func (a *App) RemoveHost(id string) {
 	_ = a.secrets.Delete(secretPassAccount(id))
 	_ = a.secrets.Delete(secretKeyAccount(id))
+	// Nothing of a removed host stays behind: its pinned key, so adding it again starts from a
+	// fresh first connection, and what was cached of its sessions.
+	a.tofu.Revoke(id)
+	a.snapshots.ForgetInstance(id)
+	a.cache.ForgetInstance(id)
 
 	a.mu.Lock()
-	kept := make([]Host, 0, len(a.hosts))
+	kept := make([]hc.Host, 0, len(a.hosts))
 	for _, old := range a.hosts {
 		if old.EffectiveID() != id {
 			kept = append(kept, old)
@@ -1039,6 +1057,13 @@ func (a *App) RemoveHost(id string) {
 	a.syncPoolToSignals()
 }
 
+// ClearLocalCaches forgets what the app cached of conversations and terminals, on disk and in
+// memory. Open sessions fill their own again as they load.
+func (a *App) ClearLocalCaches() {
+	a.snapshots.Clear()
+	a.cache.Clear()
+}
+
 // ForgetHost drops all saved hosts (legacy helper).
 func (a *App) ForgetHost() {
 	for _, h := range a.Hosts() {
@@ -1047,33 +1072,142 @@ func (a *App) ForgetHost() {
 }
 
 // Host returns the first saved host (legacy helper).
-func (a *App) Host() Host {
+func (a *App) Host() hc.Host {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if len(a.hosts) == 0 {
-		return Host{}
+		return hc.Host{}
 	}
 	return a.hosts[0]
 }
 
 // TestConnection dials h once, verifies hello + TOFU (without mutating persistent TOFU store), and returns core info + latency.
-func (a *App) TestConnection(ctx context.Context, h Host) (HelloResult, int64, error) {
+func (a *App) TestConnection(ctx context.Context, h hc.Host) (hc.HelloResult, int64, error) {
+	hello, ms, _, err := a.TestConnectionKey(ctx, h)
+	return hello, ms, err
+}
+
+// HostKeySeen is the host key a test dial was answered with.
+type HostKeySeen struct {
+	Fingerprint string
+	// KeyType is the key's type as SSH names it ("ssh-ed25519").
+	KeyType string
+	// Known says this device had already recorded that key for the host, or the form pinned it.
+	Known bool
+}
+
+// hostKeyFile is where a host usually keeps the public half of a key of that type, for the
+// command the form suggests to compare fingerprints.
+func hostKeyFile(keyType string) string {
+	name := "*"
+	switch {
+	case keyType == ssh.KeyAlgoED25519:
+		name = "ed25519"
+	case strings.HasPrefix(keyType, "ecdsa-"):
+		name = "ecdsa"
+	case keyType == ssh.KeyAlgoRSA:
+		name = "rsa"
+	}
+	return "/etc/ssh/ssh_host_" + name + "_key.pub"
+}
+
+// TestConnectionKey is TestConnection plus the host key the dial saw, so the form can show its
+// fingerprint and pin the saved host to it: the first real connection then has to present the key
+// the user was shown, not whichever one answers at that moment.
+func (a *App) TestConnectionKey(ctx context.Context, h hc.Host) (hc.HelloResult, int64, HostKeySeen, error) {
 	if a.testConn != nil {
-		return a.testConn(h)
+		hello, ms, err := a.testConn(h)
+		return hello, ms, HostKeySeen{}, err
 	}
 	start := time.Now()
 	resolved := a.resolveCredentials(h)
-	rw, err := DialWithTOFU(ctx, resolved, a.tofu.CloneTemporary())
-	if err != nil {
-		return HelloResult{}, 0, err
+	tofu := a.tofu.CloneTemporary()
+	_, known := tofu.Get(resolved.EffectiveID())
+	known = known || strings.TrimSpace(resolved.PinnedFP) != ""
+	seen := func() HostKeySeen {
+		rec, ok := tofu.Get(resolved.EffectiveID())
+		if !ok {
+			return HostKeySeen{}
+		}
+		return HostKeySeen{Fingerprint: rec.Fingerprint, KeyType: rec.KeyType, Known: known}
 	}
-	c := NewClient(rw)
+	rw, err := hc.DialWithTOFU(ctx, resolved, tofu)
+	if err != nil {
+		return hc.HelloResult{}, 0, seen(), err
+	}
+	c := hc.NewClient(rw)
 	defer c.Close()
 	hello, err := c.HelloFramed(ctx)
 	if err != nil {
-		return HelloResult{}, 0, err
+		return hc.HelloResult{}, 0, seen(), err
 	}
-	return hello, time.Since(start).Milliseconds(), nil
+	return hello, time.Since(start).Milliseconds(), seen(), nil
+}
+
+// ConfirmHostKey records the person's word that fingerprint is instanceID's host key and connects.
+// It pins only the key the instance is waiting on right now: a key that has changed since the
+// person read it is asked about again.
+func (a *App) ConfirmHostKey(instanceID, fingerprint string) bool {
+	for _, s := range a.pool.Snapshots() {
+		if s.InstanceID != instanceID {
+			continue
+		}
+		if s.AskKey.Fingerprint == "" || s.AskKey.Fingerprint != fingerprint {
+			return false
+		}
+		a.tofu.Pin(hc.TOFURecord{
+			HostID:      instanceID,
+			Address:     s.AskKey.Address,
+			Fingerprint: s.AskKey.Fingerprint,
+			KeyType:     s.AskKey.KeyType,
+			FirstSeenMS: time.Now().UnixMilli(),
+		})
+		a.pool.ReconnectInstance(instanceID)
+		return true
+	}
+	return false
+}
+
+// askHostKey shows the question a first connection waits on: is this fingerprint your machine's?
+// Yes pins it and connects; anything else leaves the machine waiting, with the question still on
+// its card.
+func (a *App) askHostKey(s InstanceSnapshot) {
+	if a.cx == nil || s.AskKey.Fingerprint == "" {
+		return
+	}
+	id, fp := s.InstanceID, s.AskKey.Fingerprint
+	a.cx.ShowAlert(core.AlertConfig{
+		Title:   tr().HomeHostKeyAskTitle(s.InstanceName),
+		Message: tr().HomeHostKeyAskMessage(fp, hostKeyFile(s.AskKey.KeyType)),
+		Actions: []core.AlertAction{
+			{Label: tr().HomeHostKeyTrust(), Role: core.AlertDefault},
+			{Label: tr().CommonCancel(), Role: core.AlertCancel},
+		},
+		Cancelable: true,
+	}, func(i int) {
+		if i == 0 {
+			a.ConfirmHostKey(id, fp)
+		}
+	})
+}
+
+// raiseHostKeyAsks asks about each host key the pool is waiting on, once per key in this run.
+// Runs on the UI thread.
+func (a *App) raiseHostKeyAsks(snaps []InstanceSnapshot) {
+	for _, s := range snaps {
+		if s.AskKey.Fingerprint == "" {
+			continue
+		}
+		key := s.InstanceID + "\x00" + s.AskKey.Fingerprint
+		if a.hostKeyAsked[key] {
+			continue
+		}
+		if a.hostKeyAsked == nil {
+			a.hostKeyAsked = make(map[string]bool)
+		}
+		a.hostKeyAsked[key] = true
+		a.askHostKey(s)
+	}
 }
 
 // Reconnect wakes all pool instances (or a specific one via ReconnectInstance).
@@ -1214,9 +1348,9 @@ func (a *App) AggregatedAttention() []AggregatedTerminal {
 }
 
 // Attention keeps v0.1.0 compatibility for screens.go until Task 6.
-func (a *App) Attention() []Terminal {
+func (a *App) Attention() []hc.Terminal {
 	q := strings.ToLower(strings.TrimSpace(a.filter.Get()))
-	var out []Terminal
+	var out []hc.Terminal
 	for _, t := range a.terms.Get() {
 		if !t.NeedsYou() {
 			continue
@@ -1463,7 +1597,7 @@ func (a *App) canonicalForKeyLocked(key TermKey, snaps []InstanceSnapshot) strin
 	if cid := a.canonicalByKey[key]; cid != "" {
 		return cid
 	}
-	on, local := SplitMachineAddr(key.Addr)
+	on, local := hc.SplitMachineAddr(key.Addr)
 	if core := machineCore(snaps, key.InstanceID, on); core != "" && local != "" {
 		return core + "::" + local
 	}
@@ -1709,7 +1843,7 @@ func (a *App) ResolveRouteKey(key TermKey) (TermKey, AggregatedTerminal, bool) {
 
 // ResolveTransport returns the active *Client and exact wire terminal address to use for key,
 // automatically following direct <-> relay route migrations so client and address never mismatch.
-func (a *App) ResolveTransport(key TermKey) (*Client, string, TermKey) {
+func (a *App) ResolveTransport(key TermKey) (*hc.Client, string, TermKey) {
 	if a == nil {
 		return nil, key.Addr, key
 	}
@@ -1741,7 +1875,7 @@ func (a *App) ResolveTransport(key TermKey) (*Client, string, TermKey) {
 			return c, key.Addr, key
 		}
 		// Legacy suffix fallback if canonical ID was not yet populated (e.g. cold relay before machines loaded).
-		_, local := SplitMachineAddr(key.Addr)
+		_, local := hc.SplitMachineAddr(key.Addr)
 		if local != "" {
 			for _, it := range agg {
 				if it.Relayed && strings.HasSuffix(it.Key.Addr, "/"+local) {
@@ -1780,7 +1914,7 @@ func (a *App) FindTerminalSafe(key TermKey) (AggregatedTerminal, bool) {
 			return item, true
 		}
 	}
-	return AggregatedTerminal{Key: key, Terminal: Terminal{Address: key.Addr}}, false
+	return AggregatedTerminal{Key: key, Terminal: hc.Terminal{Address: key.Addr}}, false
 }
 
 // FindTerminal locates an AggregatedTerminal by TermKey (reactive on UI thread).
@@ -1790,17 +1924,17 @@ func (a *App) FindTerminal(key TermKey) (AggregatedTerminal, bool) {
 			return item, true
 		}
 	}
-	return AggregatedTerminal{Key: key, Terminal: Terminal{Address: key.Addr}}, false
+	return AggregatedTerminal{Key: key, Terminal: hc.Terminal{Address: key.Addr}}, false
 }
 
 // Terminal returns the first matching terminal by address (legacy helper).
-func (a *App) Terminal(addr string) (Terminal, bool) {
+func (a *App) Terminal(addr string) (hc.Terminal, bool) {
 	for _, t := range a.terms.Get() {
 		if t.Address == addr {
 			return t, true
 		}
 	}
-	return Terminal{Address: addr}, false
+	return hc.Terminal{Address: addr}, false
 }
 
 // ---------------------------------------------------------------------------
@@ -1818,7 +1952,7 @@ func (a *App) snapshotsSafe() ([]InstanceSnapshot, []AggregatedTerminal) {
 	return snaps, agg
 }
 
-func (a *App) clientForKey(key TermKey) *Client {
+func (a *App) clientForKey(key TermKey) *hc.Client {
 	c, _, _ := a.ResolveTransport(key)
 	return c
 }
@@ -1883,7 +2017,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 		return
 	}
 	if !a.beginChatSending(key) {
-		a.notifyToast(errChatSendInFlight.Error())
+		a.notifyToastWithKind(errChatSendInFlight.Error(), toastWarn)
 		if onDone != nil {
 			onDone(errChatSendInFlight)
 		}
@@ -1894,7 +2028,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 	if c == nil && !a.instanceKnown(key.InstanceID) {
 		a.endChatSending(key)
 		err := errors.New(tr().AppInstanceNotConnectedCheck())
-		a.notifyToast(err.Error())
+		a.notifyToastWithKind(err.Error(), toastError)
 		if onDone != nil {
 			onDone(err)
 		}
@@ -1904,7 +2038,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 		// The link dropped a moment ago (a network switch, the core restarting) and the pool is
 		// already bringing it back: hold the message briefly and send it once the link is up,
 		// rather than make the person press Send again.
-		a.notifyToast(tr().AppReconnectingAutoSend())
+		a.notifyToastWithKind(tr().AppReconnectingAutoSend(), toastInfo)
 	}
 	go func() {
 		defer a.endChatSending(key)
@@ -1912,7 +2046,7 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 			c, effAddr = a.awaitTransport(key, sendReconnectWait)
 			if c == nil {
 				err := errors.New(tr().AppNotSentNotConnected())
-				a.notifyToast(err.Error())
+				a.notifyToastWithKind(err.Error(), toastError)
 				if onDone != nil {
 					onDone(err)
 				}
@@ -1923,9 +2057,9 @@ func (a *App) sendChatWithMode(key TermKey, text, kind string, mode chatSubmitMo
 		// hc can hold a send while the terminal has an unfinished draft (60s by default).
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
-		err := c.submitChat(ctx, effAddr, text, kind, mode)
+		err := submitChat(ctx, c, effAddr, text, kind, mode)
 		if err != nil {
-			a.notifyToast(chatSendError(err))
+			a.notifyToastWithKind(chatSendError(err), toastError)
 		}
 		if onDone != nil {
 			onDone(err)
@@ -1951,7 +2085,7 @@ func (a *App) instanceKnown(id string) bool {
 }
 
 // awaitTransport waits up to d for key's instance to be reachable again, off the UI thread.
-func (a *App) awaitTransport(key TermKey, d time.Duration) (*Client, string) {
+func (a *App) awaitTransport(key TermKey, d time.Duration) (*hc.Client, string) {
 	deadline := time.Now().Add(d)
 	for {
 		if c, addr, _ := a.ResolveTransport(key); c != nil {
@@ -1968,14 +2102,14 @@ func (a *App) awaitTransport(key TermKey, d time.Duration) (*Client, string) {
 func (a *App) PressTo(key TermKey, keys ...string) {
 	c, effAddr, _ := a.ResolveTransport(key)
 	if c == nil {
-		a.notifyToast(tr().AppInstanceNotConnected())
+		a.notifyToastWithKind(tr().AppInstanceNotConnected(), toastError)
 		return
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		if _, err := c.Keys(ctx, effAddr, keys...); err != nil {
-			a.notifyToast(explain(err))
+			a.notifyToastWithKind(explain(err), toastError)
 		}
 	}()
 }
@@ -1984,7 +2118,7 @@ func (a *App) PressTo(key TermKey, keys ...string) {
 // it and the transcript's pending question whenever either changes, so no read carries the question.
 type promptCacheEntry struct {
 	screen    string
-	term      Terminal          // t as it stood when the read began
+	term      hc.Terminal       // t as it stood when the read began
 	prompt    InteractivePrompt // the permission dialog on screen, when valid
 	valid     bool
 	checked   bool
@@ -2088,7 +2222,7 @@ func (a *App) ClearPromptCache(key TermKey) {
 // InspectPrompt asynchronously reads the visible TUI screen of a blocked terminal, deduplicated by
 // status signature and a 1.8s throttle window. A forced call, or one whose status differs from the
 // read in flight, starts a read that supersedes it.
-func (a *App) InspectPrompt(key TermKey, term Terminal, force bool) {
+func (a *App) InspectPrompt(key TermKey, term hc.Terminal, force bool) {
 	if a == nil || key == (TermKey{}) {
 		return
 	}
@@ -2165,7 +2299,7 @@ func (a *App) SubmitPromptChoice(key TermKey, req PromptSubmitRequest, onDone fu
 	c, effAddr, effKey := a.ResolveTransport(key)
 	if c == nil {
 		err := errors.New(tr().AppInstanceDisconnected())
-		a.notifyToast(err.Error())
+		a.notifyToastWithKind(err.Error(), toastError)
 		if onDone != nil {
 			onDone(err)
 		}
@@ -2185,17 +2319,17 @@ func (a *App) SubmitPromptChoice(key TermKey, req PromptSubmitRequest, onDone fu
 			})
 		}
 		if err != nil {
-			a.notifyToast(explain(err))
+			a.notifyToastWithKind(explain(err), toastError)
 			if onDone != nil {
 				a.post(func() { onDone(err) })
 			}
 			return
 		}
 		if req.Expected.MultiSelect {
-			a.notifyToast(tr().AppChoiceRecorded())
+			a.notifyToastWithKind(tr().AppChoiceRecorded(), toastSuccess)
 		} else if req.OptionIndex >= 0 && req.OptionIndex < len(req.Expected.Options) {
 			lbl := singleLineClip(req.Expected.Options[req.OptionIndex].Label, 28)
-			a.notifyToast(tr().AppChoiceSelected(lbl))
+			a.notifyToastWithKind(tr().AppChoiceSelected(lbl), toastSuccess)
 		}
 		if onDone != nil {
 			a.post(func() { onDone(nil) })
@@ -2210,22 +2344,22 @@ func (a *App) InlineApprove(key TermKey, allow bool) {
 	}
 	cur, ok := a.FindTerminal(key)
 	if !ok {
-		a.notifyToast(tr().AppTerminalGone())
+		a.notifyToastWithKind(tr().AppTerminalGone(), toastError)
 		return
 	}
 	if !CanInlineApprove(cur.Terminal) {
-		a.notifyToast(tr().AppCheckInTerminal())
+		a.notifyToastWithKind(tr().AppCheckInTerminal(), toastInfo)
 		return
 	}
 	shown, ok, _ := a.CachedPrompt(key, nil)
 	if !ok {
 		a.InspectPrompt(key, cur.Terminal, true)
-		a.notifyToast(tr().AppPromptNotRecognized())
+		a.notifyToastWithKind(tr().AppPromptNotRecognized(), toastWarn)
 		return
 	}
 	req, err := inlineApprovalRequest(shown, allow)
 	if err != nil {
-		a.notifyToast(err.Error())
+		a.notifyToastWithKind(err.Error(), toastError)
 		return
 	}
 	a.SubmitPromptChoice(key, req, func(err error) {
@@ -2245,7 +2379,7 @@ func (a *App) InterruptTo(key TermKey) {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
 		if err := c.Interrupt(ctx, effAddr); err != nil {
-			a.notifyToast(explain(err))
+			a.notifyToastWithKind(explain(err), toastError)
 		}
 	}()
 }
@@ -2260,10 +2394,10 @@ func (a *App) KillTerminal(key TermKey) {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
 		if _, err := c.Kill(ctx, effAddr); err != nil {
-			a.notifyToast(explain(err))
+			a.notifyToastWithKind(explain(err), toastError)
 			return
 		}
-		a.notifyToast(tr().AppTerminalKilled())
+		a.notifyToastWithKind(tr().AppTerminalKilled(), toastSuccess)
 	}()
 }
 
@@ -2277,15 +2411,15 @@ func (a *App) RemoveTerminal(key TermKey) {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
 		if err := c.Rm(ctx, effAddr); err != nil {
-			a.notifyToast(explain(err))
+			a.notifyToastWithKind(explain(err), toastError)
 			return
 		}
-		a.notifyToast(tr().AppTerminalRemoved())
+		a.notifyToastWithKind(tr().AppTerminalRemoved(), toastSuccess)
 	}()
 }
 
 // CreateTerminal runs a template or shell on instanceID (optionally on a remote machine via p.On).
-func (a *App) CreateTerminal(ctx context.Context, instanceID string, p RunParams) (TermKey, error) {
+func (a *App) CreateTerminal(ctx context.Context, instanceID string, p hc.RunParams) (TermKey, error) {
 	c := a.pool.ClientFor(instanceID)
 	if c == nil {
 		return TermKey{}, errors.New(tr().AppTargetOffline())
@@ -2301,16 +2435,16 @@ func (a *App) CreateTerminal(ctx context.Context, instanceID string, p RunParams
 func (a *App) UploadFileTo(key TermKey, name string, data []byte) {
 	c, effAddr, effKey := a.ResolveTransport(key)
 	if c == nil {
-		a.notifyToast(tr().AppUploadNotConnected())
+		a.notifyToastWithKind(tr().AppUploadNotConnected(), toastError)
 		return
 	}
-	a.notifyToast(tr().AppUploading(name))
+	a.notifyToastWithKind(tr().AppUploading(name), toastInfo)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 		res, err := c.PutFile(ctx, effAddr, name, data)
 		if err != nil {
-			a.notifyToast(explain(err))
+			a.notifyToastWithKind(explain(err), toastError)
 			return
 		}
 		a.post(func() {
@@ -2319,7 +2453,7 @@ func (a *App) UploadFileTo(key TermKey, name string, data []byte) {
 				prev += " "
 			}
 			a.setCompose(effKey.String(), prev+res.Path)
-			a.notifyToast(tr().AppUploaded(res.Path))
+			a.notifyToastWithKind(tr().AppUploaded(res.Path), toastSuccess)
 		})
 	}()
 }
@@ -2343,10 +2477,8 @@ func (a *App) setCompose(key, text string) {
 	a.composes.Set(next)
 }
 
-func (a *App) notifyToast(msg string) {
-	a.notifyToastWithKind(msg, classifyToastKind(msg))
-}
-
+// notifyToastWithKind shows msg as a toast of the kind its caller states. The kind is never read
+// off the words: they change with the language, and a guess that fits one misses in the other.
 func (a *App) notifyToastWithKind(msg string, kind toastKind) {
 	clean := strings.TrimSpace(msg)
 	if clean == "" {
@@ -2483,6 +2615,7 @@ func (a *App) savePrefs() {
 		ObserveDefault:     a.observeDefault.Get(),
 		FrameCacheOn:       a.frameCacheOn.Get(),
 		NotifyAlerts:       a.notifyAlerts.Get(),
+		KeepAlive:          a.keepAliveOn.Get(),
 		AutoUpdate:         a.autoUpdate.Get(),
 		LastUpdateCheck:    a.lastUpdateCheck,
 		DefaultSendMode:    a.defaultSendMode.Get(),
@@ -2762,7 +2895,7 @@ func (a *App) SteerQueuedChat(key TermKey, text string, onDone func(error)) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		err := c.steerQueuedChat(ctx, effAddr, text)
+		err := steerQueuedChat(ctx, c, effAddr, text)
 		a.endChatSending(key)
 		onDone(err)
 	}()
@@ -2839,13 +2972,39 @@ func (a *App) DeleteSnippet(id string) {
 // explain turns a failure into the line the UI shows: what happened, then
 // what to do about it. Never just "error".
 func explain(err error) string {
-	var re *RPCError
+	var re *hc.RPCError
 	if errors.As(err, &re) {
-		return re.Remediation()
+		return rpcRemediation(re)
 	}
-	var mismatch *HostKeyMismatchError
+	var mismatch *hc.HostKeyMismatchError
 	if errors.As(err, &mismatch) {
 		return mismatch.Error()
+	}
+	var ask *hc.HostKeyUnknownError
+	if errors.As(err, &ask) {
+		return ask.Error()
+	}
+	var exit *hc.RemoteExitError
+	if errors.As(err, &exit) {
+		if exit.Missing {
+			return tr().AppErrRemoteNoHc()
+		}
+		if exit.Said == "" {
+			return tr().AppErrHcConnect()
+		}
+		return tr().AppErrHcExited(exit.Said)
+	}
+	// What the error is, where its type says so; the words below catch the same failures when
+	// they arrive as text from the host or the SSH library.
+	var dns *net.DNSError
+	var timeout net.Error
+	switch {
+	case errors.As(err, &dns) && dns.IsNotFound:
+		return tr().AppErrDNS()
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return tr().AppErrRefused()
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout():
+		return tr().AppErrTimeout()
 	}
 	msg := err.Error()
 	switch {
@@ -2865,4 +3024,41 @@ func explain(err error) string {
 		return tr().AppErrTimeout()
 	}
 	return tr().AppErrFallback(msg)
+}
+
+// rpcRemediation is the "how to fix it" line a person reads under the failure.
+// Every kind names the repair, never the symptom alone.
+func rpcRemediation(e *hc.RPCError) string {
+	switch e.Data.Kind {
+	case "not_found":
+		return tr().AppRpcNotFound()
+	case "machine_unknown":
+		return tr().AppRpcMachineUnknown()
+	case "finished":
+		return tr().AppRpcFinished()
+	case "blocked":
+		return tr().AppRpcBlocked()
+	case "status_mismatch":
+		return tr().AppRpcStatusMismatch()
+	case "unavailable":
+		return tr().AppRpcUnavailable()
+	case "config":
+		return tr().AppRpcConfig()
+	case "needs_target":
+		return tr().AppRpcNeedsTarget()
+	case "needs_framed":
+		return tr().AppRpcNeedsFramed()
+	case "name_taken":
+		return tr().AppRpcNameTaken()
+	case "spawn_failed":
+		return tr().AppRpcSpawnFailed()
+	case "invalid_params":
+		return tr().AppRpcInvalidParams()
+	case "cancelled":
+		return tr().AppRpcCancelled()
+	}
+	if e.Message != "" {
+		return tr().AppRpcGeneric(e.Method, strconv.Itoa(e.Code), e.Error())
+	}
+	return tr().AppRpcRetry()
 }

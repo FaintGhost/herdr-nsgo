@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
+	"github.com/herdr/herdr-nsgo/locales"
 )
 
 // Read-only host inspection script: reads local agent model/effort metadata files without touching the TUI.
@@ -193,23 +196,26 @@ print(json.dumps(out, ensure_ascii=False))
 PY`
 
 // builtinAgentCatalog returns instant 0ms presets for each supported agent harness before remote cache loads.
-func builtinAgentCatalog(kind string) AgentCatalog {
+func builtinAgentCatalog(kind string) AgentCatalog { return builtinAgentCatalogIn(kind, tr()) }
+
+// builtinAgentCatalogIn is builtinAgentCatalog with its descriptions in m's language.
+func builtinAgentCatalogIn(kind string, m locales.Messages) AgentCatalog {
 	switch kind {
 	case "claude":
 		return AgentCatalog{
 			Models: []AgentModelOption{
-				{ID: "default", Label: "Default", Detail: tr().AgentModelDefault(), DirectValue: "default"},
-				{ID: "opus", Label: "Claude Opus", Detail: tr().AgentModelOpus(), DirectValue: "opus"},
-				{ID: "sonnet", Label: "Claude Sonnet", Detail: tr().AgentModelSonnet(), DirectValue: "sonnet"},
-				{ID: "haiku", Label: "Claude Haiku", Detail: tr().AgentModelHaiku(), DirectValue: "haiku"},
+				{ID: "default", Label: "Default", Detail: m.AgentModelDefault(), DirectValue: "default"},
+				{ID: "opus", Label: "Claude Opus", Detail: m.AgentModelOpus(), DirectValue: "opus"},
+				{ID: "sonnet", Label: "Claude Sonnet", Detail: m.AgentModelSonnet(), DirectValue: "sonnet"},
+				{ID: "haiku", Label: "Claude Haiku", Detail: m.AgentModelHaiku(), DirectValue: "haiku"},
 			},
 			Efforts: []string{"low", "medium", "high", "max", "auto"},
 		}
 	case "codex":
 		return AgentCatalog{
 			Models: []AgentModelOption{
-				{ID: "gpt-5.4", Label: "GPT-5.4", Detail: tr().AgentModelGpt54(), DirectValue: "gpt-5.4"},
-				{ID: "gpt-5.3-codex", Label: "GPT-5.3 Codex", Detail: tr().AgentModelGpt53Codex(), DirectValue: "gpt-5.3-codex"},
+				{ID: "gpt-5.4", Label: "GPT-5.4", Detail: m.AgentModelGpt54(), DirectValue: "gpt-5.4"},
+				{ID: "gpt-5.3-codex", Label: "GPT-5.3 Codex", Detail: m.AgentModelGpt53Codex(), DirectValue: "gpt-5.3-codex"},
 			},
 			Efforts: []string{"low", "medium", "high", "xhigh"},
 		}
@@ -220,17 +226,45 @@ func builtinAgentCatalog(kind string) AgentCatalog {
 	case "antigravity":
 		return AgentCatalog{
 			Models: []AgentModelOption{
-				{ID: "gemini-3.1-pro", Label: "Gemini 3.1 Pro", Detail: tr().AgentModelGemini31Pro(), DirectValue: "gemini-3.1-pro"},
-				{ID: "gemini-3-pro", Label: "Gemini 3 Pro", Detail: tr().AgentModelGemini3Pro(), DirectValue: "gemini-3-pro"},
-				{ID: "gemini-3-flash", Label: "Gemini 3 Flash", Detail: tr().AgentModelGemini3Flash(), DirectValue: "gemini-3-flash"},
-				{ID: "gemini-2.5-pro", Label: "Gemini 2.5 Pro", Detail: tr().AgentModelGemini25Pro(), DirectValue: "gemini-2.5-pro"},
-				{ID: "gemini-2.5-flash", Label: "Gemini 2.5 Flash", Detail: tr().AgentModelGemini25Flash(), DirectValue: "gemini-2.5-flash"},
+				{ID: "gemini-3.1-pro", Label: "Gemini 3.1 Pro", Detail: m.AgentModelGemini31Pro(), DirectValue: "gemini-3.1-pro"},
+				{ID: "gemini-3-pro", Label: "Gemini 3 Pro", Detail: m.AgentModelGemini3Pro(), DirectValue: "gemini-3-pro"},
+				{ID: "gemini-3-flash", Label: "Gemini 3 Flash", Detail: m.AgentModelGemini3Flash(), DirectValue: "gemini-3-flash"},
+				{ID: "gemini-2.5-pro", Label: "Gemini 2.5 Pro", Detail: m.AgentModelGemini25Pro(), DirectValue: "gemini-2.5-pro"},
+				{ID: "gemini-2.5-flash", Label: "Gemini 2.5 Flash", Detail: m.AgentModelGemini25Flash(), DirectValue: "gemini-2.5-flash"},
 			},
 			Efforts: []string{"low", "medium", "high"},
 		}
 	default:
 		return AgentCatalog{}
 	}
+}
+
+// relocalizeCatalog says a cached catalog's built-in descriptions in the language on screen: the
+// cache keeps them as they were written, in the language of the day they were fetched. A
+// description the host supplied is left alone.
+func relocalizeCatalog(kind string, cat AgentCatalog) AgentCatalog {
+	now := builtinAgentCatalog(kind)
+	if len(now.Models) == 0 || len(cat.Models) == 0 {
+		return cat
+	}
+	current := make(map[string]string, len(now.Models))
+	for _, m := range now.Models {
+		current[m.ID] = m.Detail
+	}
+	builtin := make(map[string]bool)
+	for _, lang := range locales.Catalog.Languages() {
+		for _, m := range builtinAgentCatalogIn(kind, locales.In(lang)).Models {
+			builtin[m.ID+"\x00"+m.Detail] = true
+		}
+	}
+	models := append([]AgentModelOption(nil), cat.Models...)
+	for i, m := range models {
+		if builtin[m.ID+"\x00"+m.Detail] {
+			models[i].Detail = current[m.ID]
+		}
+	}
+	cat.Models = models
+	return cat
 }
 
 // mergeAgentCatalog combines remote-discovered models/efforts with built-in instant presets.
@@ -532,7 +566,7 @@ func (a *App) InstantCatalogFor(instanceID, kind, liveModel string) AgentCatalog
 	var cat AgentCatalog
 	if a.snapshots != nil {
 		if cached, ok := a.snapshots.LoadCatalog(instanceID, kind); ok {
-			cat = cached
+			cat = relocalizeCatalog(kind, cached)
 		}
 	}
 	base := builtinAgentCatalog(kind)
@@ -566,7 +600,7 @@ func (a *App) InstantCatalogFor(instanceID, kind, liveModel string) AgentCatalog
 
 // PrefetchAgentCatalog silently fetches the host's model & effort metadata via fast read-only MachineExec
 // (never touching the interactive TUI) and stores it in SnapshotStore for instant 0ms opens.
-func (a *App) PrefetchAgentCatalog(key TermKey, t Terminal, onUpdate func(AgentCatalog)) {
+func (a *App) PrefetchAgentCatalog(key TermKey, t hc.Terminal, onUpdate func(AgentCatalog)) {
 	kind := DetectHarnessKind(t)
 	if !supportsModelEffortPicker(kind) {
 		return
@@ -592,8 +626,8 @@ func (a *App) PrefetchAgentCatalog(key TermKey, t Terminal, onUpdate func(AgentC
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		on, _ := SplitMachineAddr(key.Addr)
-		res, err := backend.MachineExec(ctx, key.InstanceID, ExecParams{
+		on, _ := hc.SplitMachineAddr(key.Addr)
+		res, err := backend.MachineExec(ctx, key.InstanceID, hc.ExecParams{
 			On:      on,
 			Cwd:     t.CurrentDir(),
 			Line:    "HC_AGENT_KIND=" + kind + " " + readAgentCatalogScript,

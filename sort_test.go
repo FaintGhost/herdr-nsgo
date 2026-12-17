@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -11,15 +12,15 @@ func TestSortSessionGroupsByActiveTimeAndManualOrder(t *testing.T) {
 	ts := func(v uint64) *uint64 { return &v }
 	gOld := SessionGroup{Primary: AggregatedTerminal{
 		Key:      TermKey{InstanceID: "mac", Addr: "t1"},
-		Terminal: Terminal{Address: "t1", Name: "oldest-active", CreatedMS: 1000, StatusMS: ts(2000)},
+		Terminal: hc.Terminal{Address: "t1", Name: "oldest-active", CreatedMS: 1000, StatusMS: ts(2000)},
 	}}
 	gMid := SessionGroup{Primary: AggregatedTerminal{
 		Key:      TermKey{InstanceID: "mac", Addr: "t2"},
-		Terminal: Terminal{Address: "t2", Name: "mid-active", CreatedMS: 500, StatusMS: ts(5000)},
+		Terminal: hc.Terminal{Address: "t2", Name: "mid-active", CreatedMS: 500, StatusMS: ts(5000)},
 	}}
 	gNew := SessionGroup{Primary: AggregatedTerminal{
 		Key:      TermKey{InstanceID: "mac", Addr: "t3"},
-		Terminal: Terminal{Address: "t3", Name: "newest-active", CreatedMS: 100, StatusMS: ts(9000)},
+		Terminal: hc.Terminal{Address: "t3", Name: "newest-active", CreatedMS: 100, StatusMS: ts(9000)},
 	}}
 	in := []SessionGroup{gOld, gMid, gNew}
 

@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // fakeRemoteHC puts a stand-in for hc in a fresh home's ~/.local/bin and returns the home.
@@ -47,7 +49,7 @@ func (c *countingReader) Read(p []byte) (int, error) {
 // startRemote runs the command the app sends over SSH, as sshd would, in home.
 func startRemote(t *testing.T, home string) (io.WriteCloser, *countingReader, *bufio.Reader, *exec.Cmd) {
 	t.Helper()
-	cmd := exec.Command("/bin/sh", "-c", sshConnectCommand())
+	cmd := exec.Command("/bin/sh", "-c", hc.SSHConnectCommand())
 	cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin"}
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -62,7 +64,7 @@ func startRemote(t *testing.T, home string) (io.WriteCloser, *countingReader, *b
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	wire := &countingReader{r: out}
-	return in, wire, bufio.NewReader(newLinkReader(wire)), cmd
+	return in, wire, bufio.NewReader(hc.NewLinkReader(wire)), cmd
 }
 
 // readLineWithin reads one line, or fails the test when none comes in d: a compressor that holds
@@ -166,7 +168,7 @@ func errorsAs(err error, target **exec.ExitError) bool {
 
 // A link whose first bytes are hc's own reads exactly as before.
 func TestLinkReaderPassesPlainThrough(t *testing.T) {
-	r := bufio.NewReader(newLinkReader(strings.NewReader("{\"id\":1}\n")))
+	r := bufio.NewReader(hc.NewLinkReader(strings.NewReader("{\"id\":1}\n")))
 	if l, _ := r.ReadString('\n'); l != "{\"id\":1}\n" {
 		t.Fatalf("read %q", l)
 	}
@@ -180,7 +182,7 @@ type pipelineCore struct {
 	conns []net.Conn
 }
 
-func (c *pipelineCore) dial(_ context.Context, _ Host) (io.ReadWriteCloser, error) {
+func (c *pipelineCore) dial(_ context.Context, _ hc.Host) (io.ReadWriteCloser, error) {
 	cli, srv := net.Pipe()
 	c.mu.Lock()
 	c.conns = append(c.conns, cli)
@@ -243,9 +245,9 @@ func (c *pipelineCore) dial(_ context.Context, _ Host) (io.ReadWriteCloser, erro
 			switch req.Method {
 			case "events.subscribe":
 				ch := uint32(1)
-				res = SubscribeResult{Channel: &ch, Seq: 1, Terminals: []Terminal{{Address: "t1", Name: "api-refactor", State: "idle"}}}
+				res = hc.SubscribeResult{Channel: &ch, Seq: 1, Terminals: []hc.Terminal{{Address: "t1", Name: "api-refactor", State: "idle"}}}
 			case "machine.list":
-				res = MachineListResult{}
+				res = hc.MachineListResult{}
 			}
 			out, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": res})
 			frame := make([]byte, 9+len(out))
@@ -270,7 +272,7 @@ func TestReconnectSendsFirstRequestsWithHello(t *testing.T) {
 	pool := NewCorePool(c.dial, func() {})
 	pool.probeLoopOff = true
 	defer pool.Close()
-	pool.SetHosts([]Host{{ID: "kr", Label: "kr", Target: "kr:22"}})
+	pool.SetHosts([]hc.Host{{ID: "kr", Label: "kr", Target: "kr:22"}})
 	online := func() bool {
 		for _, s := range pool.Snapshots() {
 			if s.Online && len(s.Terminals) == 1 {

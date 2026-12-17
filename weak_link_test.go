@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // weakLink models a cross-border link: a round trip, a shared bandwidth and a
@@ -135,26 +137,26 @@ func (w *weakTranscriptBackend) FindTerminal(key TermKey) (AggregatedTerminal, b
 	return w.inner.FindTerminal(key)
 }
 
-func (w *weakTranscriptBackend) FileRead(ctx context.Context, id string, p FileReadParams) (FileReadResult, error) {
+func (w *weakTranscriptBackend) FileRead(ctx context.Context, id string, p hc.FileReadParams) (hc.FileReadResult, error) {
 	res, err := w.inner.FileRead(ctx, id, p)
 	if cerr := w.charge(ctx, jsonLen(p)+40, len(res.Text)+64); cerr != nil {
-		return FileReadResult{}, cerr
+		return hc.FileReadResult{}, cerr
 	}
 	return res, err
 }
 
-func (w *weakTranscriptBackend) MachineExec(ctx context.Context, id string, p ExecParams) (ExecResult, error) {
+func (w *weakTranscriptBackend) MachineExec(ctx context.Context, id string, p hc.ExecParams) (hc.ExecResult, error) {
 	res, err := w.inner.MachineExec(ctx, id, p)
 	if cerr := w.charge(ctx, jsonLen(p)+40, len(res.Stdout)+len(res.Stderr)+96); cerr != nil {
-		return ExecResult{}, cerr
+		return hc.ExecResult{}, cerr
 	}
 	return res, err
 }
 
-func (w *weakTranscriptBackend) ReadTerminal(ctx context.Context, key TermKey, lines int) (ReadResult, error) {
+func (w *weakTranscriptBackend) ReadTerminal(ctx context.Context, key TermKey, lines int) (hc.ReadResult, error) {
 	res, err := w.inner.ReadTerminal(ctx, key, lines)
 	if cerr := w.charge(ctx, 96, len(res.Text)+64); cerr != nil {
-		return ReadResult{}, cerr
+		return hc.ReadResult{}, cerr
 	}
 	return res, err
 }

@@ -12,18 +12,20 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 func TestClientFileReadMachineExecAndSplitAddr(t *testing.T) {
-	if on, local := SplitMachineAddr("kr/t12"); on != "kr" || local != "t12" {
+	if on, local := hc.SplitMachineAddr("kr/t12"); on != "kr" || local != "t12" {
 		t.Fatalf("SplitMachineAddr(kr/t12) = (%q, %q), want (kr, t12)", on, local)
 	}
-	if on, local := SplitMachineAddr("t9"); on != "" || local != "t9" {
+	if on, local := hc.SplitMachineAddr("t9"); on != "" || local != "t9" {
 		t.Fatalf("SplitMachineAddr(t9) = (%q, %q), want ('', t9)", on, local)
 	}
 
 	// Verify Terminal.Argv, Terminal.PID, Foreground.Argv JSON unmarshaling.
-	var term Terminal
+	var term hc.Terminal
 	rawTerm := `{"address":"kr/t12","argv":["sh","-c","omp -r abc"],"pid":1872804,"cwd":"/root","state":"live","created_ms":1,"cols":80,"rows":24,"labels":{},"foreground":{"pid":1872804,"name":"sh","cwd":"/root","argv":["sh","-c","omp -r abc"]}}`
 	if err := json.Unmarshal([]byte(rawTerm), &term); err != nil {
 		t.Fatalf("unmarshal terminal: %v", err)
@@ -113,12 +115,12 @@ func TestClientFileReadMachineExecAndSplitAddr(t *testing.T) {
 		}
 	}()
 
-	client := NewClient(cConn)
+	client := hc.NewClient(cConn)
 	defer client.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	fr, err := client.FileRead(ctx, FileReadParams{
+	fr, err := client.FileRead(ctx, hc.FileReadParams{
 		Path:   "/root/.omp/test.jsonl",
 		Offset: 1,
 		Limit:  5,
@@ -131,18 +133,18 @@ func TestClientFileReadMachineExecAndSplitAddr(t *testing.T) {
 		t.Fatalf("unexpected FileReadResult: %+v", fr)
 	}
 
-	_, err = client.FileRead(ctx, FileReadParams{
+	_, err = client.FileRead(ctx, hc.FileReadParams{
 		Path:   "/root/.omp/test.jsonl",
 		Offset: 50,
 		Limit:  5,
 		On:     "kr",
 	})
-	var rpcErr *RPCError
+	var rpcErr *hc.RPCError
 	if !errors.As(err, &rpcErr) || rpcErr.Kind() != "invalid_params" {
 		t.Fatalf("expected invalid_params RPCError on offset>lines, got %v", err)
 	}
 
-	er, err := client.MachineExec(ctx, ExecParams{
+	er, err := client.MachineExec(ctx, hc.ExecParams{
 		Line: "ls /root/.omp/*.jsonl",
 		On:   "kr",
 	})
@@ -160,11 +162,11 @@ func TestClientAgainstLocalCore(t *testing.T) {
 	if _, err := exec.LookPath("hc"); err != nil {
 		t.Skip("hc is not on PATH")
 	}
-	rw, err := dialLocal()
+	rw, err := hc.DialLocal()
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
-	c := NewClient(rw)
+	c := hc.NewClient(rw)
 	defer c.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -215,11 +217,11 @@ func TestFramedAttachAgainstLocalCore(t *testing.T) {
 	if _, err := exec.LookPath("hc"); err != nil {
 		t.Skip("hc is not on PATH")
 	}
-	rw, err := dialLocal()
+	rw, err := hc.DialLocal()
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
-	c := NewClient(rw)
+	c := hc.NewClient(rw)
 	defer c.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -251,7 +253,7 @@ func TestFramedAttachAgainstLocalCore(t *testing.T) {
 		t.Skip("no live terminals on local core to attach")
 	}
 
-	stream, res, err := c.Attach(ctx, AttachParams{
+	stream, res, err := c.Attach(ctx, hc.AttachParams{
 		Terminal:            liveAddr,
 		Cols:                60,
 		Rows:                24,
@@ -287,9 +289,9 @@ func TestFramedAttachAgainstLocalCore(t *testing.T) {
 // names what to do next, never only what went wrong.
 func TestFailureCarriesRemediation(t *testing.T) {
 	for _, kind := range []string{"not_found", "machine_unknown", "finished", "blocked", "unavailable"} {
-		e := &RPCError{Message: "x"}
+		e := &hc.RPCError{Message: "x"}
 		e.Data.Kind = kind
-		got := e.Remediation()
+		got := rpcRemediation(e)
 		if got == "" || got == "x" {
 			t.Errorf("%s: remediation %q does not name a repair", kind, got)
 		}
@@ -328,13 +330,13 @@ func TestSSHHost(t *testing.T) {
 		t.Fatalf("read key: %v", err)
 	}
 	user, host, _ := strings.Cut(target, "@")
-	h := Host{Label: host, Target: host, User: user, Key: string(key)}
+	h := hc.Host{Label: host, Target: host, User: user, Key: string(key)}
 
-	rw, err := Dial(h)
+	rw, err := hc.Dial(h)
 	if err != nil {
 		t.Fatalf("dial %s: %v", target, err)
 	}
-	c := NewClient(rw)
+	c := hc.NewClient(rw)
 	defer c.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)

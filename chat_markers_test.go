@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -60,7 +61,7 @@ func TestUIJumpToBottomCountsNewMessages(t *testing.T) {
 func TestUISubagentPill(t *testing.T) {
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a := NewApp(cx)
-		term := AggregatedTerminal{Key: TermKey{InstanceID: "local", Addr: "t1"}, Terminal: Terminal{Address: "t1", State: "live", Status: &Status{App: "claude-code", State: "working"}}}
+		term := AggregatedTerminal{Key: TermKey{InstanceID: "local", Addr: "t1"}, Terminal: hc.Terminal{Address: "t1", State: "live", Status: &hc.Status{App: "claude-code", State: "working"}}}
 		ctrl := NewChatSessionController(cx, term.Key, nil, nil, nil)
 		ctrl.parsedItems = []ChatTurnItem{
 			{ID: "u1", Role: RoleUser, Text: "review"},

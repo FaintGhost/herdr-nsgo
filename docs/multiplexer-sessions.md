@@ -8,4 +8,4 @@
 
 ## 依据与验证
 
-会话生命周期及默认按键参考公开的 [tmux 使用说明](https://getmoshi.app/docs/tmux) 和 [Zellij 使用说明](https://getmoshi.app/docs/zellij)。命令参数、空列表退出状态和分离后的持久性通过隔离主机上的 CLI 验证。Go 实现只依赖公开 CLI、Herdr 的 `machine.exec`、`terminal.run` 和现有 NSGo 终端组件。
+会话生命周期及默认按键以 Moshi（getmoshi.app，本项目在交互上参考的应用）文档里公开的 [tmux 使用说明](https://getmoshi.app/docs/tmux) 和 [Zellij 使用说明](https://getmoshi.app/docs/zellij) 作对照，这两篇不是 tmux 或 Zellij 的官方文档。命令参数、空列表退出状态和分离后的持久性通过隔离主机上的 CLI 验证。Go 实现只依赖公开 CLI、Herdr 的 `machine.exec`、`terminal.run` 和现有 NSGo 终端组件。

@@ -3,9 +3,11 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
@@ -310,9 +312,9 @@ func (s *SnapshotStore) SaveHome(snaps []InstanceSnapshot) {
 		cp.Problem = ""
 		cp.Carries = nil // a route choice holds only while its connections are up
 		if len(cp.Terminals) > 40 {
-			cp.Terminals = append([]Terminal(nil), cp.Terminals[:40]...)
+			cp.Terminals = append([]hc.Terminal(nil), cp.Terminals[:40]...)
 		} else {
-			cp.Terminals = append([]Terminal(nil), cp.Terminals...)
+			cp.Terminals = append([]hc.Terminal(nil), cp.Terminals...)
 		}
 		compact = append(compact, cp)
 	}
@@ -452,4 +454,83 @@ func (s *SnapshotStore) AllHomeDirs() map[string]string {
 		cp[k] = v
 	}
 	return cp
+}
+
+// Clear forgets every cached conversation, terminal screen and the cached session list, in memory
+// and in storage. Model catalogs and home directories hold no conversation and stay.
+func (s *SnapshotStore) Clear() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	keys := s.order
+	s.order = nil
+	s.chatMem = make(map[string]ChatSnapshot)
+	s.vtMem = make(map[string][]byte)
+	s.homeMem = nil
+	s.mu.Unlock()
+	s.forget(keys, true)
+}
+
+// ForgetInstance forgets the cached conversations and terminal screens of instanceID's sessions,
+// and its entry in the cached session list.
+func (s *SnapshotStore) ForgetInstance(instanceID string) {
+	if s == nil || instanceID == "" {
+		return
+	}
+	prefix := instanceID + "::"
+	s.mu.Lock()
+	var gone []string
+	kept := make([]string, 0, len(s.order))
+	for _, k := range s.order {
+		if strings.HasPrefix(k, prefix) {
+			gone = append(gone, k)
+			delete(s.chatMem, k)
+			delete(s.vtMem, k)
+		} else {
+			kept = append(kept, k)
+		}
+	}
+	s.order = kept
+	home := make([]InstanceSnapshot, 0, len(s.homeMem))
+	for _, sn := range s.homeMem {
+		if sn.InstanceID != instanceID {
+			home = append(home, sn)
+		}
+	}
+	s.homeMem = home
+	idx, _ := json.Marshal(kept)
+	homeRaw, _ := json.Marshal(home)
+	s.mu.Unlock()
+	if s.cx == nil {
+		return
+	}
+	s.cx.Post(func() {
+		st := s.cx.Storage()
+		for _, k := range gone {
+			st.RemoveItem(chatSnapKeyPrefix + k)
+			st.RemoveItem(vtSnapKeyPrefix + k)
+		}
+		st.SetItem(snapIndexStorageKey, string(idx))
+		st.SetItem(homeSnapStorageKey, string(homeRaw))
+	})
+}
+
+// forget removes keys' snapshots from storage, with the index and, when home is set, the cached
+// session list.
+func (s *SnapshotStore) forget(keys []string, home bool) {
+	if s.cx == nil {
+		return
+	}
+	s.cx.Post(func() {
+		st := s.cx.Storage()
+		for _, k := range keys {
+			st.RemoveItem(chatSnapKeyPrefix + k)
+			st.RemoveItem(vtSnapKeyPrefix + k)
+		}
+		st.RemoveItem(snapIndexStorageKey)
+		if home {
+			st.RemoveItem(homeSnapStorageKey)
+		}
+	})
 }

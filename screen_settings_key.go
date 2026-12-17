@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -19,7 +20,7 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 
 	copyText := func(text, done string) {
 		cx.SetClipboard(text)
-		a.notifyToast(done)
+		a.notifyToastWithKind(done, toastSuccess)
 	}
 	mono := func(content func() string, testID string, maxLines int) core.Node {
 		return core.View{
@@ -77,7 +78,7 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			mono(func() string { return authorizedKeysPreview(a.localPubKey.Get()) }, "key-command-preview", 0),
 			ActionButton(cx, a, "key-copy-btn", tr().SettingsKeyCopyCommand(), ActionPrimary, func() {
-				copyText(AuthorizedKeysCommand(a.localPubKey.Get()), tr().SettingsKeyCommandCopied())
+				copyText(hc.AuthorizedKeysCommand(a.localPubKey.Get()), tr().SettingsKeyCommandCopied())
 			}),
 		},
 	}})
@@ -107,10 +108,10 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 			ActionButton(cx, a, "key-regenerate-confirm", tr().SettingsKeyRegenerate(), ActionDanger, func() {
 				closeConfirm()
 				if err := a.RegenerateLocalKey(); err != nil {
-					a.notifyToast(tr().SettingsKeyRegenerateFailed(err.Error()))
+					a.notifyToastWithKind(tr().SettingsKeyRegenerateFailed(err.Error()), toastError)
 					return
 				}
-				a.notifyToast(tr().SettingsKeyRegenerated())
+				a.notifyToastWithKind(tr().SettingsKeyRegenerated(), toastSuccess)
 			}),
 			ActionButton(cx, a, "key-regenerate-cancel", tr().CommonCancel(), ActionSecondary, closeConfirm),
 		})
@@ -120,8 +121,21 @@ func (u *uiController) settingsKeyScreen(cx *core.Scope) core.Node {
 		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 		Children: []core.Node{
 			settingsSubpage(cx, a, "key", tr().SettingsKey(), func() { u.subPage.Set("settings") }, more,
-				intro, command, public,
+				intro,
+				core.Show{When: func() bool { return a.localKeyTrouble.Get() != "" }, Then: func(cx *core.Scope) core.Node {
+					return core.Text{
+						TestID:      "key-trouble",
+						ContentFunc: func() string { return localKeyNotice(a.localKeyTrouble.Get()) },
+						StyleFunc: func() core.Style {
+							return core.Style{Color: a.paletteOf(cx).Danger, FontSize: Tokens.FontCaption, Padding: core.Edges{Left: 14, Right: 14}}
+						},
+					}
+				}},
+				command, public,
 				settingsNote(cx, a, tr().SettingsKeyRegenerateNote()),
+				core.Show{When: func() bool { return secretsAreWeak(a.secrets) }, Then: func(cx *core.Scope) core.Node {
+					return core.View{TestID: "key-weak-store", Children: []core.Node{settingsNote(cx, a, tr().SettingsSecretsWeak())}}
+				}},
 			),
 			dialog,
 		},

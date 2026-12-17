@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 )
@@ -87,7 +88,7 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 	}
 	syncDefaultTemplate(defaultInst)
 
-	currentTemplates := func() []Template {
+	currentTemplates := func() []hc.Template {
 		id := selectedInst.Get()
 		for _, s := range a.instances.Get() {
 			if s.InstanceID == id {
@@ -97,7 +98,7 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 		return nil
 	}
 
-	currentMachines := func() []MachineView {
+	currentMachines := func() []hc.MachineView {
 		id := selectedInst.Get()
 		for _, s := range a.instances.Get() {
 			if s.InstanceID == id {
@@ -230,8 +231,8 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 										}),
 										core.Each(
 											currentMachines,
-											func(m MachineView) string { return m.Name },
-											func(cx *core.Scope, item func() MachineView, _ func() int) core.Node {
+											func(m hc.MachineView) string { return m.Name },
+											func(cx *core.Scope, item func() hc.MachineView, _ func() int) core.Node {
 												m0 := item()
 												return FilterPill(cx, a, "new-machine-"+m0.Name, func() string {
 													return item().Name
@@ -284,8 +285,8 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 							Children: []core.Node{
 								core.Each(
 									currentTemplates,
-									func(t Template) string { return t.Name },
-									func(cx *core.Scope, item func() Template, _ func() int) core.Node {
+									func(t hc.Template) string { return t.Name },
+									func(cx *core.Scope, item func() hc.Template, _ func() int) core.Node {
 										t0 := item()
 										return FilterPill(cx, a, "tpl-chip-"+t0.Name, func() string {
 											return templateChipLabel(item().Name)
@@ -396,8 +397,8 @@ func (u *uiController) newSessionSheet(cx *core.Scope) core.Node {
 // newSessionRunParams builds terminal.run's parameters from the New Session form. A plain Shell sends
 // neither argv nor line, so herdr-core starts that machine's own login shell (zsh with the user's
 // config on macOS) rather than a bare sh.
-func newSessionRunParams(tpl, cwd, name, prompt, machine string) RunParams {
-	p := RunParams{
+func newSessionRunParams(tpl, cwd, name, prompt, machine string) hc.RunParams {
+	p := hc.RunParams{
 		Cwd:  strings.TrimSpace(cwd),
 		Name: strings.TrimSpace(name),
 		On:   machine,

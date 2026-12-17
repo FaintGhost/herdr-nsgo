@@ -1,4 +1,4 @@
-package main
+package hc
 
 import (
 	"encoding/binary"
@@ -33,8 +33,8 @@ type queuedFrame struct {
 	body []byte
 }
 
-// writeRawFrame writes one 9-byte LE header + payload onto w. Caller must hold writeMu.
-func writeRawFrame(w io.Writer, ch uint32, kind FrameKind, body []byte) error {
+// WriteRawFrame writes one 9-byte LE header + payload onto w. Caller must hold writeMu.
+func WriteRawFrame(w io.Writer, ch uint32, kind FrameKind, body []byte) error {
 	var hdr [frameHeaderSize]byte
 	binary.LittleEndian.PutUint32(hdr[0:4], ch)
 	hdr[4] = byte(kind)
@@ -50,8 +50,8 @@ func writeRawFrame(w io.Writer, ch uint32, kind FrameKind, body []byte) error {
 	return nil
 }
 
-// readRawFrame reads one 9-byte LE header + payload from r.
-func readRawFrame(r io.Reader) (ch uint32, kind FrameKind, body []byte, err error) {
+// ReadRawFrame reads one 9-byte LE header + payload from r.
+func ReadRawFrame(r io.Reader) (ch uint32, kind FrameKind, body []byte, err error) {
 	var hdr [frameHeaderSize]byte
 	if _, err = io.ReadFull(r, hdr[:]); err != nil {
 		return 0, 0, nil, err
@@ -146,7 +146,7 @@ func (s *AttachStream) Write(p []byte) (int, error) {
 	if closed {
 		return 0, io.ErrClosedPipe
 	}
-	if err := s.client.writeFrame(s.ch, FrameData, p); err != nil {
+	if err := s.client.WriteFrame(s.ch, FrameData, p); err != nil {
 		return 0, err
 	}
 	return len(p), nil
@@ -166,7 +166,7 @@ func (s *AttachStream) Resize(cols, rows int) error {
 	var body [4]byte
 	binary.LittleEndian.PutUint16(body[0:2], uint16(cols))
 	binary.LittleEndian.PutUint16(body[2:4], uint16(rows))
-	return s.client.writeFrame(s.ch, FrameResize, body[:])
+	return s.client.WriteFrame(s.ch, FrameResize, body[:])
 }
 
 // ResizePixels satisfies base/terminal's optional ResizePixels interface.
@@ -180,14 +180,14 @@ func (s *AttachStream) SendFocus(focused bool) error {
 	if focused {
 		b = 1
 	}
-	return s.client.writeFrame(s.ch, FrameFocus, []byte{b})
+	return s.client.WriteFrame(s.ch, FrameFocus, []byte{b})
 }
 
 // SendCredit grants flow-control credit bytes to the core for this channel.
 func (s *AttachStream) SendCredit(bytes uint32) error {
 	var body [4]byte
 	binary.LittleEndian.PutUint32(body[:], bytes)
-	return s.client.writeFrame(s.ch, FrameCredit, body[:])
+	return s.client.WriteFrame(s.ch, FrameCredit, body[:])
 }
 
 // Close detaches this stream by sending a CLOSE frame and unblocking any reader. The frame is written
@@ -209,7 +209,7 @@ func (s *AttachStream) Close() error {
 	if !first {
 		return nil
 	}
-	return s.client.writeFrame(s.ch, FrameClose, nil)
+	return s.client.WriteFrame(s.ch, FrameClose, nil)
 }
 
 const maxStreamBuffer = 4 << 20

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -11,7 +12,7 @@ import (
 func TestUISearchSkillInLargePiMenu(t *testing.T) {
 	var draft *core.Signal[string]
 	key := TermKey{InstanceID: "local", Addr: "t1"}
-	terminal := AggregatedTerminal{Key: key, Terminal: Terminal{Argv: []string{"pi"}}}
+	terminal := AggregatedTerminal{Key: key, Terminal: hc.Terminal{Argv: []string{"pi"}}}
 	var a *App
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a = NewApp(cx)

@@ -18,6 +18,9 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 )
 
+// maxUpdateBytes is the largest update package the app downloads; a release is a tenth of it.
+var maxUpdateBytes int64 = 512 << 20
+
 // downloadVerifiedUpdate fetches update's package into dir and returns its path once its size, SHA-256 and
 // Ed25519 signature (made with the update signing key over the whole file) match the appcast. Nothing is
 // written for a package that fails any of them. progress, when set, hears the bytes received and the expected total.
@@ -55,12 +58,24 @@ func downloadVerifiedUpdate(ctx context.Context, update core.UpdateCheck, dir st
 	if total <= 0 {
 		total = resp.ContentLength
 	}
+	// The package is held in memory until it is verified: stop at the size the appcast gives, or
+	// at the cap when it gives none, so a server that never stops sending cannot fill it.
+	limit := update.Size
+	if limit <= 0 {
+		limit = maxUpdateBytes
+	}
+	if limit > maxUpdateBytes || resp.ContentLength > limit {
+		return "", errors.New(tr().SettingsUpdateTooLarge())
+	}
 
 	var data []byte
 	buf := make([]byte, 64<<10)
 	for {
 		n, rerr := resp.Body.Read(buf)
 		data = append(data, buf[:n]...)
+		if int64(len(data)) > limit {
+			return "", errors.New(tr().SettingsUpdateTooLarge())
+		}
 		if n > 0 && progress != nil {
 			progress(int64(len(data)), total)
 		}

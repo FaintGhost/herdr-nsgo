@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // Run on the terminal's machine. Only inspect skill front matter and filenames;
@@ -71,8 +73,8 @@ func (c *ChatSessionController) discoverCommands(kind, cwd string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(parent, 6*time.Second)
 		defer cancel()
-		on, _ := SplitMachineAddr(c.key.Addr)
-		res, err := c.backend.MachineExec(ctx, c.key.InstanceID, ExecParams{On: on, Cwd: cwd, Line: readAgentCommands, Timeout: 5, Env: map[string]string{"HC_AGENT_KIND": kind, "HC_FALLBACK_SKILLS": fallback}})
+		on, _ := hc.SplitMachineAddr(c.key.Addr)
+		res, err := c.backend.MachineExec(ctx, c.key.InstanceID, hc.ExecParams{On: on, Cwd: cwd, Line: readAgentCommands, Timeout: 5, Env: map[string]string{"HC_AGENT_KIND": kind, "HC_FALLBACK_SKILLS": fallback}})
 		var entries []slashEntry
 		ok := err == nil && !res.Truncated && (res.Code == nil || *res.Code == 0) && json.Unmarshal([]byte(res.StdoutText()), &entries) == nil
 		c.mu.Lock()

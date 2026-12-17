@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -21,7 +22,7 @@ func TestChatEmptyCardSaysWhichCase(t *testing.T) {
 			a := NewApp(cx)
 			term := AggregatedTerminal{
 				Key:      TermKey{InstanceID: "local", Addr: "t1"},
-				Terminal: Terminal{Address: "t1", Argv: tc.argv},
+				Terminal: hc.Terminal{Address: "t1", Argv: tc.argv},
 			}
 			ctrl := NewChatSessionController(cx, term.Key, nil, nil, nil)
 			ctrl.source = SourceJSONL

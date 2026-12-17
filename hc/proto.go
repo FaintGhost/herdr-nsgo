@@ -1,8 +1,10 @@
-package main
+package hc
 
 import (
 	"encoding/base64"
 	"encoding/json"
+	"slices"
+	"sort"
 	"strings"
 )
 
@@ -61,9 +63,9 @@ func SplitMachineAddr(addr string) (on, local string) {
 	return "", addr
 }
 
-// cleanSessionTitle strips redundant CLI prompt/brand prefixes like "π - " from terminal window titles
+// CleanSessionTitle strips redundant CLI prompt/brand prefixes like "π - " from terminal window titles
 // so Gemini/other harnesses don't inherit a stale "π" prefix and Pi sessions pair cleanly with the colorful P icon.
-func cleanSessionTitle(raw string) string {
+func CleanSessionTitle(raw string) string {
 	s := strings.TrimSpace(raw)
 	for _, p := range []string{"π - ", "π – ", "π — ", "π · ", "π: ", "π "} {
 		if strings.HasPrefix(s, p) {
@@ -79,13 +81,13 @@ func cleanSessionTitle(raw string) string {
 // Label is what a row shows: the caller's name, else the title, else the address.
 func (t Terminal) Label() string {
 	if t.Name != "" {
-		return cleanSessionTitle(t.Name)
+		return CleanSessionTitle(t.Name)
 	}
-	if supportedMux(t.Labels[muxKindLabel]) && t.Labels[muxNameLabel] != "" {
-		return cleanSessionTitle(t.Labels[muxNameLabel])
+	if SupportedMux(t.Labels[MuxKindLabel]) && t.Labels[MuxNameLabel] != "" {
+		return CleanSessionTitle(t.Labels[MuxNameLabel])
 	}
 	if t.Title != "" {
-		return cleanSessionTitle(t.Title)
+		return CleanSessionTitle(t.Title)
 	}
 	return t.Address
 }
@@ -434,3 +436,44 @@ func (h Host) EffectiveID() string {
 
 // InstanceConfig is an alias emphasizing multi-instance pool usage.
 type InstanceConfig = Host
+
+// WorkingRecord is one of a terminal's subagents or background tasks that core reports working.
+type WorkingRecord struct{ ID, Title string }
+
+// WorkingRecords lists the subagents and background tasks core reports working for this terminal,
+// ordered by id so the list does not reshuffle between updates. A record without a title shows its id.
+func (t Terminal) WorkingRecords() []WorkingRecord {
+	var out []WorkingRecord
+	for id, r := range t.Records {
+		if r.State != "working" {
+			continue
+		}
+		title := strings.TrimSpace(r.Title)
+		if title == "" {
+			title = id
+		}
+		out = append(out, WorkingRecord{ID: id, Title: title})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// AppName returns the detected agent/harness name from Status.App or Foreground.Name.
+func (t Terminal) AppName() string {
+	if t.Status != nil && t.Status.App != "" {
+		return t.Status.App
+	}
+	if t.Foreground != nil && t.Foreground.Name != "" {
+		return t.Foreground.Name
+	}
+	return ""
+}
+
+// The labels a terminal carries when it is a tmux or zellij session opened from the app.
+const (
+	MuxKindLabel = "nsgo.mux"
+	MuxNameLabel = "nsgo.mux.session"
+)
+
+// SupportedMux reports whether kind names a multiplexer the app can list and attach.
+func SupportedMux(kind string) bool { return slices.Contains([]string{"tmux", "zellij"}, kind) }

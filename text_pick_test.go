@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -18,7 +19,7 @@ func pickTestApp(t *testing.T) *nsgotest.App {
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a, _ := testSeededApp(cx)
 		snaps := a.instances.Get()
-		snaps[1].Terminals[0].Foreground = &Foreground{PID: 34488, Name: "2.1.330", Cwd: "/Volumes/ExternalSSD/workspace/herdr-nsgo", Argv: []string{"claude"}}
+		snaps[1].Terminals[0].Foreground = &hc.Foreground{PID: 34488, Name: "2.1.330", Cwd: "/Volumes/ExternalSSD/workspace/herdr-nsgo", Argv: []string{"claude"}}
 		a.SeedSnapshots(snaps)
 		a.SetTranscriptBackend(&fakeTranscriptBackend{
 			terms: map[TermKey]AggregatedTerminal{claudeKey: {Key: claudeKey, Terminal: snaps[1].Terminals[0]}},

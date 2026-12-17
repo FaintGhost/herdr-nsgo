@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"strconv"
 	"strings"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // A Claude chat's first open used to cost four round trips one after another: the remote $HOME,
@@ -86,7 +88,7 @@ type claudeOpenResult struct {
 	path string
 	// total is the transcript's line count; tail, when not nil, is its last lines from first.
 	total int
-	tail  *FileReadResult
+	tail  *hc.FileReadResult
 }
 
 // parseClaudeOpen reads claudeOpenScript's output. ok is false when it is not that output.
@@ -118,14 +120,14 @@ func parseClaudeOpen(out []byte) (res claudeOpenResult, ok bool) {
 		if n != len(body) || first < 1 || first > total {
 			return res, false
 		}
-		res.tail = &FileReadResult{Text: string(body), First: first, Last: total, Lines: total}
+		res.tail = &hc.FileReadResult{Text: string(body), First: first, Last: total, Lines: total}
 	}
 	return res, true
 }
 
 // claudeFastOpen runs claudeOpenScript for the pane's process ids. ran is false when it could not
 // run or said something else, and the resolver then goes on as before.
-func (r *TranscriptResolver) claudeFastOpen(ctx context.Context, backend TranscriptBackend, instanceID, on string, pids []uint32, term Terminal, withTail bool) (res claudeOpenResult, ran bool) {
+func (r *TranscriptResolver) claudeFastOpen(ctx context.Context, backend TranscriptBackend, instanceID, on string, pids []uint32, term hc.Terminal, withTail bool) (res claudeOpenResult, ran bool) {
 	ids := make([]string, 0, len(pids))
 	for _, p := range pids {
 		if p > 0 {
@@ -139,7 +141,7 @@ func (r *TranscriptResolver) claudeFastOpen(ctx context.Context, backend Transcr
 	if withTail {
 		want = initialTailWindowLines(FormatClaude, on)
 	}
-	er, err := backend.MachineExec(ctx, instanceID, ExecParams{
+	er, err := backend.MachineExec(ctx, instanceID, hc.ExecParams{
 		On:      on,
 		Timeout: 5.0,
 		Env: map[string]string{
@@ -160,7 +162,7 @@ func (r *TranscriptResolver) claudeFastOpen(ctx context.Context, backend Transcr
 }
 
 // tailFor is tail when it is the window a first open of total lines reads, else nil.
-func tailFor(tail *FileReadResult, total, want int) *FileReadResult {
+func tailFor(tail *hc.FileReadResult, total, want int) *hc.FileReadResult {
 	if tail == nil || total <= 0 || tail.Last != total || tail.First != max(1, total-want+1) {
 		return nil
 	}

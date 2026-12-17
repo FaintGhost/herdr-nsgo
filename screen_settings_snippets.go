@@ -68,12 +68,12 @@ func (u *uiController) settingsSnippetsScreen(cx *core.Scope) core.Node {
 					}),
 					ActionButton(cx, a, "snippet-save-btn", tr().CommonSave(), ActionPrimary, func() {
 						if strings.TrimSpace(text.Get()) == "" {
-							a.notifyToast(tr().SettingsSnippetTextRequired())
+							a.notifyToastWithKind(tr().SettingsSnippetTextRequired(), toastWarn)
 							return
 						}
 						if binding.Get() {
 							if _, err := terminalBinding(text.Get()); err != nil {
-								a.notifyToast(tr().SettingsSnippetBadKeys(err.Error()))
+								a.notifyToastWithKind(tr().SettingsSnippetBadKeys(err.Error()), toastError)
 								return
 							}
 						}

@@ -82,3 +82,22 @@ func TestSelfUpdateDownloadRejectsATamperedPackage(t *testing.T) {
 		})
 	}
 }
+
+// A server that sends more than the appcast says, or never stops, is cut off instead of filling memory.
+func TestSelfUpdateDownloadStopsAtTheExpectedSize(t *testing.T) {
+	apk := []byte(strings.Repeat("apk bytes ", 4096))
+	upd, serve := signedUpdate(t, apk)
+	serve(append(append([]byte(nil), apk...), make([]byte, 1<<20)...))
+	if _, err := downloadVerifiedUpdate(t.Context(), upd, t.TempDir(), nil); err == nil || err.Error() != tr().SettingsUpdateTooLarge() {
+		t.Fatalf("a package longer than the appcast says: err = %v", err)
+	}
+
+	// With no size in the appcast the cap applies.
+	old := maxUpdateBytes
+	maxUpdateBytes = 16 << 10
+	t.Cleanup(func() { maxUpdateBytes = old })
+	upd.Size = 0
+	if _, err := downloadVerifiedUpdate(t.Context(), upd, t.TempDir(), nil); err == nil || err.Error() != tr().SettingsUpdateTooLarge() {
+		t.Fatalf("a package over the cap: err = %v", err)
+	}
+}

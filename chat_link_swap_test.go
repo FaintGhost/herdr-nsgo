@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -24,28 +25,28 @@ func TestChatRefreshReadsOverTheSwappedLink(t *testing.T) {
 		`{"type":"user","uuid":"u1","message":{"role":"user","content":"hi"}}`,
 		`{"type":"assistant","uuid":"a1","message":{"role":"assistant","content":[{"type":"text","text":"first"}]}}`,
 	}
-	answer := func(method string, params json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
+	answer := func(method string, params json.RawMessage, _ func(uint32, hc.FrameKind, []byte)) (any, error) {
 		switch method {
 		case "machine.exec":
-			return ExecResult{Stdout: base64.StdEncoding.EncodeToString([]byte("S\t" + path + "\n"))}, nil
+			return hc.ExecResult{Stdout: base64.StdEncoding.EncodeToString([]byte("S\t" + path + "\n"))}, nil
 		case "file.read":
-			var p FileReadParams
+			var p hc.FileReadParams
 			_ = json.Unmarshal(params, &p)
 			mu.Lock()
 			defer mu.Unlock()
 			if p.Path != path {
-				return FileReadResult{Text: "{}", First: 1, Last: 1, Lines: 1}, nil
+				return hc.FileReadResult{Text: "{}", First: 1, Last: 1, Lines: 1}, nil
 			}
 			first := max(p.Offset, 1)
 			last := min(first+p.Limit-1, len(lines))
-			return FileReadResult{Text: strings.Join(lines[first-1:last], "\n"), First: first, Last: last, Lines: len(lines)}, nil
+			return hc.FileReadResult{Text: strings.Join(lines[first-1:last], "\n"), First: first, Last: last, Lines: len(lines)}, nil
 		}
 		return hcAnswer(method)
 	}
 	links := make(chan *badLink, 4)
 	pool, dials := linkPool(t, 500*time.Millisecond, func(int32) io.ReadWriteCloser {
 		cli, srv := net.Pipe()
-		fakeFramedServerAs(t, srv, "core-test-1", answer, nil)
+		hc.FakeFramedServerAs(t, srv, "core-test-1", answer, nil)
 		l := newBadLink(cli)
 		links <- l
 		return l
@@ -60,8 +61,8 @@ func TestChatRefreshReadsOverTheSwappedLink(t *testing.T) {
 	a.pool = pool
 	key := TermKey{InstanceID: "kr", Addr: "t1"}
 	a.SeedSnapshots([]InstanceSnapshot{{InstanceID: "kr", InstanceName: "kr", CoreID: "core-test-1", Online: true,
-		Terminals: []Terminal{{Address: "t1", Cwd: "/repo", Argv: []string{"claude"}, CreatedMS: 1796090000 * 1000, State: "idle",
-			Foreground: &Foreground{PID: 501, Name: "claude", Cwd: "/repo"}}}}})
+		Terminals: []hc.Terminal{{Address: "t1", Cwd: "/repo", Argv: []string{"claude"}, CreatedMS: 1796090000 * 1000, State: "idle",
+			Foreground: &hc.Foreground{PID: 501, Name: "claude", Cwd: "/repo"}}}}})
 	resolver := NewTranscriptResolver()
 	resolver.SetHome("kr", "", "/home/dev")
 	ctrl := NewChatSessionController(nil, key, &appTranscriptBackend{app: a}, resolver, func() string { return "vt" })

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/base/dragdrop"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -229,7 +230,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 					animateSpringLayout(cx)
 					playSelectionHaptic(cx)
 					a.ReorderSession(fromKey, rootKey(), allVisibleGroupKeys(), after)
-					a.notifyToast(tr().HomeSortUpdatedToast())
+					a.notifyToastWithKind(tr().HomeSortUpdatedToast(), toastSuccess)
 				}
 			},
 			View: core.View{
@@ -268,7 +269,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 									}
 								},
 								Children: []core.Node{
-									HarnessBrandIcon(cx, a, func() Terminal { return item().Primary.Terminal }, "", 15),
+									HarnessBrandIcon(cx, a, func() hc.Terminal { return item().Primary.Terminal }, "", 15),
 									core.Text{
 										MaxLines:    1,
 										ContentFunc: func() string { return item().Primary.Terminal.Label() },
@@ -916,7 +917,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 						a.SetSessionSort(mode)
 						showSortSheet.Set(false)
 						if toast != "" {
-							a.notifyToast(toast)
+							a.notifyToastWithKind(toast, toastSuccess)
 						}
 					}
 					modeBadge := func(m SessionSortMode) string {

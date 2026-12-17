@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -25,16 +26,16 @@ func TestDeliveryPiKeyProtocol(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			left, right := net.Pipe()
-			term := Terminal{Address: "t1", Cols: 100, Rows: 30, Status: &Status{App: "pi", State: "working"}}
+			term := hc.Terminal{Address: "t1", Cols: 100, Rows: 30, Status: &hc.Status{App: "pi", State: "working"}}
 			events := make(chan string, 8)
-			fakeFramedServer(t, right, func(method string, p json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
+			hc.FakeFramedServer(t, right, func(method string, p json.RawMessage, _ func(uint32, hc.FrameKind, []byte)) (any, error) {
 				switch method {
 				case "terminal.get":
 					return term, nil
 				case "terminal.attach":
-					return AttachResult{Terminal: term, Channel: 7, AutomaticInput: true}, nil
+					return hc.AttachResult{Terminal: term, Channel: 7, AutomaticInput: true}, nil
 				case "terminal.read":
-					return ReadResult{Text: "── Working ──\n" + tc.draft + "\n──────────"}, nil
+					return hc.ReadResult{Text: "── Working ──\n" + tc.draft + "\n──────────"}, nil
 				case "terminal.keys":
 					var args struct{ Keys []string }
 					if err := json.Unmarshal(p, &args); err != nil {
@@ -46,21 +47,21 @@ func TestDeliveryPiKeyProtocol(t *testing.T) {
 				default:
 					events <- method
 				}
-				return KeysResult{}, nil
-			}, func(_ uint32, kind FrameKind, body []byte) {
+				return hc.KeysResult{}, nil
+			}, func(_ uint32, kind hc.FrameKind, body []byte) {
 				if len(body) > 0 {
-					if kind != FrameAutomaticInput {
+					if kind != hc.FrameAutomaticInput {
 						t.Error("input marked as manual")
 					}
 					events <- string(body)
 				}
 			})
-			client := NewClient(left)
+			client := hc.NewClient(left)
 			defer client.Close()
 			if _, err := client.HelloFramed(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			err := client.submitChat(t.Context(), "t1", "follow", "pi", tc.mode)
+			err := submitChat(t.Context(), client, "t1", "follow", "pi", tc.mode)
 			if (err != nil) != (tc.draft != "") {
 				t.Fatalf("unexpected submission result %v", err)
 			}
@@ -88,7 +89,7 @@ func TestDeliveryNeedsTranscript(t *testing.T) {
 			t.Error("in-flight message can be promoted")
 		}
 		c.confirmSubmission(id)
-		if got := c.activity(Terminal{State: "idle"}); got == "已送达" || got == "已插队" {
+		if got := c.activity(hc.Terminal{State: "idle"}); got == "已送达" || got == "已插队" {
 			t.Errorf("%q claimed %s from transport alone", mode, got)
 		}
 		c.parsedItems = []ChatTurnItem{{ID: "old", Role: RoleUser, Text: "继续", SourceLine: 3}, {ID: "child", Role: RoleUser, Text: "继续", SourceLine: 4, FromAgent: "other"}}
@@ -98,7 +99,7 @@ func TestDeliveryNeedsTranscript(t *testing.T) {
 		}
 		c.parsedItems = append(c.parsedItems, ChatTurnItem{ID: "new", Role: RoleUser, Text: "继续", SourceLine: 5})
 		c.rebuildMergedLocked()
-		if len(c.optimistic) != 0 || c.CanSteerItem("new") || c.activity(Terminal{}) != "已送达" {
+		if len(c.optimistic) != 0 || c.CanSteerItem("new") || c.activity(hc.Terminal{}) != "已送达" {
 			t.Error("a recorded turn should be confirmed and no longer steerable")
 		}
 		c.Close()
@@ -173,7 +174,7 @@ func TestDeliveryPiQueueUI(t *testing.T) {
 		id := ctrl.beginChatSend("检查构建进度", string(chatQueue))
 		ctrl.confirmSubmission(id)
 		return RenderChatSession(cx, a, ctrl, func() AggregatedTerminal {
-			return AggregatedTerminal{Key: key, Terminal: Terminal{State: "working", Argv: []string{"pi"}}}
+			return AggregatedTerminal{Key: key, Terminal: hc.Terminal{State: "working", Argv: []string{"pi"}}}
 		}, func() {})
 	}, nsgotest.Size(390, 600))
 	if h.Exists("id:chat-steer-opt-1") {
@@ -203,7 +204,7 @@ func TestDeliveryPreviewUI(t *testing.T) {
 		id := ctrl.beginChatSend("检查构建进度", string(chatQueue))
 		ctrl.confirmSubmission(id)
 		return RenderChatSession(cx, a, ctrl, func() AggregatedTerminal {
-			return AggregatedTerminal{Key: key, Terminal: Terminal{State: "idle", Argv: []string{"pi"}}}
+			return AggregatedTerminal{Key: key, Terminal: hc.Terminal{State: "idle", Argv: []string{"pi"}}}
 		}, func() {})
 	}, nsgotest.Size(390, 600))
 	h.Advance(time.Second)
@@ -220,7 +221,7 @@ func TestDeliveryPreviewUI(t *testing.T) {
 func TestDeliveryQueuedWaitsForTheTurn(t *testing.T) {
 	key := TermKey{InstanceID: "test", Addr: "t1"}
 	be := &fakeTranscriptBackend{terms: map[TermKey]AggregatedTerminal{
-		key: {Key: key, Terminal: Terminal{Address: "t1", State: "working", Argv: []string{"claude"}}},
+		key: {Key: key, Terminal: hc.Terminal{Address: "t1", State: "working", Argv: []string{"claude"}}},
 	}}
 	c := NewChatSessionController(nil, key, be, nil, nil)
 	defer c.Close()
@@ -233,7 +234,7 @@ func TestDeliveryQueuedWaitsForTheTurn(t *testing.T) {
 		t.Fatal("a message queued behind a running turn was marked unconfirmed")
 	}
 	be.mu.Lock()
-	be.terms[key] = AggregatedTerminal{Key: key, Terminal: Terminal{Address: "t1", State: "idle", Argv: []string{"claude"}}}
+	be.terms[key] = AggregatedTerminal{Key: key, Terminal: hc.Terminal{Address: "t1", State: "idle", Argv: []string{"claude"}}}
 	be.mu.Unlock()
 	c.shouldPollWorking()
 	if msg, _ := c.pendingDelivery(id); msg.unconfirmed {

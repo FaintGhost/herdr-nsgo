@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // chatOpenResult is one measured chat open over a weak link.
@@ -50,12 +52,12 @@ func newChatOpenFixture(turns int) *chatOpenFixture {
 	lines := realisticClaudeTranscript(turns)
 	be := &fakeTranscriptBackend{
 		terms: map[TermKey]AggregatedTerminal{
-			key: {Key: key, Terminal: Terminal{
+			key: {Key: key, Terminal: hc.Terminal{
 				Address:    "t3",
 				Cwd:        cwd,
 				State:      "live",
-				Foreground: &Foreground{PID: 4242, Name: "2.1.333", Cwd: cwd, Argv: []string{"claude"}},
-				Status:     &Status{App: "claude-code", State: "done"},
+				Foreground: &hc.Foreground{PID: 4242, Name: "2.1.333", Cwd: cwd, Argv: []string{"claude"}},
+				Status:     &hc.Status{App: "claude-code", State: "done"},
 			}},
 		},
 		files: map[string][]string{
@@ -64,12 +66,12 @@ func newChatOpenFixture(turns int) *chatOpenFixture {
 		},
 		claudeHome: "/home/dev",
 	}
-	be.execHandler = func(_ string, p ExecParams) (ExecResult, error) {
+	be.execHandler = func(_ string, p hc.ExecParams) (hc.ExecResult, error) {
 		code := int32(0)
 		if strings.Contains(p.Line, "$HOME") && !strings.Contains(p.Line, ".claude") {
-			return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte("/home/dev"))}, nil
+			return hc.ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte("/home/dev"))}, nil
 		}
-		return ExecResult{Code: &code}, nil
+		return hc.ExecResult{Code: &code}, nil
 	}
 	return &chatOpenFixture{key: key, backend: be, path: path, lines: lines, lastMsg: fmt.Sprintf("Step %d is done.", turns)}
 }
@@ -233,36 +235,36 @@ func measureHomeAndTerminal(t *testing.T, link weakLink, history int) homeTermin
 	t.Helper()
 	cli, srv := weakPipe(link)
 	defer cli.Close()
-	terms := make([]Terminal, 12)
+	terms := make([]hc.Terminal, 12)
 	for i := range terms {
-		terms[i] = Terminal{Address: fmt.Sprintf("t%d", i+1), Name: fmt.Sprintf("pane-%d", i+1), Cwd: "/home/dev/app", State: "live",
-			Foreground: &Foreground{PID: uint32(4000 + i), Name: "claude", Cwd: "/home/dev/app"}, Status: &Status{App: "claude-code", State: "done"}}
+		terms[i] = hc.Terminal{Address: fmt.Sprintf("t%d", i+1), Name: fmt.Sprintf("pane-%d", i+1), Cwd: "/home/dev/app", State: "live",
+			Foreground: &hc.Foreground{PID: uint32(4000 + i), Name: "claude", Cwd: "/home/dev/app"}, Status: &hc.Status{App: "claude-code", State: "done"}}
 	}
 	screen := realisticTerminalHistory(history)
-	fakeFramedServer(t, srv, func(method string, params json.RawMessage, writeFrame func(uint32, FrameKind, []byte)) (any, error) {
+	hc.FakeFramedServer(t, srv, func(method string, params json.RawMessage, writeFrame func(uint32, hc.FrameKind, []byte)) (any, error) {
 		switch method {
 		case "events.subscribe":
 			ch := uint32(2)
-			return SubscribeResult{Channel: &ch, Seq: 1, Terminals: terms}, nil
+			return hc.SubscribeResult{Channel: &ch, Seq: 1, Terminals: terms}, nil
 		case "machine.list":
-			return map[string]any{"machines": []MachineView{{ID: "vps", Name: "vps"}}}, nil
+			return map[string]any{"machines": []hc.MachineView{{ID: "vps", Name: "vps"}}}, nil
 		case "terminal.attach":
 			go func() {
 				var sz [4]byte
 				binary.LittleEndian.PutUint16(sz[0:2], 100)
 				binary.LittleEndian.PutUint16(sz[2:4], 32)
-				writeFrame(1, FrameResize, sz[:])
+				writeFrame(1, hc.FrameResize, sz[:])
 				for off := 0; off < len(screen); off += 16 * 1024 {
 					end := min(off+16*1024, len(screen))
-					writeFrame(1, FrameData, screen[off:end])
+					writeFrame(1, hc.FrameData, screen[off:end])
 				}
 			}()
-			return AttachResult{Channel: 1, ResizeNotifications: true, Terminal: Terminal{Address: "t1", Cols: 100, Rows: 32}}, nil
+			return hc.AttachResult{Channel: 1, ResizeNotifications: true, Terminal: hc.Terminal{Address: "t1", Cols: 100, Rows: 32}}, nil
 		}
 		return map[string]any{}, nil
 	}, nil)
 
-	c := NewClient(cli)
+	c := hc.NewClient(cli)
 	defer c.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -278,7 +280,7 @@ func measureHomeAndTerminal(t *testing.T, link weakLink, history int) homeTermin
 	res.Home = time.Since(start)
 
 	start = time.Now()
-	stream, _, err := c.Attach(ctx, AttachParams{Terminal: "t1", Cols: 100, Rows: 32, History: history, ResizeNotifications: true})
+	stream, _, err := c.Attach(ctx, hc.AttachParams{Terminal: "t1", Cols: 100, Rows: 32, History: history, ResizeNotifications: true})
 	if err != nil {
 		t.Fatalf("attach: %v", err)
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -35,7 +36,7 @@ func TestSessionToolsFinishedOffersRemove(t *testing.T) {
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a, node := testSeededApp(cx)
 		snaps := a.instances.Get()
-		snaps[1].Terminals = append(snaps[1].Terminals, Terminal{Address: "t2", Name: "archive-build", State: "finished"})
+		snaps[1].Terminals = append(snaps[1].Terminals, hc.Terminal{Address: "t2", Name: "archive-build", State: "finished"})
 		a.SeedSnapshots(snaps)
 		return node
 	}, nsgotest.Size(390, 844))

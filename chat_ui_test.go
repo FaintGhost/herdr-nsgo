@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -28,14 +29,14 @@ func TestUIChatViewDefaultSwitchExpandAndObserveSafeSend(t *testing.T) {
 		snaps := a.instances.Get()
 		for i := range snaps {
 			if snaps[i].InstanceID == "mac" {
-				snaps[i].Terminals = append(snaps[i].Terminals, Terminal{
+				snaps[i].Terminals = append(snaps[i].Terminals, hc.Terminal{
 					Address:    "t2",
 					Name:       "ops-shell",
 					Cwd:        "/tmp",
 					State:      "live",
-					Foreground: &Foreground{PID: 901, Name: "zsh", Cwd: "/tmp"},
+					Foreground: &hc.Foreground{PID: 901, Name: "zsh", Cwd: "/tmp"},
 				})
-				snaps[i].Terminals[0].Foreground = &Foreground{
+				snaps[i].Terminals[0].Foreground = &hc.Foreground{
 					PID:  34488,
 					Name: "2.1.330",
 					Cwd:  "/Volumes/ExternalSSD/workspace/herdr-nsgo",
@@ -166,7 +167,7 @@ func TestUISessionZeroRemountSwitchAndStableHeader(t *testing.T) {
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a, _ := testSeededApp(cx)
 		snaps := a.instances.Get()
-		snaps[1].Terminals[0].Foreground = &Foreground{
+		snaps[1].Terminals[0].Foreground = &hc.Foreground{
 			PID:  34488,
 			Name: "2.1.330",
 			Cwd:  "/Volumes/ExternalSSD/workspace/herdr-nsgo",

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // askHarnesses are the harnesses whose AskUserQuestion dialogs were answered key by key on a real
@@ -49,7 +51,7 @@ func (d AskDialog) fingerprint() string {
 }
 
 // askBlocked reports whether t waits on a question, the only state a question card answers.
-func askBlocked(t Terminal) bool {
+func askBlocked(t hc.Terminal) bool {
 	return t.StateWord() == "blocked" && t.Status != nil && t.Status.Kind == "question"
 }
 

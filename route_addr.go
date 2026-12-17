@@ -5,10 +5,12 @@ import (
 	"errors"
 	"io"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // hostAt is h dialed at one of its addresses.
-func hostAt(h Host, addr string) Host {
+func hostAt(h hc.Host, addr string) hc.Host {
 	h.Target = addr
 	h.AltTargets = ""
 	return h
@@ -48,7 +50,12 @@ func (w *coreWorker) dialRace(ctx context.Context) (io.ReadWriteCloser, string, 
 			return nil, "", ctx.Err()
 		case d := <-results:
 			if d.err != nil {
-				lastErr = d.err
+				// An address that reached the machine and waits on its host key says more than
+				// one that did not answer.
+				var ask *hc.HostKeyUnknownError
+				if lastErr == nil || !errors.As(lastErr, &ask) {
+					lastErr = d.err
+				}
 				continue
 			}
 			go drainDials(results, len(addrs)-i-1)
@@ -71,7 +78,7 @@ func drainDials(results chan dialed, n int) {
 }
 
 // isActive reports whether c is the connection that carries the machine now.
-func (w *coreWorker) isActive(c *Client) bool {
+func (w *coreWorker) isActive(c *hc.Client) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.client == c
@@ -139,8 +146,8 @@ func (w *coreWorker) dialAlt(ctx context.Context, addr string) {
 	if err != nil {
 		return
 	}
-	c := newClient(rw, w.pool.linkDeadAfter)
-	c.OnEvent(func(ev Event) {
+	c := hc.NewClientDeadAfter(rw, w.pool.linkDeadAfter)
+	c.OnEvent(func(ev hc.Event) {
 		if w.isActive(c) {
 			w.applyEvent(ctx, c, ev)
 		}
@@ -161,7 +168,7 @@ func (w *coreWorker) dialAlt(ctx context.Context, addr string) {
 }
 
 // altClient is the measuring connection to addr, if it is up.
-func (w *coreWorker) altClient(addr string) *Client {
+func (w *coreWorker) altClient(addr string) *hc.Client {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	c := w.alts[addr]
@@ -179,16 +186,16 @@ func (w *coreWorker) altClient(addr string) *Client {
 // promote hands the machine to its connection at addr: that connection subscribes and its terminal
 // list replaces the old one in one step, so sessions never vanish; the old connection is kept for
 // measuring.
-func (w *coreWorker) promote(ctx context.Context, addr string) (*Client, SubscribeResult, bool) {
+func (w *coreWorker) promote(ctx context.Context, addr string) (*hc.Client, hc.SubscribeResult, bool) {
 	next := w.altClient(addr)
 	if next == nil {
-		return nil, SubscribeResult{}, false
+		return nil, hc.SubscribeResult{}, false
 	}
 	sctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	sub, err := next.Subscribe(sctx)
 	cancel()
 	if err != nil {
-		return nil, SubscribeResult{}, false
+		return nil, hc.SubscribeResult{}, false
 	}
 	w.mu.Lock()
 	old, oldAddr := w.client, w.activeAddr

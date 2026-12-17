@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
@@ -69,7 +70,7 @@ type ResolvedTranscript struct {
 	KnownLines int // populated when existence probe already returned total line count
 	// Tail is the transcript's last lines as of KnownLines, when the resolver read them on the way
 	// (see claudeFastOpen). It is never cached with the path.
-	Tail *FileReadResult
+	Tail *hc.FileReadResult
 }
 
 // MissKind says why a pane's transcript could not be identified.
@@ -91,9 +92,9 @@ type ResolveMiss struct {
 // TranscriptBackend abstracts read-only RPC operations needed by TranscriptResolver and ChatSessionController.
 type TranscriptBackend interface {
 	FindTerminal(key TermKey) (AggregatedTerminal, bool)
-	FileRead(ctx context.Context, instanceID string, p FileReadParams) (FileReadResult, error)
-	MachineExec(ctx context.Context, instanceID string, p ExecParams) (ExecResult, error)
-	ReadTerminal(ctx context.Context, key TermKey, lines int) (ReadResult, error)
+	FileRead(ctx context.Context, instanceID string, p hc.FileReadParams) (hc.FileReadResult, error)
+	MachineExec(ctx context.Context, instanceID string, p hc.ExecParams) (hc.ExecResult, error)
+	ReadTerminal(ctx context.Context, key TermKey, lines int) (hc.ReadResult, error)
 }
 
 // appTranscriptBackend adapts *App to TranscriptBackend over its pooled framed Client connections.
@@ -137,7 +138,7 @@ func (b *appTranscriptBackend) ClaimedSessions(except TermKey) map[string]bool {
 	return claimed
 }
 
-func (b *appTranscriptBackend) resolveClientAndOn(instanceID, requestedOn string) (*Client, string) {
+func (b *appTranscriptBackend) resolveClientAndOn(instanceID, requestedOn string) (*hc.Client, string) {
 	if b.app == nil {
 		return nil, requestedOn
 	}
@@ -153,7 +154,7 @@ func (b *appTranscriptBackend) resolveClientAndOn(instanceID, requestedOn string
 						continue
 					}
 					if c := b.app.pool.ClientFor(it.Key.InstanceID); c != nil {
-						on, _ := SplitMachineAddr(it.Key.Addr)
+						on, _ := hc.SplitMachineAddr(it.Key.Addr)
 						return c, on
 					}
 				}
@@ -169,7 +170,7 @@ func (b *appTranscriptBackend) resolveClientAndOn(instanceID, requestedOn string
 			if !it.Relayed || it.Key.InstanceID == "" {
 				continue
 			}
-			relayOn, _ := SplitMachineAddr(it.Key.Addr)
+			relayOn, _ := hc.SplitMachineAddr(it.Key.Addr)
 			matchesTarget := (offlineCoreID != "" && (it.PeerCoreID == offlineCoreID || it.CoreID == offlineCoreID)) || relayOn == instanceID
 			if !matchesTarget {
 				continue
@@ -204,10 +205,10 @@ func (b *appTranscriptBackend) resolveClientAndOn(instanceID, requestedOn string
 	return c, requestedOn
 }
 
-func (b *appTranscriptBackend) FileRead(ctx context.Context, instanceID string, p FileReadParams) (FileReadResult, error) {
+func (b *appTranscriptBackend) FileRead(ctx context.Context, instanceID string, p hc.FileReadParams) (hc.FileReadResult, error) {
 	c, effOn := b.resolveClientAndOn(instanceID, p.On)
 	if c == nil {
-		return FileReadResult{}, errors.New("instance offline")
+		return hc.FileReadResult{}, errors.New("instance offline")
 	}
 	p.On = effOn
 	fr, err := c.FileRead(ctx, p)
@@ -217,22 +218,22 @@ func (b *appTranscriptBackend) FileRead(ctx context.Context, instanceID string, 
 	return fr, err
 }
 
-func (b *appTranscriptBackend) MachineExec(ctx context.Context, instanceID string, p ExecParams) (ExecResult, error) {
+func (b *appTranscriptBackend) MachineExec(ctx context.Context, instanceID string, p hc.ExecParams) (hc.ExecResult, error) {
 	c, effOn := b.resolveClientAndOn(instanceID, p.On)
 	if c == nil {
-		return ExecResult{}, errors.New("instance offline")
+		return hc.ExecResult{}, errors.New("instance offline")
 	}
 	p.On = effOn
 	return c.MachineExec(ctx, p)
 }
 
-func (b *appTranscriptBackend) ReadTerminal(ctx context.Context, key TermKey, lines int) (ReadResult, error) {
+func (b *appTranscriptBackend) ReadTerminal(ctx context.Context, key TermKey, lines int) (hc.ReadResult, error) {
 	if b.app == nil {
-		return ReadResult{}, errors.New("app unavailable")
+		return hc.ReadResult{}, errors.New("app unavailable")
 	}
 	c, effAddr, _ := b.app.ResolveTransport(key)
 	if c == nil {
-		return ReadResult{}, errors.New("instance offline")
+		return hc.ReadResult{}, errors.New("instance offline")
 	}
 	return c.Read(ctx, effAddr, lines)
 }
@@ -334,8 +335,8 @@ func (r *TranscriptResolver) RebindKey(oldKey, newKey TermKey) {
 	if r == nil || oldKey == newKey || oldKey == (TermKey{}) || newKey == (TermKey{}) {
 		return
 	}
-	oldOn, _ := SplitMachineAddr(oldKey.Addr)
-	newOn, _ := SplitMachineAddr(newKey.Addr)
+	oldOn, _ := hc.SplitMachineAddr(oldKey.Addr)
+	newOn, _ := hc.SplitMachineAddr(newKey.Addr)
 	oldHomeKey := oldKey.InstanceID + "::" + oldOn
 	newHomeKey := newKey.InstanceID + "::" + newOn
 
@@ -368,7 +369,7 @@ func (r *TranscriptResolver) resolveHome(ctx context.Context, backend Transcript
 	}
 	r.mu.Unlock()
 
-	er, err := backend.MachineExec(ctx, instanceID, ExecParams{
+	er, err := backend.MachineExec(ctx, instanceID, hc.ExecParams{
 		Line:    `printf %s "$HOME"`,
 		On:      on,
 		Timeout: 4.0,
@@ -420,13 +421,13 @@ func isLikelySessionID(s string) bool {
 	return hasDigitOrSep
 }
 
-func extractSessionIDFromTerm(t Terminal) string {
+func extractSessionIDFromTerm(t hc.Terminal) string {
 	if t.Labels != nil {
 		// The label outlives the agent that set it ("pi:id:…" stays on a terminal now running Claude), so
 		// it counts only when it names the agent running now.
 		if alma := strings.TrimSpace(t.Labels["alma.session"]); alma != "" {
 			parts := strings.Split(alma, ":")
-			labelKind := DetectHarnessKind(Terminal{Argv: parts[:1]})
+			labelKind := DetectHarnessKind(hc.Terminal{Argv: parts[:1]})
 			if last := strings.TrimSpace(parts[len(parts)-1]); isLikelySessionID(last) && (labelKind == "" || labelKind == DetectHarnessKind(t)) {
 				return last
 			}
@@ -467,7 +468,7 @@ func extractSessionIDFromTerm(t Terminal) string {
 	return ""
 }
 
-func terminalPIDs(t Terminal) []uint32 {
+func terminalPIDs(t hc.Terminal) []uint32 {
 	var pids []uint32
 	if t.Foreground != nil && t.Foreground.PID > 0 {
 		pids = append(pids, t.Foreground.PID)
@@ -480,7 +481,7 @@ func terminalPIDs(t Terminal) []uint32 {
 	return pids
 }
 
-func terminalPID(t Terminal) uint32 {
+func terminalPID(t hc.Terminal) uint32 {
 	pids := terminalPIDs(t)
 	if len(pids) > 0 {
 		return pids[0]
@@ -490,7 +491,7 @@ func terminalPID(t Terminal) uint32 {
 
 // Resolve attempts to locate the native JSONL transcript for key/term. A zero Path with a nil error is a
 // definite miss; an error means the machine could not be asked, and nothing is cached for it.
-func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term Terminal, backend TranscriptBackend) (ResolvedTranscript, error) {
+func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term hc.Terminal, backend TranscriptBackend) (ResolvedTranscript, error) {
 	kind := DetectHarnessKind(term)
 	if kind == "" || kind == "other-agent" {
 		return ResolvedTranscript{}, nil
@@ -515,7 +516,7 @@ func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term Term
 	delete(r.holding, key)
 	r.mu.Unlock()
 
-	on, _ := SplitMachineAddr(key.Addr)
+	on, _ := hc.SplitMachineAddr(key.Addr)
 	var resolved ResolvedTranscript
 	var miss ResolveMiss
 	var err error
@@ -557,7 +558,7 @@ func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term Term
 // stops growing its file (e.g. after Claude `/clear` or `/resume`). Claude rewrites
 // ~/.claude/sessions/<pid>.json with the new session id, so a fresh Resolve follows it;
 // it never jumps to whichever transcript in the folder changed last.
-func (r *TranscriptResolver) ResolveLatestForStale(ctx context.Context, key TermKey, term Terminal, backend TranscriptBackend) (ResolvedTranscript, error) {
+func (r *TranscriptResolver) ResolveLatestForStale(ctx context.Context, key TermKey, term hc.Terminal, backend TranscriptBackend) (ResolvedTranscript, error) {
 	kind := DetectHarnessKind(term)
 	if kind == "" || kind == "other-agent" || backend == nil {
 		return ResolvedTranscript{}, nil
@@ -571,7 +572,7 @@ func (r *TranscriptResolver) probeFileLines(ctx context.Context, backend Transcr
 	if path == "" {
 		return 0, false, nil
 	}
-	fr, err := backend.FileRead(ctx, instanceID, FileReadParams{
+	fr, err := backend.FileRead(ctx, instanceID, hc.FileReadParams{
 		Path:   path,
 		Offset: 1,
 		Limit:  1,
@@ -586,13 +587,13 @@ func (r *TranscriptResolver) probeFileLines(ctx context.Context, backend Transcr
 	return 0, false, transportErr(err)
 }
 
-func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on string, pids []uint32, term Terminal, backend TranscriptBackend, holding bool) (ResolvedTranscript, ResolveMiss, error) {
+func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on string, pids []uint32, term hc.Terminal, backend TranscriptBackend, holding bool) (ResolvedTranscript, ResolveMiss, error) {
 	r.mu.Lock()
 	home := r.homeDirs[instanceID+"::"+on]
 	r.mu.Unlock()
 
 	tryPIDFile := func(pidMetaPath, homePrefix string) (ResolvedTranscript, error) {
-		fr, err := backend.FileRead(ctx, instanceID, FileReadParams{
+		fr, err := backend.FileRead(ctx, instanceID, hc.FileReadParams{
 			Path:   pidMetaPath,
 			Offset: 1,
 			Limit:  20,
@@ -705,7 +706,7 @@ func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on s
 	// 3. No pid file matched. An explicit session id in the folder tree is certain. Otherwise
 	// accept a transcript only when it is the single one in the pane's folder that changed
 	// since the pane opened; several mean another pane may own the newest, so none is shown.
-	er, err := backend.MachineExec(ctx, instanceID, ExecParams{
+	er, err := backend.MachineExec(ctx, instanceID, hc.ExecParams{
 		On:      on,
 		Timeout: 5.0,
 		Env: map[string]string{
@@ -731,7 +732,7 @@ func (r *TranscriptResolver) resolveClaude(ctx context.Context, instanceID, on s
 }
 
 // pidEnv is the agent process id for resolver scripts, or "" when unknown.
-func pidEnv(term Terminal) string {
+func pidEnv(term hc.Terminal) string {
 	if p := terminalPID(term); p > 0 {
 		return strconv.FormatUint(uint64(p), 10)
 	}
@@ -851,7 +852,7 @@ func pickFreshTranscript(cands []sessionFile, createdMS uint64, procStart time.T
 	}
 }
 
-func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, key TermKey, on, kind string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, error) {
+func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, key TermKey, on, kind string, term hc.Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, error) {
 	instanceID := key.InstanceID
 	format := FormatPiOmp
 	if kind == "pi" {
@@ -887,7 +888,7 @@ func (r *TranscriptResolver) resolvePiOmp(ctx context.Context, key TermKey, on, 
 	if cwd == "" && sid == "" {
 		return ResolvedTranscript{}, ResolveMiss{}, nil
 	}
-	er, err := backend.MachineExec(ctx, instanceID, ExecParams{
+	er, err := backend.MachineExec(ctx, instanceID, hc.ExecParams{
 		On:      on,
 		Timeout: 5.0,
 		Env:     map[string]string{"HC_SID": sid, "HC_SLUG": slug, "HC_AGENT": agentDir, "HC_PID": pidEnv(term)},
@@ -967,7 +968,7 @@ const piLabelSlack = 2 * time.Minute
 // written before the terminal last changed state is then not this terminal's: the newest file in the folder
 // written since, and labeled on no other terminal, is. Without a label, only the single file in the
 // folder written since the pane opened, and labeled on no other terminal, is accepted.
-func pickPiSessionFile(labeled *sessionFile, folder []sessionFile, term Terminal, claimed map[string]bool, procStart time.Time) (string, ResolveMiss) {
+func pickPiSessionFile(labeled *sessionFile, folder []sessionFile, term hc.Terminal, claimed map[string]bool, procStart time.Time) (string, ResolveMiss) {
 	if labeled == nil {
 		if extractSessionIDFromTerm(term) != "" {
 			return "", ResolveMiss{} // a named session that is not there
@@ -992,10 +993,10 @@ func pickPiSessionFile(labeled *sessionFile, folder []sessionFile, term Terminal
 	return labeled.path, ResolveMiss{}
 }
 
-func (r *TranscriptResolver) resolveCodex(ctx context.Context, instanceID, on string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, error) {
+func (r *TranscriptResolver) resolveCodex(ctx context.Context, instanceID, on string, term hc.Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, error) {
 	sid := extractSessionIDFromTerm(term)
 	cwd := term.CurrentDir()
-	er, err := backend.MachineExec(ctx, instanceID, ExecParams{
+	er, err := backend.MachineExec(ctx, instanceID, hc.ExecParams{
 		On:      on,
 		Timeout: 5.0,
 		Env: map[string]string{
@@ -1025,7 +1026,7 @@ const codexSessionScript = `if [ -n "$HC_SID" ]; then f=$(ls -1t "$HOME/.codex/s
 ` + procStartSnippet + `
 ls -1t "$HOME/.codex/sessions"/*/*/*/*.jsonl 2>/dev/null | head -n 15 | while IFS= read -r f; do head -n 1 "$f" | grep -Fq "\"cwd\":\"$HC_CWD\"" || continue; m=$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null); printf 'M\t%s\t%s\n' "$m" "$f"; done`
 
-func (r *TranscriptResolver) resolveAntigravity(ctx context.Context, instanceID, on string, term Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, error) {
+func (r *TranscriptResolver) resolveAntigravity(ctx context.Context, instanceID, on string, term hc.Terminal, backend TranscriptBackend) (ResolvedTranscript, ResolveMiss, error) {
 	sid := extractSessionIDFromTerm(term)
 	cwd := term.CurrentDir()
 	launchCwd := strings.TrimSpace(term.Cwd)
@@ -1033,7 +1034,7 @@ func (r *TranscriptResolver) resolveAntigravity(ctx context.Context, instanceID,
 	if p := terminalPID(term); p > 0 {
 		pidStr = fmt.Sprintf("%d", p)
 	}
-	er, err := backend.MachineExec(ctx, instanceID, ExecParams{
+	er, err := backend.MachineExec(ctx, instanceID, hc.ExecParams{
 		On:      on,
 		Timeout: 6.0,
 		Env: map[string]string{
@@ -1159,8 +1160,8 @@ type ChatSessionController struct {
 	format             TranscriptFormat
 	onMachine          string
 	knownLines         int
-	knownTail          *FileReadResult // the last lines as of knownLines, read with the path
-	verifyOnOpen       bool            // resumed from a snapshot: confirm the pane's session while tailing
+	knownTail          *hc.FileReadResult // the last lines as of knownLines, read with the path
+	verifyOnOpen       bool               // resumed from a snapshot: confirm the pane's session while tailing
 	firstLine          int
 	lastLine           int
 	totalLines         int
@@ -1233,7 +1234,7 @@ func NewChatSessionController(
 
 // SeedFromSnapshot attaches store for persistent snapshot saving and immediately seeds
 // Frame-0 conversation items in 0ms when a previous snapshot exists for this TermKey.
-func (c *ChatSessionController) SeedFromSnapshot(store *SnapshotStore, live *Terminal) bool {
+func (c *ChatSessionController) SeedFromSnapshot(store *SnapshotStore, live *hc.Terminal) bool {
 	if c == nil || store == nil {
 		return false
 	}
@@ -1315,7 +1316,7 @@ type prefetchedTranscript struct {
 func PrefetchTranscript(
 	ctx context.Context,
 	key TermKey,
-	term Terminal,
+	term hc.Terminal,
 	backend TranscriptBackend,
 	resolver *TranscriptResolver,
 	snapshots *SnapshotStore,
@@ -1329,7 +1330,7 @@ func PrefetchTranscript(
 	}
 	total := res.KnownLines
 	if total <= 0 {
-		probe, err := backend.FileRead(ctx, key.InstanceID, FileReadParams{
+		probe, err := backend.FileRead(ctx, key.InstanceID, hc.FileReadParams{
 			Path:   res.Path,
 			Offset: 1,
 			Limit:  1,
@@ -1345,11 +1346,11 @@ func PrefetchTranscript(
 	if start < 1 {
 		start = 1
 	}
-	var win FileReadResult
+	var win hc.FileReadResult
 	if t := tailFor(res.Tail, total, want); t != nil {
 		win = *t
 	} else {
-		w, err := backend.FileRead(ctx, key.InstanceID, FileReadParams{
+		w, err := backend.FileRead(ctx, key.InstanceID, hc.FileReadParams{
 			Path:   res.Path,
 			Offset: start,
 			Limit:  total - start + 1,
@@ -1367,7 +1368,7 @@ func PrefetchTranscript(
 		skills = piSkillManifest(chunkLines)
 	}
 	if (res.Format == FormatPi || res.Format == FormatPiOmp) && win.First > 1 {
-		if header, herr := backend.FileRead(ctx, key.InstanceID, FileReadParams{
+		if header, herr := backend.FileRead(ctx, key.InstanceID, hc.FileReadParams{
 			Path:   res.Path,
 			On:     res.On,
 			Offset: 1,
@@ -1474,7 +1475,7 @@ func (c *ChatSessionController) RebindKey(nextKey TermKey) {
 	if c == nil || nextKey == (TermKey{}) {
 		return
 	}
-	newOn, _ := SplitMachineAddr(nextKey.Addr)
+	newOn, _ := hc.SplitMachineAddr(nextKey.Addr)
 	c.mu.Lock()
 	oldKey := c.key
 	if oldKey == nextKey {
@@ -2260,18 +2261,18 @@ func (c *ChatSessionController) RefreshSync(ctx context.Context) error {
 }
 
 // readWindowAdaptive halves Limit if oversized lines hit herdr-core's 8 MiB file.read response cap.
-func (c *ChatSessionController) readWindowAdaptive(ctx context.Context, path, on string, endLine, wantLines int) (FileReadResult, error) {
+func (c *ChatSessionController) readWindowAdaptive(ctx context.Context, path, on string, endLine, wantLines int) (hc.FileReadResult, error) {
 	limit := wantLines
 	for {
 		if ctx.Err() != nil {
-			return FileReadResult{}, ctx.Err()
+			return hc.FileReadResult{}, ctx.Err()
 		}
 		start := endLine - limit + 1
 		if start < 1 {
 			start = 1
 		}
 		count := endLine - start + 1
-		win, err := c.backend.FileRead(ctx, c.currentKey().InstanceID, FileReadParams{
+		win, err := c.backend.FileRead(ctx, c.currentKey().InstanceID, hc.FileReadParams{
 			Path:   path,
 			Offset: start,
 			Limit:  count,
@@ -2281,14 +2282,14 @@ func (c *ChatSessionController) readWindowAdaptive(ctx context.Context, path, on
 			return win, nil
 		}
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || ctx.Err() != nil {
-			return FileReadResult{}, err
+			return hc.FileReadResult{}, err
 		}
-		var rpcErr *RPCError
+		var rpcErr *hc.RPCError
 		if errors.As(err, &rpcErr) && (rpcErr.Kind() == "not_found" || rpcErr.Kind() == "invalid_params") {
-			return FileReadResult{}, err
+			return hc.FileReadResult{}, err
 		}
 		if limit <= 10 {
-			return FileReadResult{}, err
+			return hc.FileReadResult{}, err
 		}
 		limit /= 2
 	}
@@ -2302,7 +2303,7 @@ func isTransientReadErr(err error) bool {
 	// transport/offline/context errors ("instance offline", EOF, SSH reset, timeout) are transient
 	// and must never downgrade a Chat session into plain-text VT fallback. So is a relay that has lost
 	// the machine for now (machine_unknown, unavailable): it could not ask it.
-	var rpcErr *RPCError
+	var rpcErr *hc.RPCError
 	if errors.As(err, &rpcErr) {
 		return rpcErr.Kind() == "machine_unknown" || rpcErr.Kind() == "unavailable"
 	}
@@ -2322,7 +2323,7 @@ func (c *ChatSessionController) invalidateResolvedOnHardErr(err error) {
 	if c.pinned {
 		return
 	}
-	var rpcErr *RPCError
+	var rpcErr *hc.RPCError
 	if errors.As(err, &rpcErr) && rpcErr.Kind() == "not_found" {
 		c.resolver.Invalidate(c.currentKey())
 		c.mu.Lock()
@@ -2340,7 +2341,7 @@ func (c *ChatSessionController) loadInitialJSONLWindow(ctx context.Context, path
 	c.mu.Unlock()
 
 	if total <= 0 {
-		probe, err := c.backend.FileRead(ctx, c.currentKey().InstanceID, FileReadParams{
+		probe, err := c.backend.FileRead(ctx, c.currentKey().InstanceID, hc.FileReadParams{
 			Path:   path,
 			Offset: 1,
 			Limit:  1,
@@ -2391,7 +2392,7 @@ func (c *ChatSessionController) loadInitialJSONLWindow(ctx context.Context, path
 		return nil
 	}
 
-	var win FileReadResult
+	var win hc.FileReadResult
 	var err error
 	if t := tailFor(tail, total, initialTailWindowLines(format, on)); t != nil {
 		win = *t
@@ -2410,7 +2411,7 @@ func (c *ChatSessionController) loadInitialJSONLWindow(ctx context.Context, path
 	var skills []slashEntry
 	// commit shows a window: the first one at once (it holds the newest turns), and a wider one
 	// after it when the first held too few turns, so the extra read never delays the first paint.
-	commit := func(w FileReadResult) []ChatTurnItem {
+	commit := func(w hc.FileReadResult) []ChatTurnItem {
 		chunkLines = splitJSONLLines(w.Text)
 		usage := ParseTranscriptUsage(format, chunkLines)
 		skills = nil
@@ -2459,7 +2460,7 @@ func (c *ChatSessionController) loadInitialJSONLWindow(ctx context.Context, path
 	// Read Pi/OMP session header when tail window skipped lines 1..N so initial
 	// thinking_level_change (e.g. high), model_change, and skill manifest are never missed.
 	if (format == FormatPi || format == FormatPiOmp) && win.First > 1 {
-		header, err := c.backend.FileRead(ctx, c.currentKey().InstanceID, FileReadParams{Path: path, On: on, Offset: 1, Limit: min(24, win.First-1)})
+		header, err := c.backend.FileRead(ctx, c.currentKey().InstanceID, hc.FileReadParams{Path: path, On: on, Offset: 1, Limit: min(24, win.First-1)})
 		if err == nil {
 			hdrLines := splitJSONLLines(header.Text)
 			hdrEffort, hdrModel := parsePiSessionHeaderState(hdrLines)
@@ -2500,10 +2501,10 @@ func (c *ChatSessionController) tailJSONLFromLastLine(ctx context.Context, path 
 	// Read forward adaptively (halving limit on 8 MiB response caps so oversized screenshots/tool dumps never stall tailing!).
 	for batch := 0; batch < 4; batch++ {
 		limit := 121
-		var win FileReadResult
+		var win hc.FileReadResult
 		var err error
 		for {
-			win, err = c.backend.FileRead(ctx, c.currentKey().InstanceID, FileReadParams{
+			win, err = c.backend.FileRead(ctx, c.currentKey().InstanceID, hc.FileReadParams{
 				Path:   path,
 				Offset: curOffset,
 				Limit:  limit,
@@ -2518,7 +2519,7 @@ func (c *ChatSessionController) tailJSONLFromLastLine(ctx context.Context, path 
 				c.mu.Unlock()
 				return c.loadInitialJSONLWindow(ctx, path, format, on)
 			}
-			var rpcErr *RPCError
+			var rpcErr *hc.RPCError
 			if errors.As(err, &rpcErr) && rpcErr.Kind() == "not_found" && !c.pinned {
 				c.resolver.Invalidate(c.currentKey())
 				if c.recheckLatestPathIfChanged(ctx) {
@@ -2807,12 +2808,12 @@ func splitJSONLLines(text string) []string {
 }
 
 func isEmptyFileOffsetErr(err error) bool {
-	var rpcErr *RPCError
+	var rpcErr *hc.RPCError
 	return errors.As(err, &rpcErr) && rpcErr.Kind() == "invalid_params" && strings.Contains(rpcErr.Message, "the file has 0 lines")
 }
 
 func isOffsetPastEOF(err error, requestedOffset int) bool {
-	var rpcErr *RPCError
+	var rpcErr *hc.RPCError
 	if !errors.As(err, &rpcErr) || rpcErr.Kind() != "invalid_params" {
 		return false
 	}

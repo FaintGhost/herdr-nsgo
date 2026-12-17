@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // TestLiveNativeImageE2E sends a solid red image to real agents through the app's own path (upload beside
@@ -21,11 +23,11 @@ func TestLiveNativeImageE2E(t *testing.T) {
 	if os.Getenv("HERDR_TEST_NATIVE_IMAGE") != "1" {
 		t.Skip("set HERDR_TEST_NATIVE_IMAGE=1 to send real image messages to local agents")
 	}
-	rw, err := dialLocal()
+	rw, err := hc.DialLocal()
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := NewClient(rw)
+	c := hc.NewClient(rw)
 	defer c.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
 	defer cancel()
@@ -62,7 +64,7 @@ func TestLiveNativeImageE2E(t *testing.T) {
 			if err != nil {
 				t.Skip(argv[0] + " not installed")
 			}
-			run, err := c.Run(ctx, RunParams{Argv: append([]string{bin}, argv[1:]...), Cwd: dirs[kind], NoNotify: true, Size: &InitialSize{Cols: 110, Rows: 36}})
+			run, err := c.Run(ctx, hc.RunParams{Argv: append([]string{bin}, argv[1:]...), Cwd: dirs[kind], NoNotify: true, Size: &hc.InitialSize{Cols: 110, Rows: 36}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -108,7 +110,7 @@ func TestLiveNativeImageE2E(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			native, err := c.submitChatImage(ctx, addr, put.Path, prompt, kind, chatNormal)
+			native, err := submitChatImage(ctx, c, addr, put.Path, prompt, kind, chatNormal)
 			if err != nil {
 				t.Fatal(err)
 			}

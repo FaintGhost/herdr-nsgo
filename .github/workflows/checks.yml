@@ -1,13 +1,17 @@
-name: Pull request checks
+name: Checks
 
+# Every pull request, and main after each merge: a merge no longer cuts a release (release.yml),
+# so this is where main gets tested.
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.event.pull_request.number }}
+  group: checks-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

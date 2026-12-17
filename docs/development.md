@@ -15,10 +15,16 @@ go tool nsgo dev
 go tool nsgo build -target android_arm64 -output dist
 adb install -r dist/releases/herdr-nsgo-*-android-arm64.apk
 
-# 桌面端与 iOS
+# macOS 与 iOS
 go tool nsgo build -target macos_arm64 -output dist
-go tool nsgo build -target ios_arm64 -output dist
+go tool nsgo build -target ios -output dist
+
+# Linux 与 Windows
+go tool nsgo build -target linux_x64 -output dist
+go tool nsgo build -target windows_x64 -output dist
 ```
+
+目前只有 Android ARM64 的安装包会自动发布，其他平台需要按上面的命令自己构建。
 
 ## 消息投递回归
 
@@ -44,27 +50,44 @@ PR 会运行模块校验、`go vet` 和全量竞态测试。改动发送、队�
 ## 自动构建与发布（CI / CD）
 
 仓库内置 [`.github/workflows/release.yml`](../.github/workflows/release.yml)：
-- 推送 `main` 分支或 `v*` 标签后自动执行 `go test -race ./...`。只改了官网（`site/`）、文档（`docs/`、`*.md`）时不发版。
-- 测试通过后自动编译 Android ARM64 APK、生成 Ed25519 签名的 `appcast-android_arm64.xml` 与 SHA-256 校验文件，并发布至 GitHub Releases。
+- 发版要主动触发：推送 `v*` 标签（如 `v1.0.34`），或者在 GitHub 的 Actions 页面手动运行这个流程（版本号留空则自动取下一个 `1.0.N`）。合并到 `main` 不再发版，几次合并可以攒成一个版本；`main` 每次合并后由 [`checks.yml`](../.github/workflows/checks.yml) 跑测试。
+- 触发后先执行 `go test -race ./...`，测试通过后自动编译 Android ARM64 APK、生成 Ed25519 签名的 `appcast-android_arm64.xml` 与 SHA-256 校验文件，并发布至 GitHub Releases。
 - 需在仓库 Secrets 配置：
   - `NSGO_UPDATES_KEY`：由 `go tool nsgo keygen` 生成的更新签名私钥（对应 `nsgo.yaml` 中的 `updates.key` 公钥）。
   - `ANDROID_DEBUG_PEM_B64`：Android APK 签名密钥（Base64），确保云端产物与手机已装包签名一致，实现无感原地升级。
+- 缺少上面任何一个密钥，或者构建没有产出 `appcast-android_arm64.xml`，流程会直接失败、不发布：换了签名的 APK 装不上已有的 App，没有 appcast 的版本会让所有已装 App 查不到更新。
+- 手动触发时填的版本号必须是 `1.2.3` 这种形式。
+- 发布说明是上一个版本标签以来的提交标题；用带说明的标签（`git tag -a`）发版时，标签里写的话会放在最前面。
 
 ## 官网
 
-官网是 [`site/`](../site/) 下的静态页面，没有构建步骤。合并到 `main` 后由 [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) 发布到 GitHub Pages。第一次使用前，需要在仓库的 Settings → Pages 里把 Source 设为 GitHub Actions。
+官网在 [`site/`](../site/) 下，地址是 <https://faintghost.github.io/herdr-nsgo/>（中文）和 <https://faintghost.github.io/herdr-nsgo/en/>（英文）。页面由一份模板生成，构建需要 Node.js（CI 用 22）：
 
-页面截图来自真实界面，用 `nsgotest` 在 390×844 的手机尺寸和 1280×800 的宽屏下截取，亮色和暗色各一套，转成 WebP 放在 `site/img/`。
+```sh
+cd site
+npm ci
+npm run build   # tsc 把 src/*.ts 编译到 .out/，再由 build.mjs 生成 dist/
+```
+
+- [`src/template.html`](../site/src/template.html) 是两种语言共用的页面模板，[`src/constant.ts`](../site/src/constant.ts) 是全部文案（中文和英文的键必须一致，否则 `tsc` 报错），[`src/main.ts`](../site/src/main.ts) 是页面脚本。
+- [`build.mjs`](../site/build.mjs) 把模板里的 `{{键}}` 换成对应语言的文案，生成 `dist/index.html`（中文）和 `dist/en/index.html`（英文），再从 [`src/404.html`](../site/src/404.html) 生成 `dist/404.html`，并写出 `robots.txt` 和 `sitemap.xml`。有键没填上会直接报错，没被用到的文案会给出警告。
+- `dist/` 和 `.out/` 是构建产物，不进仓库。本地预览可以用任意静态服务器打开 `dist/`，例如 `python3 -m http.server -d dist`。
+
+合并到 `main` 后由 [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) 构建并发布到 GitHub Pages，PR 里只构建不发布。第一次使用前，需要在仓库的 Settings → Pages 里把 Source 设为 GitHub Actions。
+
+页面截图来自真实界面，用 `nsgotest` 截取后转成 WebP 放在 `site/img/`。手机截图是 390×756，也就是 390×844 的手机去掉 54pt 状态栏和 34pt 底部指示条之后的应用区域，状态栏和指示条由页面自己画；宽屏截图是 1280×800。中文和英文（文件名带 `-en`）各有亮色、暗色两套。
 
 ## 项目结构
 
 | 模块 | 文件 | 职责 |
 |---|---|---|
-| **协议与连接** | [`proto.go`](../proto.go) / [`framed.go`](../framed.go) / [`client.go`](../client.go) / [`transport.go`](../transport.go) | `herdr-core` RPC 类型、9 字节 LE `framed` 多路复用、分块文件上传与 SSH 拨号 |
-| **安全与配对** | [`secrets.go`](../secrets.go) / [`pairing.go`](../pairing.go) | 系统密钥库存储、TOFU 主机指纹固定、`ed25519` 密钥生成 |
+| **协议与连接** | [`hc/`](../hc)：`proto.go` / `framed.go` / `client.go` / `transport.go` / `link_watch.go` / `pairing.go` | 独立的 `hc` 代码包，不依赖界面层：`herdr-core` RPC 类型、9 字节 LE `framed` 多路复用、分块文件上传、SSH 拨号、断线看门狗、主机指纹固定（连同密钥类型）与 `ed25519` 密钥生成。包里的报错文案通过 `hc.Words` 由 App 的语言目录提供 |
+| **安全与配对** | [`secrets.go`](../secrets.go) / [`pairing_store.go`](../pairing_store.go) / [`keep_alive.go`](../keep_alive.go) | 系统密钥库存储（没有密钥库时退到本机加密文件）、主机指纹的本地保存、首次连接先确认指纹、Android 后台保持连接的开关 |
 | **多实例与状态** | [`pool.go`](../pool.go) / [`app.go`](../app.go) / [`snapshot_store.go`](../snapshot_store.go) / [`approvals.go`](../approvals.go) | `CorePool` 并发管理、跨核去重、通知权限与提醒、安全审批白名单与本地快照 |
 | **对话与智能体** | [`chat_parser.go`](../chat_parser.go) / [`chat_session.go`](../chat_session.go) / [`chat_delivery.go`](../chat_delivery.go) / [`agent_catalog.go`](../agent_catalog.go) / [`syntax_highlight.go`](../syntax_highlight.go) | Claude / Codex / Gemini / Pi JSONL 解析、热预取与尾部追踪、队列/插队、模型与思考强度同步、语法高亮 |
 | **真实 VT 终端** | [`vt_screen.go`](../vt_screen.go) / [`vt_view.go`](../vt_view.go) / [`multiplexer.go`](../multiplexer.go) | 纯 Go VT100/Truecolor + OSC 7501 仿真器、Ghostty/Canvas 双后端与终端多路复用器 |
 | **设计系统与界面** | [`theme.go`](../theme.go) / [`fonts.go`](../fonts.go) / [`icons.go`](../icons.go) / [`components.go`](../components.go) / `screen_*.go` / [`main.go`](../main.go) | Quiet Studio 多主题与多字体系统、品牌图标、悬浮提示胶囊、全量业务屏幕与自适应壳层 |
-| **自动化测试** | `*_test.go` | 竞态安全测试、WCAG 对比度与无裸色检查、解析器/连接池/OTA 更新与 `nsgotest` UI 测试 |
+| **自动化测试** | `*_test.go`、`hc/*_test.go` | 竞态安全测试、WCAG 对比度与无裸色检查、解析器/连接池/OTA 更新与 `nsgotest` UI 测试 |
+
+依赖有增减或换了许可证时，同步更新 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)；`go list -deps .` 能列出构建实际用到的模块。
 

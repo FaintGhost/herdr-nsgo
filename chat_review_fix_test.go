@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -31,7 +32,7 @@ func TestReviewFixLiveStreamingUpdatesMountedToolGroupAndAssistantCard(t *testin
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a, _ := testSeededApp(cx)
 		snaps := a.instances.Get()
-		snaps[1].Terminals[0].Foreground = &Foreground{
+		snaps[1].Terminals[0].Foreground = &hc.Foreground{
 			PID:  34488,
 			Name: "2.1.330",
 			Cwd:  "/Volumes/ExternalSSD/workspace/herdr-nsgo",
@@ -129,12 +130,12 @@ func TestReviewFixOptimisticRepeatPromptAndRollbackOnError(t *testing.T) {
 		terms: map[TermKey]AggregatedTerminal{
 			key: {
 				Key: key,
-				Terminal: Terminal{
+				Terminal: hc.Terminal{
 					Address:    "t9",
 					Cwd:        "/app",
 					State:      "live",
-					Foreground: &Foreground{PID: 12, Cwd: "/app", Argv: []string{"claude"}},
-					Status:     &Status{App: "claude-code", State: "idle"},
+					Foreground: &hc.Foreground{PID: 12, Cwd: "/app", Argv: []string{"claude"}},
+					Status:     &hc.Status{App: "claude-code", State: "idle"},
 				},
 			},
 		},
@@ -189,13 +190,13 @@ func TestReviewFixRelayedClaudeHomeFallbackAndPromptResumeGuard(t *testing.T) {
 		terms: map[TermKey]AggregatedTerminal{
 			relayedClaudeKey: {
 				Key: relayedClaudeKey,
-				Terminal: Terminal{
+				Terminal: hc.Terminal{
 					Address:    "kr/t9",
 					Cwd:        "/srv/api",
 					State:      "live",
 					Template:   &tpl,
 					Argv:       []string{"claude", "please resume the deployment audit"},
-					Foreground: &Foreground{PID: 5501, Name: "node", Cwd: "/srv/api"},
+					Foreground: &hc.Foreground{PID: 5501, Name: "node", Cwd: "/srv/api"},
 				},
 			},
 		},
@@ -206,15 +207,15 @@ func TestReviewFixRelayedClaudeHomeFallbackAndPromptResumeGuard(t *testing.T) {
 			"kr::" + expectedPath:                  {`{"type":"user","uuid":"u1","message":{"role":"user","content":"audit"}}`},
 		},
 	}
-	fb.execHandler = func(_ string, p ExecParams) (ExecResult, error) {
+	fb.execHandler = func(_ string, p hc.ExecParams) (hc.ExecResult, error) {
 		code := int32(0)
 		if p.On == "kr" && strings.Contains(p.Line, "$HOME") && p.Env["HC_SID"] == "" {
-			return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte("/root"))}, nil
+			return hc.ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte("/root"))}, nil
 		}
 		if p.Env["HC_SID"] == "the" {
 			t.Fatalf("false-positive session ID 'the' extracted from prompt 'please resume the...'!")
 		}
-		return ExecResult{Code: &code}, nil
+		return hc.ExecResult{Code: &code}, nil
 	}
 
 	res, err := resolver.Resolve(ctx, relayedClaudeKey, fb.terms[relayedClaudeKey].Terminal, fb)
@@ -243,12 +244,12 @@ func TestReviewFixLargeBurstTailFileTruncationAndStableIDsOnLoadOlder(t *testing
 		terms: map[TermKey]AggregatedTerminal{
 			key: {
 				Key: key,
-				Terminal: Terminal{
+				Terminal: hc.Terminal{
 					Address:    "t9",
 					Cwd:        "/app",
 					State:      "live",
-					Foreground: &Foreground{PID: 88, Cwd: "/app", Argv: []string{"claude"}},
-					Status:     &Status{App: "claude-code", State: "working"},
+					Foreground: &hc.Foreground{PID: 88, Cwd: "/app", Argv: []string{"claude"}},
+					Status:     &hc.Status{App: "claude-code", State: "working"},
 				},
 			},
 		},
@@ -320,20 +321,20 @@ func TestDogfoodFixEmptyStateTransitionsOutOfLoadingWhenZeroItems(t *testing.T) 
 			terms: map[TermKey]AggregatedTerminal{
 				shellKey: {
 					Key: shellKey,
-					Terminal: Terminal{
+					Terminal: hc.Terminal{
 						Address:    "t1",
 						Cwd:        "/app",
 						State:      "live",
-						Foreground: &Foreground{PID: 99, Name: "agy", Cwd: "/app", Argv: []string{"agy"}},
-						Status:     &Status{App: "antigravity", State: "working"},
+						Foreground: &hc.Foreground{PID: 99, Name: "agy", Cwd: "/app", Argv: []string{"agy"}},
+						Status:     &hc.Status{App: "antigravity", State: "working"},
 					},
 				},
 			},
 		}
-		fb.execHandler = func(_ string, _ ExecParams) (ExecResult, error) {
+		fb.execHandler = func(_ string, _ hc.ExecParams) (hc.ExecResult, error) {
 			<-blockCh
 			code := int32(0)
-			return ExecResult{Code: &code}, nil
+			return hc.ExecResult{Code: &code}, nil
 		}
 		a.SetTranscriptBackend(fb)
 		node, ctrl := rootWithController(cx, a)
@@ -375,12 +376,12 @@ func TestDogfoodFixRelayTimeoutPreservesResolvedPathAndUsesFastFirstPaint(t *tes
 			key: {
 				Key:     key,
 				Relayed: true,
-				Terminal: Terminal{
+				Terminal: hc.Terminal{
 					Address:    "mac-mini/t19",
 					Cwd:        "/Users/dev",
 					State:      "live",
-					Foreground: &Foreground{PID: 72025, Name: "agy", Cwd: "/workspace/herdr-nsgo", Argv: []string{"agy"}},
-					Status:     &Status{App: "antigravity", State: "working"},
+					Foreground: &hc.Foreground{PID: 72025, Name: "agy", Cwd: "/workspace/herdr-nsgo", Argv: []string{"agy"}},
+					Status:     &hc.Status{App: "antigravity", State: "working"},
 				},
 			},
 		},
@@ -388,13 +389,13 @@ func TestDogfoodFixRelayTimeoutPreservesResolvedPathAndUsesFastFirstPaint(t *tes
 			"mac-mini::" + agyPath: lines,
 		},
 	}
-	fb.execHandler = func(_ string, p ExecParams) (ExecResult, error) {
+	fb.execHandler = func(_ string, p hc.ExecParams) (hc.ExecResult, error) {
 		code := int32(0)
 		if p.On == "mac-mini" {
 			// The agent process has this conversation open (lsof), so the script names it.
-			return ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte("S\t" + agyPath + "\n"))}, nil
+			return hc.ExecResult{Code: &code, Stdout: base64.StdEncoding.EncodeToString([]byte("S\t" + agyPath + "\n"))}, nil
 		}
-		return ExecResult{Code: &code}, nil
+		return hc.ExecResult{Code: &code}, nil
 	}
 
 	// Wrap fb to fail the multi-line window read once with DeadlineExceeded (simulating slow 5G DERP hop).
@@ -428,7 +429,7 @@ type flakyWindowBackend struct {
 	failOnce *bool
 }
 
-func (f *flakyWindowBackend) FileRead(ctx context.Context, instanceID string, p FileReadParams) (FileReadResult, error) {
+func (f *flakyWindowBackend) FileRead(ctx context.Context, instanceID string, p hc.FileReadParams) (hc.FileReadResult, error) {
 	f.mu.Lock()
 	shouldFail := p.Limit > 1 && f.failOnce != nil && *f.failOnce
 	if shouldFail {
@@ -436,7 +437,7 @@ func (f *flakyWindowBackend) FileRead(ctx context.Context, instanceID string, p 
 	}
 	f.mu.Unlock()
 	if shouldFail {
-		return FileReadResult{}, context.DeadlineExceeded
+		return hc.FileReadResult{}, context.DeadlineExceeded
 	}
 	return f.TranscriptBackend.FileRead(ctx, instanceID, p)
 }
@@ -464,13 +465,13 @@ func TestDogfoodFixAntigravityResolverSkipsSubagentsAndMatchesLateCwd(t *testing
 	})
 
 	key := TermKey{InstanceID: "mac", Addr: "t19"}
-	term := Terminal{
+	term := hc.Terminal{
 		Address:    "t19",
 		Cwd:        tmpHome,
 		State:      "live",
 		CreatedMS:  uint64(time.Now().Add(-time.Minute).UnixMilli()),
-		Foreground: &Foreground{PID: 999999, Name: "agy", Cwd: "/Volumes/ExternalSSD/workspace/herdr-nsgo", Argv: []string{"agy"}},
-		Status:     &Status{App: "antigravity", State: "working"},
+		Foreground: &hc.Foreground{PID: 999999, Name: "agy", Cwd: "/Volumes/ExternalSSD/workspace/herdr-nsgo", Argv: []string{"agy"}},
+		Status:     &hc.Status{App: "antigravity", State: "working"},
 	}
 	shellBackend := &localShellExecBackend{home: tmpHome, term: term}
 	resolver := NewTranscriptResolver()
@@ -493,16 +494,16 @@ func TestDogfoodFixSSHRemoteCommandFindsLocalBinHC(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cmd := exec.Command("sh", "-c", sshConnectCommand())
+	cmd := exec.Command("sh", "-c", hc.SSHConnectCommand())
 	cmd.Env = []string{
 		"HOME=" + tmpHome,
 		"PATH=/usr/bin:/bin",
 	}
 	raw, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("sshConnectCommand failed under minimal macOS sshd PATH: %v (%s)", err, string(raw))
+		t.Fatalf("SSHConnectCommand failed under minimal macOS sshd PATH: %v (%s)", err, string(raw))
 	}
-	out, _ := io.ReadAll(newLinkReader(bytes.NewReader(raw)))
+	out, _ := io.ReadAll(hc.NewLinkReader(bytes.NewReader(raw)))
 	if !strings.Contains(string(out), "FAKE_HC_ARGS=connect") {
 		t.Fatalf("expected ~/.local/bin/hc connect invoked, got %q", string(out))
 	}
@@ -522,25 +523,25 @@ func writeTestLines(t *testing.T, path string, lines []string) {
 
 type localShellExecBackend struct {
 	home string
-	term Terminal
+	term hc.Terminal
 }
 
 func (l *localShellExecBackend) FindTerminal(key TermKey) (AggregatedTerminal, bool) {
 	return AggregatedTerminal{Key: key, Terminal: l.term}, true
 }
 
-func (l *localShellExecBackend) FileRead(_ context.Context, _ string, p FileReadParams) (FileReadResult, error) {
+func (l *localShellExecBackend) FileRead(_ context.Context, _ string, p hc.FileReadParams) (hc.FileReadResult, error) {
 	raw, err := os.ReadFile(p.Path)
 	if err != nil {
-		e := &RPCError{Message: "not_found"}
+		e := &hc.RPCError{Message: "not_found"}
 		e.Data.Kind = "not_found"
-		return FileReadResult{}, e
+		return hc.FileReadResult{}, e
 	}
 	lines := splitJSONLLines(string(raw))
-	return FileReadResult{Text: string(raw), First: 1, Last: len(lines), Lines: len(lines)}, nil
+	return hc.FileReadResult{Text: string(raw), First: 1, Last: len(lines), Lines: len(lines)}, nil
 }
 
-func (l *localShellExecBackend) MachineExec(ctx context.Context, _ string, p ExecParams) (ExecResult, error) {
+func (l *localShellExecBackend) MachineExec(ctx context.Context, _ string, p hc.ExecParams) (hc.ExecResult, error) {
 	cmd := exec.CommandContext(ctx, "sh", "-c", p.Line)
 	env := append(os.Environ(), "HOME="+l.home)
 	for k, v := range p.Env {
@@ -549,14 +550,14 @@ func (l *localShellExecBackend) MachineExec(ctx context.Context, _ string, p Exe
 	cmd.Env = env
 	out, _ := cmd.Output()
 	code := int32(0)
-	return ExecResult{
+	return hc.ExecResult{
 		Code:   &code,
 		Stdout: base64.StdEncoding.EncodeToString(out),
 	}, nil
 }
 
-func (l *localShellExecBackend) ReadTerminal(_ context.Context, _ TermKey, _ int) (ReadResult, error) {
-	return ReadResult{}, nil
+func (l *localShellExecBackend) ReadTerminal(_ context.Context, _ TermKey, _ int) (hc.ReadResult, error) {
+	return hc.ReadResult{}, nil
 }
 
 // Dogfood Fix 5: Antigravity compact JSON-string / truncated args extract clean basenames without quotes,

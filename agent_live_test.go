@@ -17,28 +17,30 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // Every test gets its own hc terminal. Keep the control connection separate
 // from the one a reconnect test drops, so cleanup works even on failure.
-func localTestClient(t *testing.T, ctx context.Context) *Client {
+func localTestClient(t *testing.T, ctx context.Context) *hc.Client {
 	t.Helper()
-	rw, err := dialLocal()
+	rw, err := hc.DialLocal()
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := NewClient(rw)
+	c := hc.NewClient(rw)
 	t.Cleanup(func() { c.Close() })
 	if _, err = c.HelloFramed(ctx); err != nil {
 		t.Fatal(err)
 	}
 	return c
 }
-func isolatedEditor(t *testing.T, ctx context.Context, dir string, argv ...string) (*Client, string) {
+func isolatedEditor(t *testing.T, ctx context.Context, dir string, argv ...string) (*hc.Client, string) {
 	t.Helper()
 	c := localTestClient(t, ctx)
 	args := []string{"/usr/bin/env", "PATH=" + os.Getenv("PATH"), "HOME=" + dir}
-	term, err := c.Run(ctx, RunParams{Argv: append(args, argv...), Cwd: dir, NoNotify: true, Size: &InitialSize{Cols: 110, Rows: 35}})
+	term, err := c.Run(ctx, hc.RunParams{Argv: append(args, argv...), Cwd: dir, NoNotify: true, Size: &hc.InitialSize{Cols: 110, Rows: 35}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +55,7 @@ func isolatedEditor(t *testing.T, ctx context.Context, dir string, argv ...strin
 	return c, term.Address
 }
 
-func uploadTestPhotos(t *testing.T, ctx context.Context, c *Client, addr string, pair bool) []string {
+func uploadTestPhotos(t *testing.T, ctx context.Context, c *hc.Client, addr string, pair bool) []string {
 	t.Helper()
 	colors := []color.RGBA{{224, 16, 32, 255}}
 	if pair {
@@ -156,7 +158,7 @@ trust_level = "trusted"
 	}
 	paths := uploadTestPhotos(t, ctx, c, addr, allow)
 	const prompt = "核对附件-731"
-	native, err := c.submitChatImages(ctx, addr, paths, prompt, "codex", chatNormal)
+	native, err := submitChatImages(ctx, c, addr, paths, prompt, "codex", chatNormal)
 	if err != nil || !native {
 		t.Fatalf("attachment %t %v\n%s", native, err, screen())
 	}

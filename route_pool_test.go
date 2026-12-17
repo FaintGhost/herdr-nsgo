@@ -9,15 +9,17 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 func routeSnaps() []InstanceSnapshot {
 	return []InstanceSnapshot{
 		{InstanceID: "mac", InstanceName: "mac", CoreID: "core-mac", Online: true,
-			Machines:  []MachineView{{Name: "kr", ID: "core-kr"}},
-			Terminals: []Terminal{{Address: "t1", Name: "local", State: "idle"}, {Address: "kr/t7", Name: "wms", State: "idle"}}},
+			Machines:  []hc.MachineView{{Name: "kr", ID: "core-kr"}},
+			Terminals: []hc.Terminal{{Address: "t1", Name: "local", State: "idle"}, {Address: "kr/t7", Name: "wms", State: "idle"}}},
 		{InstanceID: "kr", InstanceName: "kr", CoreID: "core-kr", Online: true,
-			Terminals: []Terminal{{Address: "t7", Name: "wms", State: "idle"}}},
+			Terminals: []hc.Terminal{{Address: "t7", Name: "wms", State: "idle"}}},
 	}
 }
 
@@ -54,25 +56,25 @@ func TestPoolProbesRoutesAndPicksFaster(t *testing.T) {
 	directDelay := 80 * time.Millisecond
 	var connsMu sync.Mutex
 	conns := map[string]net.Conn{}
-	dialer := func(_ context.Context, h Host) (io.ReadWriteCloser, error) {
+	dialer := func(_ context.Context, h hc.Host) (io.ReadWriteCloser, error) {
 		cli, srv := net.Pipe()
 		connsMu.Lock()
 		conns[h.ID] = cli
 		connsMu.Unlock()
 		core := "core-" + h.ID
-		fakeFramedServerAs(t, srv, core, func(method string, params json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
+		hc.FakeFramedServerAs(t, srv, core, func(method string, params json.RawMessage, _ func(uint32, hc.FrameKind, []byte)) (any, error) {
 			switch method {
 			case "events.subscribe":
 				ch := uint32(1)
 				if h.ID == "mac" {
-					return SubscribeResult{Channel: &ch, Seq: 1, Terminals: []Terminal{{Address: "kr/t7", Name: "wms", State: "idle"}}}, nil
+					return hc.SubscribeResult{Channel: &ch, Seq: 1, Terminals: []hc.Terminal{{Address: "kr/t7", Name: "wms", State: "idle"}}}, nil
 				}
-				return SubscribeResult{Channel: &ch, Seq: 1, Terminals: []Terminal{{Address: "t7", Name: "wms", State: "idle"}}}, nil
+				return hc.SubscribeResult{Channel: &ch, Seq: 1, Terminals: []hc.Terminal{{Address: "t7", Name: "wms", State: "idle"}}}, nil
 			case "machine.list":
 				if h.ID == "mac" {
-					return MachineListResult{Machines: []MachineView{{Name: "kr", ID: "core-kr", State: "connected"}}}, nil
+					return hc.MachineListResult{Machines: []hc.MachineView{{Name: "kr", ID: "core-kr", State: "connected"}}}, nil
 				}
-				return MachineListResult{}, nil
+				return hc.MachineListResult{}, nil
 			case "server.status":
 				if h.ID == "kr" {
 					time.Sleep(directDelay)
@@ -80,7 +82,7 @@ func TestPoolProbesRoutesAndPicksFaster(t *testing.T) {
 				return map[string]any{}, nil
 			case "machine.exec":
 				code := int32(0)
-				return ExecResult{Code: &code, MS: 1}, nil
+				return hc.ExecResult{Code: &code, MS: 1}, nil
 			}
 			return map[string]any{}, nil
 		}, nil)
@@ -89,7 +91,7 @@ func TestPoolProbesRoutesAndPicksFaster(t *testing.T) {
 	pool := NewCorePool(dialer, func() {})
 	pool.probeLoopOff = true
 	defer pool.Close()
-	pool.SetHosts([]Host{{ID: "mac", Label: "mac", Target: "mac:22"}, {ID: "kr", Label: "kr", Target: "kr:22"}})
+	pool.SetHosts([]hc.Host{{ID: "mac", Label: "mac", Target: "mac:22"}, {ID: "kr", Label: "kr", Target: "kr:22"}})
 	waitFor(t, func() bool {
 		n := 0
 		for _, s := range pool.Snapshots() {
@@ -119,15 +121,15 @@ func TestPoolProbesRoutesAndPicksFaster(t *testing.T) {
 
 // A machine turned off for now is gone from the phone: no other machine relays it either.
 func TestPausedMachineNotRelayed(t *testing.T) {
-	dialer := func(_ context.Context, h Host) (io.ReadWriteCloser, error) {
+	dialer := func(_ context.Context, h hc.Host) (io.ReadWriteCloser, error) {
 		cli, srv := net.Pipe()
-		fakeFramedServerAs(t, srv, "core-"+h.ID, func(method string, _ json.RawMessage, _ func(uint32, FrameKind, []byte)) (any, error) {
+		hc.FakeFramedServerAs(t, srv, "core-"+h.ID, func(method string, _ json.RawMessage, _ func(uint32, hc.FrameKind, []byte)) (any, error) {
 			switch method {
 			case "events.subscribe":
 				ch := uint32(1)
-				return SubscribeResult{Channel: &ch, Seq: 1, Terminals: []Terminal{{Address: "t1", Name: "own", State: "idle"}, {Address: "mac-mini/t44", Name: "gemini", State: "idle"}}}, nil
+				return hc.SubscribeResult{Channel: &ch, Seq: 1, Terminals: []hc.Terminal{{Address: "t1", Name: "own", State: "idle"}, {Address: "mac-mini/t44", Name: "gemini", State: "idle"}}}, nil
 			case "machine.list":
-				return MachineListResult{Machines: []MachineView{{Name: "mac-mini", ID: "core-mac", State: "connected"}}}, nil
+				return hc.MachineListResult{Machines: []hc.MachineView{{Name: "mac-mini", ID: "core-mac", State: "connected"}}}, nil
 			}
 			return map[string]any{}, nil
 		}, nil)
@@ -137,7 +139,7 @@ func TestPausedMachineNotRelayed(t *testing.T) {
 	pool.probeLoopOff = true
 	defer pool.Close()
 	off := false
-	pool.SetHosts([]Host{{ID: "kr", Target: "kr:22"}, {ID: "mac", CoreID: "core-mac", Target: "mac:22", Enabled: &off}})
+	pool.SetHosts([]hc.Host{{ID: "kr", Target: "kr:22"}, {ID: "mac", CoreID: "core-mac", Target: "mac:22", Enabled: &off}})
 	waitFor(t, func() bool {
 		for _, s := range pool.Snapshots() {
 			if s.InstanceID == "kr" && s.Online {

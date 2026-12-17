@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -12,12 +13,12 @@ import (
 func coldStartSnaps() []InstanceSnapshot {
 	return []InstanceSnapshot{
 		{InstanceID: "mac", InstanceName: "macmini", CoreID: "core-mac", State: stateDialing,
-			Machines:  []MachineView{{Name: "kr", ID: "core-kr"}},
-			Terminals: []Terminal{{Address: "t1"}, {Address: "t2"}, {Address: "kr/t5"}, {Address: "kr/t6"}, {Address: "kr/t7"}}},
+			Machines:  []hc.MachineView{{Name: "kr", ID: "core-kr"}},
+			Terminals: []hc.Terminal{{Address: "t1"}, {Address: "t2"}, {Address: "kr/t5"}, {Address: "kr/t6"}, {Address: "kr/t7"}}},
 		{InstanceID: "kr", InstanceName: "kr", CoreID: "core-kr", State: stateDialing,
-			Terminals: []Terminal{{Address: "t5"}, {Address: "t6"}, {Address: "t7"}}},
+			Terminals: []hc.Terminal{{Address: "t5"}, {Address: "t6"}, {Address: "t7"}}},
 		{InstanceID: "box", InstanceName: "container", CoreID: "core-box", State: stateDialing,
-			Terminals: []Terminal{{Address: "t9"}}},
+			Terminals: []hc.Terminal{{Address: "t9"}}},
 	}
 }
 
@@ -51,7 +52,7 @@ func TestColdStartKeepsSessionsOfMachinesStillConnecting(t *testing.T) {
 func TestColdStartCacheEndsWhenNoMachineIsConnecting(t *testing.T) {
 	cached := coldStartSnaps()
 	live := []InstanceSnapshot{
-		{InstanceID: "mac", InstanceName: "macmini", CoreID: "core-mac", State: stateOnline, Online: true, Terminals: []Terminal{{Address: "t1"}}},
+		{InstanceID: "mac", InstanceName: "macmini", CoreID: "core-mac", State: stateOnline, Online: true, Terminals: []hc.Terminal{{Address: "t1"}}},
 		{InstanceID: "kr", InstanceName: "kr", State: stateDialing},
 		{InstanceID: "box", InstanceName: "container", State: stateFailed, Problem: "ssh: handshake failed"},
 	}
@@ -72,14 +73,14 @@ func TestColdStartCacheEndsWhenNoMachineIsConnecting(t *testing.T) {
 func TestRouteSwitchKeepsTheSessionRow(t *testing.T) {
 	relayed := []InstanceSnapshot{
 		{InstanceID: "mac", InstanceName: "macmini", CoreID: "core-mac", State: stateOnline, Online: true,
-			Machines:  []MachineView{{Name: "kr", ID: "core-kr"}},
-			Terminals: []Terminal{{Address: "t1", Name: "local", State: "idle"}, {Address: "kr/t5", Name: "remote", State: "idle"}}},
+			Machines:  []hc.MachineView{{Name: "kr", ID: "core-kr"}},
+			Terminals: []hc.Terminal{{Address: "t1", Name: "local", State: "idle"}, {Address: "kr/t5", Name: "remote", State: "idle"}}},
 		{InstanceID: "kr", InstanceName: "kr", State: stateDialing},
 	}
 	direct := []InstanceSnapshot{
 		relayed[0],
 		{InstanceID: "kr", InstanceName: "kr", CoreID: "core-kr", State: stateOnline, Online: true,
-			Terminals: []Terminal{{Address: "t5", Name: "remote", State: "idle"}}},
+			Terminals: []hc.Terminal{{Address: "t5", Name: "remote", State: "idle"}}},
 	}
 	var a *App
 	h := nsgotest.Start(t, func(cx *core.Scope) core.Node {

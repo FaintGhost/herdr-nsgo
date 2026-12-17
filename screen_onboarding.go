@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
@@ -142,7 +143,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 										Style: core.Style{Gap: Tokens.Space2},
 										Children: []core.Node{
 											ActionButton(cx, a, "onboarding-manual-btn", tr().HomeOnbAddSSH(), ActionPrimary, func() {
-												u.editingHost.Set(Host{UseLocalKey: true})
+												u.editingHost.Set(hc.Host{UseLocalKey: true})
 												u.showAddInstance.Set(true)
 											}),
 										},
@@ -186,7 +187,7 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 													Children: []core.Node{
 														core.Text{
 															ContentFunc: func() string {
-																return AuthorizedKeysCommand(a.localPubKey.Get())
+																return hc.AuthorizedKeysCommand(a.localPubKey.Get())
 															},
 															StyleFunc: func() core.Style {
 																pal := a.paletteOf(cx)
@@ -200,11 +201,11 @@ func (u *uiController) onboardingScreen(cx *core.Scope) core.Node {
 													},
 												},
 												ActionButton(cx, a, "onboarding-copy-key-btn", tr().HomeOnbCopyKeyCmd(), ActionSecondary, func() {
-													cmd := AuthorizedKeysCommand(a.localPubKey.Get())
+													cmd := hc.AuthorizedKeysCommand(a.localPubKey.Get())
 													if cx != nil {
 														cx.SetClipboard(cmd)
 													}
-													a.notifyToast(tr().HomeOnbCopiedToast())
+													a.notifyToastWithKind(tr().HomeOnbCopiedToast(), toastSuccess)
 												}),
 											},
 										},

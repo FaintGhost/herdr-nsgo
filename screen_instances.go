@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 )
@@ -16,7 +17,7 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 
 	headerRight := []core.Node{
 		IconTap(cx, a, "instances-add-btn", tr().HomeInstAddManual(), iconPlus, func() {
-			u.editingHost.Set(Host{UseLocalKey: true})
+			u.editingHost.Set(hc.Host{UseLocalKey: true})
 			u.showAddInstance.Set(true)
 		}),
 	}
@@ -66,7 +67,7 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 										tr().HomeInstEmptyTitle(),
 										tr().HomeInstEmptyBody(),
 										"instances-empty-add", tr().HomeInstEmptyAdd(), func() {
-											u.editingHost.Set(Host{UseLocalKey: true})
+											u.editingHost.Set(hc.Host{UseLocalKey: true})
 											u.showAddInstance.Set(true)
 										},
 									)
@@ -81,8 +82,8 @@ func (u *uiController) instancesScreen(cx *core.Scope, wide bool) core.Node {
 							),
 							core.Each(
 								a.pausedHosts.Get,
-								func(h Host) string { return h.EffectiveID() },
-								func(cx *core.Scope, item func() Host, _ func() int) core.Node {
+								func(h hc.Host) string { return h.EffectiveID() },
+								func(cx *core.Scope, item func() hc.Host, _ func() int) core.Node {
 									return u.pausedHostCard(cx, item())
 								},
 							),
@@ -369,6 +370,28 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 						}
 					},
 				},
+				// A first connection waiting on its host key: the fingerprint and the way to confirm it.
+				core.Show{
+					When: func() bool { return itemFn().AskKey.Fingerprint != "" },
+					Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							Style: core.Style{Gap: Tokens.Space1, AlignItems: core.AlignStart},
+							Children: []core.Node{
+								core.Text{
+									TestID:      "inst-hostkey-fp-" + id,
+									ContentFunc: func() string { return itemFn().AskKey.Fingerprint },
+									StyleFunc: func() core.Style {
+										pal := a.paletteOf(cx)
+										return core.Style{Color: pal.Text, FontSize: Tokens.FontMonoMeta, FontFamily: core.FontMonospace}
+									},
+								},
+								quietAction("inst-hostkey-confirm-"+id, tr().HomeHostKeyConfirm(), iconShield, false, func() {
+									a.askHostKey(itemFn())
+								}),
+							},
+						}
+					},
+				},
 				// Error problem banner if present
 				core.Show{
 					When: func() bool { return itemFn().Problem != "" },
@@ -415,7 +438,7 @@ func (u *uiController) instanceCard(cx *core.Scope, itemFn func() InstanceSnapsh
 						}),
 						quietAction("inst-edit-"+id, tr().CommonEdit(), iconPencil, false, func() {
 							cur := itemFn()
-							h := Host{ID: cur.InstanceID, Label: cur.InstanceName, Target: cur.Target, User: cur.User, UseLocalKey: true}
+							h := hc.Host{ID: cur.InstanceID, Label: cur.InstanceName, Target: cur.Target, User: cur.User, UseLocalKey: true}
 							for _, saved := range a.Hosts() {
 								if saved.EffectiveID() == cur.InstanceID {
 									h = saved
@@ -474,8 +497,8 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 	}
 	testingConn := core.NewSignal(cx, false)
 
-	buildHost := func() Host {
-		h := Host{
+	buildHost := func() hc.Host {
+		h := hc.Host{
 			ID:          initial.ID,
 			CoreID:      initial.CoreID,
 			Label:       strings.TrimSpace(label.Get()),
@@ -503,7 +526,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 			defer cancel()
-			hello, ms, err := a.TestConnection(ctx, h)
+			hello, ms, seen, err := a.TestConnectionKey(ctx, h)
 			a.post(func() {
 				testingConn.Set(false)
 				if err != nil {
@@ -515,7 +538,20 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 				if name == "" {
 					name = h.Target
 				}
-				setStatus(tr().HomeFormSuccess(int(ms), name, hello.Version), 1)
+				status := tr().HomeFormSuccess(int(ms), name, hello.Version)
+				if seen.Fingerprint != "" {
+					// Show the key that answered, and pin the host to it, so what gets saved is the
+					// machine this test reached and the user can compare it with the host's own.
+					if seen.Known {
+						status += "\n" + tr().HomeFormHostKeyKnown(seen.Fingerprint)
+					} else {
+						status += "\n" + tr().HomeFormHostKeyNew(seen.Fingerprint, hostKeyFile(seen.KeyType))
+					}
+					if strings.TrimSpace(pinnedFP.Get()) == "" {
+						pinnedFP.Set(seen.Fingerprint)
+					}
+				}
+				setStatus(status, 1)
 			})
 		}()
 	}
@@ -688,7 +724,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 							}
 							a.SaveHost(h)
 							u.showAddInstance.Set(false)
-							a.notifyToast(tr().HomeFormSavedToast(h.Label))
+							a.notifyToastWithKind(tr().HomeFormSavedToast(h.Label), toastSuccess)
 						}),
 					},
 				},
@@ -698,7 +734,7 @@ func (u *uiController) addInstanceModal(cx *core.Scope) core.Node {
 }
 
 // pausedHostCard is a machine turned off for now: its name, where it is, and the switch back on.
-func (u *uiController) pausedHostCard(cx *core.Scope, h Host) core.Node {
+func (u *uiController) pausedHostCard(cx *core.Scope, h hc.Host) core.Node {
 	a := u.app
 	id := h.EffectiveID()
 	where := h.Target
@@ -742,7 +778,7 @@ func (u *uiController) suggestionRow(cx *core.Scope, sg func() Suggestion) core.
 				a.post(func() {
 					looking.Set(false)
 					if err != nil {
-						a.notifyToast(err.Error())
+						a.notifyToastWithKind(err.Error(), toastError)
 						return
 					}
 					u.editingHost.Set(h)
@@ -754,7 +790,7 @@ func (u *uiController) suggestionRow(cx *core.Scope, sg func() Suggestion) core.
 
 // isSavedHost reports whether the form opened on a machine that is already saved, so its title can say
 // whether it adds one or edits one.
-func isSavedHost(saved []Host, h Host) bool {
+func isSavedHost(saved []hc.Host, h hc.Host) bool {
 	if h.Target == "" {
 		return false
 	}

@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/herdr/herdr-nsgo/hc"
 )
 
 // TestChatOpenMeetsTargetWeakLinkA holds the design's target on the A cross-border
@@ -103,9 +105,9 @@ type failWideReads struct {
 	fail atomic.Bool
 }
 
-func (b *failWideReads) FileRead(ctx context.Context, id string, p FileReadParams) (FileReadResult, error) {
+func (b *failWideReads) FileRead(ctx context.Context, id string, p hc.FileReadParams) (hc.FileReadResult, error) {
 	if b.fail.Load() && p.Limit > 72 {
-		return FileReadResult{}, errors.New("connection lost: link closed")
+		return hc.FileReadResult{}, errors.New("connection lost: link closed")
 	}
 	return b.fakeTranscriptBackend.FileRead(ctx, id, p)
 }
@@ -179,7 +181,7 @@ type slowBackend struct {
 	delay time.Duration
 }
 
-func (b *slowBackend) FileRead(ctx context.Context, id string, p FileReadParams) (FileReadResult, error) {
+func (b *slowBackend) FileRead(ctx context.Context, id string, p hc.FileReadParams) (hc.FileReadResult, error) {
 	time.Sleep(b.delay)
 	return b.fakeTranscriptBackend.FileRead(ctx, id, p)
 }
@@ -249,12 +251,12 @@ type holdWideReads struct {
 	release chan struct{}
 }
 
-func (b *holdWideReads) FileRead(ctx context.Context, id string, p FileReadParams) (FileReadResult, error) {
+func (b *holdWideReads) FileRead(ctx context.Context, id string, p hc.FileReadParams) (hc.FileReadResult, error) {
 	if p.Path == b.path && p.Limit > chatInitialTailLines {
 		select {
 		case <-b.release:
 		case <-ctx.Done():
-			return FileReadResult{}, ctx.Err()
+			return hc.FileReadResult{}, ctx.Err()
 		}
 	}
 	return b.fakeTranscriptBackend.FileRead(ctx, id, p)

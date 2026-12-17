@@ -19,6 +19,8 @@ launch_screen:
 
 android:
   loopback_cleartext: true
+  # The foreground service behind 设置 > 通知 > 后台保持连接 (keep_alive.go).
+  data_sync: true
   permissions: [CAMERA, RECORD_AUDIO, POST_NOTIFICATIONS]
 
 apple:

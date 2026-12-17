@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -237,7 +238,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		return qb.String()
 	}
 
-	modeFor := func(kind string, term Terminal) chatSubmitMode {
+	modeFor := func(kind string, term hc.Terminal) chatSubmitMode {
 		// Wait/Steer queue semantics only apply while the Agent is actively busy ("working").
 		// When the Agent is idle or done, send normally without showing "等待中" / "插队".
 		if term.StateWord() != "working" {
@@ -294,7 +295,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		}
 		if isChatMode() && a.chatSendInFlight(k) {
 			// The previous message is still on its way: keep this draft rather than race it in.
-			a.notifyToast(errChatSendInFlight.Error())
+			a.notifyToastWithKind(errChatSendInFlight.Error(), toastWarn)
 			return
 		}
 		if isChatMode() && len(a.chatImages.Get()[k].files) > 0 {
@@ -362,7 +363,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 		// Several lines would each run as a command: ask for a second press first.
 		if !vtSendGuard.allow(text, time.Now().UnixMilli()) {
 			playSelectionHaptic(cx)
-			a.notifyToast(vtSendGuard.notice(text))
+			a.notifyToastWithKind(vtSendGuard.notice(text), toastWarn)
 			return
 		}
 		st := curST()
@@ -401,7 +402,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				if ctrlArmed.Get() && now.Sub(lastCtrlTap) < 480*time.Millisecond {
 					ctrlLocked.Set(true)
 					ctrlArmed.Set(false)
-					a.notifyToast(tr().SessionCtrlLocked())
+					a.notifyToastWithKind(tr().SessionCtrlLocked(), toastInfo)
 					return
 				}
 				ctrlArmed.Set(!ctrlArmed.Get())
@@ -426,9 +427,9 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 					return
 				}
 				if st.ToggleRightClickArmed() {
-					a.notifyToast(tr().SessionRightClickArmed())
+					a.notifyToastWithKind(tr().SessionRightClickArmed(), toastSuccess)
 				} else {
-					a.notifyToast(tr().SessionRightClickDisarmed())
+					a.notifyToastWithKind(tr().SessionRightClickDisarmed(), toastSuccess)
 				}
 			},
 		},
@@ -472,7 +473,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			core.View{
 				Style: core.Style{FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, Gap: Tokens.Space1},
 				Children: []core.Node{
-					HarnessBrandIcon(cx, a, func() Terminal { return curTerm().Terminal }, "", 15),
+					HarnessBrandIcon(cx, a, func() hc.Terminal { return curTerm().Terminal }, "", 15),
 					core.View{
 						Style: core.Style{
 							FlexShrink:     core.NoShrink,
@@ -1009,7 +1010,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							OnPress: func(core.PressEvent) {
 								playSelectionHaptic(cx)
 								if lbl := usage().DetailLabel(); lbl != "" {
-									a.notifyToast(lbl)
+									a.notifyToastWithKind(lbl, toastInfo)
 								}
 							},
 							StyleFunc: chipStyle,
@@ -1259,7 +1260,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 										func(targetKey TermKey) { u.openSession(cx, targetKey) },
 										func(replyText string) {
 											quotedText.Set(replyText)
-											a.notifyToast(tr().SessionQuotedToComposer())
+											a.notifyToastWithKind(tr().SessionQuotedToComposer(), toastSuccess)
 										}, composerInset.Get,
 									)
 								},
@@ -1353,9 +1354,9 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 										nextObserve := !st.Observe()
 										st.SetObserve(nextObserve, a.vtFontSize.Get())
 										if nextObserve {
-											a.notifyToast(tr().SessionSwitchedToObserve())
+											a.notifyToastWithKind(tr().SessionSwitchedToObserve(), toastSuccess)
 										} else {
-											a.notifyToast(tr().SessionFittedToWindow())
+											a.notifyToastWithKind(tr().SessionFittedToWindow(), toastSuccess)
 										}
 									}),
 								},
@@ -1451,7 +1452,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									StyleFunc: func() core.Style {
 										return core.Style{Width: core.Pct(100), MaxWidth: core.Pt(Tokens.ChatMaxWidth), CornerRadius: Tokens.RadiusCard, Borders: core.All(1), BorderColor: a.paletteOf(cx).Border}
 									},
-									Children: []core.Node{sessionEndedBar(cx, a, func() Terminal { return curTerm().Terminal }, func() {
+									Children: []core.Node{sessionEndedBar(cx, a, func() hc.Terminal { return curTerm().Terminal }, func() {
 										a.RemoveTerminal(curKey())
 										u.closeSession()
 									})},
@@ -1599,15 +1600,15 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				Children: []core.Node{
 					// A finished terminal takes no input: say so where the keys were, with the way out.
 					core.Show{When: func() bool { return curTerm().Terminal.Finished() }, Then: func(cx *core.Scope) core.Node {
-						return sessionEndedBar(cx, a, func() Terminal { return curTerm().Terminal }, func() {
+						return sessionEndedBar(cx, a, func() hc.Terminal { return curTerm().Terminal }, func() {
 							a.RemoveTerminal(curKey())
 							u.closeSession()
 						})
 					}},
 					core.Show{When: func() bool {
-						return !curTerm().Terminal.Finished() && supportedMux(curTerm().Terminal.Labels[muxKindLabel])
+						return !curTerm().Terminal.Finished() && hc.SupportedMux(curTerm().Terminal.Labels[hc.MuxKindLabel])
 					}, Then: func(cx *core.Scope) core.Node {
-						return KeycapBar(cx, a, append([]KeycapItem{{TestID: "keycap-mux", LabelFunc: func() string { return curTerm().Terminal.Labels[muxKindLabel] }, OnPress: func() { muxKey.Set(curKey()) }}}, keycaps...))
+						return KeycapBar(cx, a, append([]KeycapItem{{TestID: "keycap-mux", LabelFunc: func() string { return curTerm().Terminal.Labels[hc.MuxKindLabel] }, OnPress: func() { muxKey.Set(curKey()) }}}, keycaps...))
 					}, Else: func(cx *core.Scope) core.Node {
 						return core.Show{When: func() bool { return !curTerm().Terminal.Finished() }, Then: func(cx *core.Scope) core.Node { return KeycapBar(cx, a, keycaps) }}
 					}},
@@ -1785,7 +1786,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							close()
 							cx.TakePhoto(core.PhotoOptions{MaxDimension: 2400}, func(f *core.PickedFile, err error) {
 								if err != nil {
-									a.notifyToast(tr().SessionCameraFailed(err.Error()))
+									a.notifyToastWithKind(tr().SessionCameraFailed(err.Error()), toastError)
 									return
 								}
 								if f != nil {
@@ -1798,11 +1799,11 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							close()
 							cx.ReadClipboardImage(func(im core.ClipboardImage, ok bool, err error) {
 								if err != nil {
-									a.notifyToast(err.Error())
+									a.notifyToastWithKind(err.Error(), toastError)
 									return
 								}
 								if !ok {
-									a.notifyToast(tr().SessionClipboardNoImage())
+									a.notifyToastWithKind(tr().SessionClipboardNoImage(), toastWarn)
 									return
 								}
 								a.attachChatImage(key, "clipboard.png", "image/png", im.PNG)
@@ -1813,7 +1814,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							close()
 							cx.PickFiles(core.PickFilesOptions{}, func(files []core.File, err error) {
 								if err != nil {
-									a.notifyToast(err.Error())
+									a.notifyToastWithKind(err.Error(), toastError)
 									return
 								}
 								if len(files) == 0 {
@@ -1824,7 +1825,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									data, err := readPickedAttachment(f)
 									a.post(func() {
 										if err != nil {
-											a.notifyToast(err.Error())
+											a.notifyToastWithKind(err.Error(), toastError)
 											return
 										}
 										a.attachChatImage(key, f.Name, f.MIME, data)
@@ -1844,7 +1845,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 				return dictationSheet(cx, a, curKey(), func() { showVoice.Set(TermKey{}) })
 			}},
 			core.Presence{When: func() bool { return muxKey.Get() != (TermKey{}) && muxKey.Get() == curKey() && !isChatMode() }, Then: func(cx *core.Scope) core.Node {
-				return muxControls(cx, a, curTerm().Terminal.Labels[muxKindLabel], curKey(), func() { muxKey.Set(TermKey{}) })
+				return muxControls(cx, a, curTerm().Terminal.Labels[hc.MuxKindLabel], curKey(), func() { muxKey.Set(TermKey{}) })
 			}},
 			// Snippets bottom sheet
 			core.Presence{
@@ -1889,16 +1890,16 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 													if sn.Binding {
 														seq, err := terminalBinding(sn.Text)
 														if err != nil {
-															a.notifyToast(err.Error())
+															a.notifyToastWithKind(err.Error(), toastError)
 															return
 														}
 														st := curST()
 														if st == nil || !st.Attached() {
-															a.notifyToast(tr().SessionTerminalNotAttached())
+															a.notifyToastWithKind(tr().SessionTerminalNotAttached(), toastError)
 															return
 														}
 														if err := st.SendInput(seq, a.vtFontSize.Get()); err != nil {
-															a.notifyToast(err.Error())
+															a.notifyToastWithKind(err.Error(), toastError)
 															return
 														}
 													} else {
@@ -1968,7 +1969,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							})}
 						},
 					})
-					if on, _ := SplitMachineAddr(curKey().Addr); on == "" {
+					if on, _ := hc.SplitMachineAddr(curKey().Addr); on == "" {
 						primaryRows = append(primaryRows,
 							InsetDivider(cx, a, 46),
 							SheetListRow(cx, a, "tool-preview", tr().SessionPreviewHostPage(), "", iconGlobe, false, true, func() { showTools.Set(false); previewKey.Set(curKey()) }),
@@ -1982,7 +1983,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 							if st := curST(); st != nil && cx != nil {
 								clean := StripHerdrScrollbar(st.Screen().PlainText())
 								cx.SetClipboard(clean)
-								a.notifyToast(tr().SessionCopiedScreenText())
+								a.notifyToastWithKind(tr().SessionCopiedScreenText(), toastSuccess)
 							}
 							showTools.Set(false)
 						}),
@@ -1998,12 +1999,12 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 								}
 								f := files[0]
 								if f.Path == "" {
-									a.notifyToast(tr().SessionFilePathUnreadable())
+									a.notifyToastWithKind(tr().SessionFilePathUnreadable(), toastError)
 									return
 								}
 								data, rerr := os.ReadFile(f.Path)
 								if rerr != nil {
-									a.notifyToast(tr().SessionReadFileFailed(rerr.Error()))
+									a.notifyToastWithKind(tr().SessionReadFileFailed(rerr.Error()), toastError)
 									return
 								}
 								a.UploadFileTo(curKey(), f.Name, data)
@@ -2073,7 +2074,7 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									}
 								} else if cx != nil {
 									cx.SetClipboard(link)
-									a.notifyToast(tr().SessionCopiedPath(link))
+									a.notifyToastWithKind(tr().SessionCopiedPath(link), toastSuccess)
 								}
 								showTools.Set(false)
 							}))
@@ -2179,7 +2180,7 @@ func newSendFlight(cx *core.Scope, flights *core.Signal[int]) *core.AnimatedStyl
 
 // sessionEndedBar stands where the keys and composer were once the terminal has finished: what
 // happened, and the one thing left to do with it.
-func sessionEndedBar(cx *core.Scope, a *App, term func() Terminal, onRemove func()) core.Node {
+func sessionEndedBar(cx *core.Scope, a *App, term func() hc.Terminal, onRemove func()) core.Node {
 	detail := func() string {
 		t := term()
 		switch {

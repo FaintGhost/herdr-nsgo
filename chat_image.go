@@ -10,9 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/herdr/herdr-nsgo/hc"
 	"github.com/nsgo-dev/nsgo/core"
 )
 
@@ -66,11 +68,11 @@ func readPickedAttachment(f core.File) ([]byte, error) {
 func (a *App) attachChatImage(key TermKey, name, mediaType string, data []byte) {
 	draft := a.chatImages.Get()[key]
 	if draft.sending {
-		a.notifyToast(tr().AgentAttachBusy())
+		a.notifyToastWithKind(tr().AgentAttachBusy(), toastWarn)
 		return
 	}
 	if len(data) == 0 || len(data) > maxAttachmentBytes {
-		a.notifyToast(tr().AgentAttachEmptyOrLarge())
+		a.notifyToastWithKind(tr().AgentAttachEmptyOrLarge(), toastError)
 		return
 	}
 	if name == "" {
@@ -101,7 +103,7 @@ func chatSendError(err error) string {
 }
 
 // Keep completed uploads on failure so a retry only transfers the missing files.
-func uploadChatFiles(client *Client, addr string, files []chatAttachment) error {
+func uploadChatFiles(client *hc.Client, addr string, files []chatAttachment) error {
 	for i := range files {
 		f := &files[i]
 		if f.remotePath != "" {
@@ -123,7 +125,7 @@ func uploadChatFiles(client *Client, addr string, files []chatAttachment) error 
 
 // Agents with numbered image markers can confirm each paste independently.
 // For other agents send every path with the caption in one message.
-func submitChatFiles(client *Client, addr, prompt, kind string, mode chatSubmitMode, files []chatAttachment) (string, int, error) {
+func submitChatFiles(client *hc.Client, addr, prompt, kind string, mode chatSubmitMode, files []chatAttachment) (string, int, error) {
 	var paths []string
 	var message strings.Builder
 	message.WriteString(strings.TrimSpace(prompt))
@@ -133,22 +135,24 @@ func submitChatFiles(client *Client, addr, prompt, kind string, mode chatSubmitM
 			paths = append(paths, f.remotePath)
 			continue
 		}
-		label := "附图文件"
-		if f.document {
-			label = "附件文件"
-		}
 		if message.Len() > 0 {
 			message.WriteString("\n\n")
 		}
-		fmt.Fprintf(&message, "请读取%s %q。", label, f.remotePath)
+		// The agent reads this line, and the person sees it in the conversation: it is written in
+		// their language, like everything else they send.
+		if f.document {
+			message.WriteString(tr().AgentReadAttachedFile(strconv.Quote(f.remotePath)))
+		} else {
+			message.WriteString(tr().AgentReadAttachedImage(strconv.Quote(f.remotePath)))
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	text := message.String()
 	if len(paths) == 0 {
-		return text, 0, client.submitChat(ctx, addr, text, kind, mode)
+		return text, 0, submitChat(ctx, client, addr, text, kind, mode)
 	}
-	native, err := client.submitChatImages(ctx, addr, paths, text, kind, mode)
+	native, err := submitChatImages(ctx, client, addr, paths, text, kind, mode)
 	if err != nil {
 		return "", 0, err
 	}
@@ -165,11 +169,11 @@ func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMod
 	}
 	client, addr, _ := a.ResolveTransport(key)
 	if client == nil {
-		a.notifyToast(tr().AgentOfflineDraftKept())
+		a.notifyToastWithKind(tr().AgentOfflineDraftKept(), toastWarn)
 		return
 	}
 	if !a.beginChatSending(key) {
-		a.notifyToast(errChatSendInFlight.Error())
+		a.notifyToastWithKind(errChatSendInFlight.Error(), toastWarn)
 		return
 	}
 	draft.sending = true
@@ -192,7 +196,7 @@ func (a *App) sendChatImage(key TermKey, prompt, kind string, mode chatSubmitMod
 			a.endChatSending(key)
 			if problem != "" {
 				a.setChatImage(key, chatImageDraft{files: files})
-				a.notifyToast(problem)
+				a.notifyToastWithKind(problem, toastError)
 				return
 			}
 			a.setChatImage(key, chatImageDraft{})
