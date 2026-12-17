@@ -88,8 +88,16 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 			}))
 	}
 	// The app raises these itself, so without the keep-alive they stop when the system suspends it
-	// in the background.
-	notifyRows = append(notifyRows, settingsNote(cx, a, tr().SettingsNotifyBackgroundNote()))
+	// in the background. With it on, the note no longer holds.
+	notifyRows = append(notifyRows, core.Show{
+		When: func() bool { return !keepAliveAvailable() || !a.BackgroundKeepAlive() },
+		Then: func(cx *core.Scope) core.Node {
+			// Room above and below, as a row has, so the line does not sit on the card's edge.
+			return core.View{Style: core.Style{Padding: core.Edges{Top: 10, Bottom: 12}}, Children: []core.Node{
+				settingsNote(cx, a, tr().SettingsNotifyBackgroundNote()),
+			}}
+		},
+	})
 	notifications := settingsGroup(cx, a, "notifications", tr().SettingsNotifications(), notifyRows...)
 
 	snippets := settingsGroup(cx, a, "snippets", tr().SettingsSnippets(),
