@@ -1709,6 +1709,9 @@ func (c *ChatSessionController) StartLoop() {
 }
 
 func (c *ChatSessionController) shouldPollWorking() bool {
+	if isAway() {
+		return false // nobody is reading; coming back refreshes the chat
+	}
 	busy := c.agentBusy()
 	c.mu.Lock()
 	if c.closed {

@@ -150,7 +150,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		if at, ok := app.FindTerminal(cur); ok && at.Terminal.Finished() {
 			finished = true
 		}
-		if st := u.activeTerm.Get(); st != nil && !finished && !st.Attached() && u.attachBusy.Load() == 0 && app.clientForKey(cur) != nil {
+		if st := u.activeTerm.Get(); st != nil && !finished && !isAway() && !st.Attached() && u.attachBusy.Load() == 0 && app.clientForKey(cur) != nil {
 			st.ReattachIfDetached(app.vtFontSize.Get())
 		}
 	})
@@ -177,10 +177,23 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 		lastLifecycle := core.LifecycleActive
 		wasBackground := false
 		var inactiveSince time.Time
+		// awayGen counts trips to the background, so a timer from an earlier one does nothing.
+		awayGen := 0
 		cx.Effect(func() {
 			lc := cx.Env().Lifecycle()
 			switch lc {
 			case core.LifecycleBackground:
+				if !wasBackground {
+					awayGen++
+					gen := awayGen
+					time.AfterFunc(awayAfter, func() {
+						app.post(func() {
+							if gen == awayGen && wasBackground {
+								u.goAway()
+							}
+						})
+					})
+				}
 				wasBackground = true
 				if inactiveSince.IsZero() {
 					inactiveSince = time.Now()
@@ -197,7 +210,9 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 					}
 					bg := wasBackground
 					wasBackground = false
+					awayGen++
 					inactiveSince = time.Time{}
+					u.comeBack(app.vtFontSize.GetUntracked())
 					app.RefreshNotificationPermission()
 					app.resumeKeepAlive()
 					didSync := app.OnForegroundResume(bg, away)
