@@ -1215,7 +1215,9 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 									core.View{
 										Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 										Children: []core.Node{
-											RenderChatSessionWithCallbacks(cx, a, sc().ctrl, curTerm, nil, nil, nil, func() core.Points { return 24 }),
+											// No composer here, so the end of the chat clears the phone's
+											// navigation or gesture bar itself.
+											RenderChatSessionWithCallbacks(cx, a, sc().ctrl, curTerm, nil, nil, nil, func() core.Points { return 24 + cx.Env().SafeArea().Bottom }),
 										},
 									},
 								},
