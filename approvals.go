@@ -8,6 +8,14 @@ import (
 )
 
 func inlineApprovalRequest(p InteractivePrompt, allow bool) (PromptSubmitRequest, error) {
+	if p.Status != nil && len(p.Options) >= 2 {
+		// statusPermissionPrompt: Allow first, Deny last.
+		i := 0
+		if !allow {
+			i = len(p.Options) - 1
+		}
+		return PromptSubmitRequest{Expected: p, OptionIndex: i, RequireBlocked: true}, nil
+	}
 	if p.Fingerprint != "" && p.Kind() == PromptKindPermission {
 		for i, o := range p.Options {
 			if allow {

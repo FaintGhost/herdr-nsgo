@@ -1116,12 +1116,12 @@ func InlineApprovalCard(cx *core.Scope, a *App, itemFn func() AggregatedTerminal
 							},
 							core.Show{
 								When: func() bool {
-									p, ok, _ := a.CachedPrompt(itemFn().Key, nil)
+									p, ok, _ := a.CachedPrompt(itemFn().Key, itemFn().Terminal, nil)
 									return ok && len(p.Options) >= 3
 								},
 								Then: func(cx *core.Scope) core.Node {
 									promptFn := func() InteractivePrompt {
-										p, _, _ := a.CachedPrompt(itemFn().Key, nil)
+										p, _, _ := a.CachedPrompt(itemFn().Key, itemFn().Terminal, nil)
 										return p
 									}
 									return core.View{

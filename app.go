@@ -2159,7 +2159,7 @@ func (a *App) SetTestPrompt(key TermKey, p InteractivePrompt) {
 // flight. While the terminal is blocked on a question, the card answers pq, the transcript's
 // pending question, as its dialog stands on screen, or there is none. Otherwise it is the
 // permission dialog on screen.
-func (a *App) CachedPrompt(key TermKey, pq *PendingQuestion) (prompt InteractivePrompt, ok bool, loading bool) {
+func (a *App) CachedPrompt(key TermKey, term hc.Terminal, pq *PendingQuestion) (prompt InteractivePrompt, ok bool, loading bool) {
 	if a == nil || key == (TermKey{}) {
 		return InteractivePrompt{}, false, false
 	}
@@ -2170,6 +2170,15 @@ func (a *App) CachedPrompt(key TermKey, pq *PendingQuestion) (prompt Interactive
 	ent, exists := a.promptCache[key]
 	_, loading = a.promptInFly[key]
 	a.mu.Unlock()
+	// Claude Code's own report of a tool permission makes the card without the screen; a screen
+	// read of the same dialog only adds its other choices.
+	if sp, isPerm := ParseStatusPermission(term); isPerm {
+		var screen *InteractivePrompt
+		if exists && ent.valid {
+			screen = &ent.prompt
+		}
+		return statusPermissionPrompt(sp, screen), true, false
+	}
 	switch {
 	case !exists:
 		return InteractivePrompt{}, false, loading
@@ -2351,7 +2360,7 @@ func (a *App) InlineApprove(key TermKey, allow bool) {
 		a.notifyToastWithKind(tr().AppCheckInTerminal(), toastInfo)
 		return
 	}
-	shown, ok, _ := a.CachedPrompt(key, nil)
+	shown, ok, _ := a.CachedPrompt(key, cur.Terminal, nil)
 	if !ok {
 		a.InspectPrompt(key, cur.Terminal, true)
 		a.notifyToastWithKind(tr().AppPromptNotRecognized(), toastWarn)

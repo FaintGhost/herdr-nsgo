@@ -49,7 +49,14 @@ func ChatInteractivePromptCard(
 				pq = &q
 			}
 		}
-		p, ok, loading := a.CachedPrompt(itemFn().Key, pq)
+		it := itemFn()
+		p, ok, loading := a.CachedPrompt(it.Key, it.Terminal, pq)
+		if ok && p.Status != nil && chatCtrl != nil {
+			// The transcript holds the whole command when Claude Code's report shortened it.
+			if full := pendingToolTarget(chatCtrl.Items(), *p.Status); full != "" {
+				p.Detail = full
+			}
+		}
 		return promptCardState{prompt: p, ok: ok, loading: loading, asking: pq != nil}
 	}, func(x, y promptCardState) bool { return reflect.DeepEqual(x, y) })
 	promptFn := func() InteractivePrompt { return card.Get().prompt }
