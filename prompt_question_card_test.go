@@ -457,7 +457,7 @@ func (h *askTerminal) card(pq *PendingQuestion) (InteractivePrompt, bool) {
 	h.t.Helper()
 	h.app.InspectPrompt(h.key, h.term(), true)
 	h.waitForRead()
-	p, offered, _ := h.app.CachedPrompt(h.key, pq)
+	p, offered, _ := h.app.CachedPrompt(h.key, hc.Terminal{}, pq)
 	return p, offered
 }
 
@@ -465,7 +465,7 @@ func (h *askTerminal) waitForRead() {
 	h.t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		_, _, loading := h.app.CachedPrompt(h.key, nil)
+		_, _, loading := h.app.CachedPrompt(h.key, hc.Terminal{}, nil)
 		if !loading && h.app.PromptInspectChecked(h.key) {
 			return
 		}
@@ -794,7 +794,7 @@ func TestQuestionCardFollowsTheTranscriptArrivingDuringARead(t *testing.T) {
 	h.mu.Unlock()
 	close(hold)
 	h.waitForRead()
-	if card, offered, _ := h.app.CachedPrompt(h.key, &pq); !offered || card.Title != pq.Questions[0].Question {
+	if card, offered, _ := h.app.CachedPrompt(h.key, hc.Terminal{}, &pq); !offered || card.Title != pq.Questions[0].Question {
 		t.Fatalf("after the read the card is offered=%v %q, want the transcript's question", offered, card.Title)
 	}
 }

@@ -41,6 +41,10 @@ type PromptOption struct {
 	Checked        bool
 	NeedsText      bool
 	InlineTextMode bool
+	// FromScreen marks a choice of a status permission card (InteractivePrompt.Status) that
+	// only the screen read shows; ScreenIndex is its row there.
+	FromScreen  bool
+	ScreenIndex int
 }
 
 // InteractivePrompt is a card ready for UI rendering and safe driving: a permission dialog parsed
@@ -56,6 +60,10 @@ type InteractivePrompt struct {
 	ActiveTab   int
 	Fingerprint string
 	Ask         *AskDialog
+	// Status is Claude Code's own report of the tool permission this card answers; Screen is
+	// the screen read of the same dialog, when one found it (statusPermissionPrompt).
+	Status *StatusPermission
+	Screen *InteractivePrompt
 }
 
 // Kind is PromptKindPermission unless the card answers a transcript question.
@@ -470,6 +478,9 @@ func DriveInteractivePrompt(ctx context.Context, pt PromptTransport, addr string
 	}
 	if req.Expected.Ask != nil {
 		return driveAsk(ctx, pt, addr, *req.Expected.Ask, req)
+	}
+	if req.Expected.Status != nil {
+		return driveStatusPermission(ctx, pt, addr, req)
 	}
 	latest, err := pt.Get(ctx, addr)
 	if err != nil {
