@@ -362,8 +362,10 @@ func computePromptFingerprint(p InteractivePrompt) string {
 
 // ExtractPendingQuestionFromItems scans only the active trailing turn of parsed conversation items
 // and returns an unanswered AskUserQuestion / ask_question / ask_user_question tool call, if any.
-// Stops immediately at newer user/assistant messages or completed tools so cancelled historical
-// questions never stay latched for the rest of the session.
+// It stops at newer user/assistant messages, so a question from an earlier turn never stays
+// latched. Within the turn, tools called beside the question (a background command, a quick read)
+// can finish while the question still waits, so their results don't end the search; an answered
+// or cancelled question has a result of its own.
 func ExtractPendingQuestionFromItems(items []ChatTurnItem) (PendingQuestion, bool) {
 	for i := len(items) - 1; i >= 0; i-- {
 		it := items[i]
@@ -375,11 +377,11 @@ func ExtractPendingQuestionFromItems(items []ChatTurnItem) (PendingQuestion, boo
 		}
 		for j := len(it.Tools) - 1; j >= 0; j-- {
 			tc := it.Tools[j]
-			if tc.HasResult {
-				return PendingQuestion{}, false
-			}
 			if !isQuestionToolName(tc.Name) {
 				continue
+			}
+			if tc.HasResult {
+				return PendingQuestion{}, false
 			}
 			pq := parsePendingQuestionJSON(tc.ID, tc.Name, tc.RawInput)
 			if len(pq.Questions) > 0 {
