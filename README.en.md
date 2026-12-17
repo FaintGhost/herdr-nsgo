@@ -86,3 +86,7 @@ For other platforms, change `-target`, for example `ios`, `linux_x64` or `window
 - [docs/multiplexer-sessions.md](docs/multiplexer-sessions.md): how attaching to tmux and Zellij sessions behaves (in Chinese).
 - [docs/agent-tui-contract.md](docs/agent-tui-contract.md): the on-screen text and keys of each agent's terminal UI that the app relies on, to check after an agent updates (in Chinese).
 - [DESIGN.md](DESIGN.md): the design system: colors, layout and component rules.
+
+## License
+
+Open source under the [MIT License](LICENSE). The framework, libraries, icons and fonts it uses keep their own licences; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

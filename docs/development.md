@@ -89,3 +89,5 @@ npm run build   # tsc 把 src/*.ts 编译到 .out/，再由 build.mjs 生成 dis
 | **设计系统与界面** | [`theme.go`](../theme.go) / [`fonts.go`](../fonts.go) / [`icons.go`](../icons.go) / [`components.go`](../components.go) / `screen_*.go` / [`main.go`](../main.go) | Quiet Studio 多主题与多字体系统、品牌图标、悬浮提示胶囊、全量业务屏幕与自适应壳层 |
 | **自动化测试** | `*_test.go`、`hc/*_test.go` | 竞态安全测试、WCAG 对比度与无裸色检查、解析器/连接池/OTA 更新与 `nsgotest` UI 测试 |
 
+依赖有增减或换了许可证时，同步更新 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)；`go list -deps .` 能列出构建实际用到的模块。
+

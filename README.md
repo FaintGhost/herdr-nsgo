@@ -86,3 +86,7 @@ go test -race ./...                                       # 全量测试
 - [docs/multiplexer-sessions.md](docs/multiplexer-sessions.md)：接入 tmux 和 Zellij 会话的行为约定。
 - [docs/agent-tui-contract.md](docs/agent-tui-contract.md)：App 依赖的各 Agent 终端界面文字和按键，Agent 升级后按它核对。
 - [DESIGN.md](DESIGN.md)：设计系统，包括配色、布局和组件规则（英文）。
+
+## 许可证
+
+以 [MIT 许可证](LICENSE) 开源。用到的框架、库、图标和字体各有自己的许可证，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
