@@ -68,6 +68,9 @@ var Parameters = map[string][]string{
 	"SessionExpandOlderMatches":         {"n"},
 	"SessionExpandOlderCached":          {"n"},
 	"SessionLoadOlderRemaining":         {"n"},
+	"SessionMessageTimeYesterday":       {"time_"},
+	"SessionMessageTimeThisYear":        {"month", "day", "time_"},
+	"SessionMessageTimeOtherYear":       {"year", "month", "day", "time_"},
 	"SessionNewMessages":                {"n"},
 	"SessionSubagentsWorking":           {"n"},
 	"SessionChildTerminalsRunning":      {"running", "total"},
@@ -149,6 +152,7 @@ var Parameters = map[string][]string{
 	"HomeSuggestLooking":                {"via"},
 	"HomeSubTerminalsActive":            {"n", "active"},
 	"HomeSubTerminals":                  {"n"},
+	"HomeSubTerminalsWaiting":           {"n"},
 	"HomeFilterAll":                     {"n"},
 	"HomeSortPill":                      {"mode"},
 	"HomeInstProblem":                   {"name", "problem"},
@@ -231,6 +235,9 @@ type Translation struct {
 	SessionExpandOlderMatches         func(n int) string
 	SessionExpandOlderCached          func(n int) string
 	SessionLoadOlderRemaining         func(n int) string
+	SessionMessageTimeYesterday       func(time_ string) string
+	SessionMessageTimeThisYear        func(month string, day string, time_ string) string
+	SessionMessageTimeOtherYear       func(year string, month string, day string, time_ string) string
 	SessionNewMessages                func(n int) string
 	SessionSubagentsWorking           func(n int) string
 	SessionChildTerminalsRunning      func(running int, total int) string
@@ -312,6 +319,7 @@ type Translation struct {
 	HomeSuggestLooking                func(via string) string
 	HomeSubTerminalsActive            func(n int, active int) string
 	HomeSubTerminals                  func(n int) string
+	HomeSubTerminalsWaiting           func(n int) string
 	HomeFilterAll                     func(n int) string
 	HomeSortPill                      func(mode string) string
 	HomeInstProblem                   func(name string, problem string) string
@@ -2042,6 +2050,15 @@ func Supply(lang string, t Translation) {
 	if t.SessionLoadOlderRemaining != nil {
 		s.SessionLoadOlderRemaining = t.SessionLoadOlderRemaining
 	}
+	if t.SessionMessageTimeYesterday != nil {
+		s.SessionMessageTimeYesterday = t.SessionMessageTimeYesterday
+	}
+	if t.SessionMessageTimeThisYear != nil {
+		s.SessionMessageTimeThisYear = t.SessionMessageTimeThisYear
+	}
+	if t.SessionMessageTimeOtherYear != nil {
+		s.SessionMessageTimeOtherYear = t.SessionMessageTimeOtherYear
+	}
 	if t.SessionNewMessages != nil {
 		s.SessionNewMessages = t.SessionNewMessages
 	}
@@ -2284,6 +2301,9 @@ func Supply(lang string, t Translation) {
 	}
 	if t.HomeSubTerminals != nil {
 		s.HomeSubTerminals = t.HomeSubTerminals
+	}
+	if t.HomeSubTerminalsWaiting != nil {
+		s.HomeSubTerminalsWaiting = t.HomeSubTerminalsWaiting
 	}
 	if t.HomeFilterAll != nil {
 		s.HomeFilterAll = t.HomeFilterAll
@@ -4143,6 +4163,78 @@ func SessionWorkingInBackground(cx *core.Scope) string {
 // SessionWorkingInBackground is the package's SessionWorkingInBackground in the language of msgs.
 func (msgs Messages) SessionWorkingInBackground() string {
 	return msgs.text(textSessionWorkingInBackground)
+}
+
+// SessionMessageTimeYesterday says "昨天 {time}"
+// in the language the app shows under cx.
+func SessionMessageTimeYesterday(cx *core.Scope, time_ string) string {
+	return For(cx).SessionMessageTimeYesterday(time_)
+}
+
+// SessionMessageTimeYesterday is the package's SessionMessageTimeYesterday in the language of msgs.
+func (msgs Messages) SessionMessageTimeYesterday(time_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionMessageTimeYesterday(time_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionMessageTimeYesterday; f != nil {
+			return f(time_)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return "昨天 " + msgs.arg(time_)
+		case "en":
+			return "Yesterday " + time_
+		}
+	}
+}
+
+// SessionMessageTimeThisYear says "{month}月{day}日 {time}"
+// in the language the app shows under cx.
+func SessionMessageTimeThisYear(cx *core.Scope, month string, day string, time_ string) string {
+	return For(cx).SessionMessageTimeThisYear(month, day, time_)
+}
+
+// SessionMessageTimeThisYear is the package's SessionMessageTimeThisYear in the language of msgs.
+func (msgs Messages) SessionMessageTimeThisYear(month string, day string, time_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionMessageTimeThisYear(month, day, time_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionMessageTimeThisYear; f != nil {
+			return f(month, day, time_)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return msgs.arg(month) + "月" + msgs.arg(day) + "日 " + msgs.arg(time_)
+		case "en":
+			return month + "/" + day + " " + time_
+		}
+	}
+}
+
+// SessionMessageTimeOtherYear says "{year}年{month}月{day}日 {time}"
+// in the language the app shows under cx.
+func SessionMessageTimeOtherYear(cx *core.Scope, year string, month string, day string, time_ string) string {
+	return For(cx).SessionMessageTimeOtherYear(year, month, day, time_)
+}
+
+// SessionMessageTimeOtherYear is the package's SessionMessageTimeOtherYear in the language of msgs.
+func (msgs Messages) SessionMessageTimeOtherYear(year string, month string, day string, time_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionMessageTimeOtherYear(year, month, day, time_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SessionMessageTimeOtherYear; f != nil {
+			return f(year, month, day, time_)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			return msgs.arg(year) + "年" + msgs.arg(month) + "月" + msgs.arg(day) + "日 " + msgs.arg(time_)
+		case "en":
+			return month + "/" + day + "/" + year + " " + time_
+		}
+	}
 }
 
 // SessionNewMessages says "{n, plural, other {↓ # 条新消息}}"
@@ -9343,6 +9435,45 @@ func (msgs Messages) HomeSubTerminals(n int) string {
 			default:
 				b.WriteString(i18n.FormatNumber("en", float64(n)))
 				b.WriteString(" sub-terminals")
+			}
+			return b.String()
+		}
+	}
+}
+
+// HomeSubTerminalsWaiting says " · {n, plural, other {# 个需要你}}"
+// in the language the app shows under cx.
+func HomeSubTerminalsWaiting(cx *core.Scope, n int) string { return For(cx).HomeSubTerminalsWaiting(n) }
+
+// HomeSubTerminalsWaiting is the package's HomeSubTerminalsWaiting in the language of msgs.
+func (msgs Messages) HomeSubTerminalsWaiting(n int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeSubTerminalsWaiting(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].HomeSubTerminalsWaiting; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "zh-Hans":
+			var b strings.Builder
+			b.WriteString(" · ")
+			switch i18n.Cardinal("zh-Hans", float64(n)) {
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
+				b.WriteString(" 个需要你")
+			}
+			return b.String()
+		case "en":
+			var b strings.Builder
+			b.WriteString(" · ")
+			switch i18n.Cardinal("en", float64(n)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" needs you")
+			default:
+				b.WriteString(i18n.FormatNumber("en", float64(n)))
+				b.WriteString(" need you")
 			}
 			return b.String()
 		}

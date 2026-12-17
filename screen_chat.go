@@ -1190,11 +1190,14 @@ func renderChatUserBubble(cx *core.Scope, a *App, chatCtrl *ChatSessionControlle
 							},
 						},
 					},
-					// Quiet 1-tap copy action below outgoing user message
-					chat.Actions{
-						TestID: "chat-user-actions-" + it0.ID,
-						Text:   func() string { return itemFn().Text },
-					},
+					// When it was sent, then a quiet 1-tap copy, below the outgoing message.
+					core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
+						chatTimeText(cx, a, "chat-user-time-"+it0.ID, itemFn),
+						chat.Actions{
+							TestID: "chat-user-actions-" + it0.ID,
+							Text:   func() string { return itemFn().Text },
+						},
+					}},
 				},
 			},
 		},
@@ -1822,6 +1825,7 @@ func renderChatAssistantCard(
 					}
 					return termFn().Terminal.AppName()
 				}, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: Tokens.FontMonoMeta}, StyleFunc: ui.Colored(func() core.Color { return a.paletteOf(cx).TextMuted })},
+				chatTimeText(cx, a, "chat-time-"+cardID, itemFn),
 				chat.Actions{
 					TestID: "chat-actions-" + cardID,
 					Text:   func() string { return itemFn().Text },
@@ -1843,6 +1847,24 @@ func renderChatAssistantCard(
 					}(),
 				},
 			}},
+		},
+	}
+}
+
+// chatTimeText is a message's time in the muted meta style, or nothing when the transcript
+// keeps no times.
+func chatTimeText(cx *core.Scope, a *App, testID string, itemFn func() ChatTurnItem) core.Node {
+	return core.Show{
+		When: func() bool { return !itemFn().At.IsZero() },
+		Then: func(cx *core.Scope) core.Node {
+			return core.Text{
+				TestID:      testID,
+				MaxLines:    1,
+				Selectable:  core.SelectableOff,
+				ContentFunc: func() string { return chatTimeLabel(itemFn().At, time.Now()) },
+				Style:       core.Style{FlexShrink: core.Shrink(0), FontSize: Tokens.FontMonoMeta, FontFamily: core.FontMonospace},
+				StyleFunc:   ui.Colored(func() core.Color { return a.paletteOf(cx).TextMuted }),
+			}
 		},
 	}
 }

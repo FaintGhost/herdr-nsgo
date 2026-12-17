@@ -1104,6 +1104,7 @@ type optimisticMsg struct {
 	id          string
 	text        string
 	mode        string
+	typedAt     time.Time // when it was sent from this phone; the bubble's time until the transcript's echo replaces it
 	submittedAt time.Time // the transport returned, not an acknowledgement from the agent
 	// heldAt is the last time a queued message was seen waiting behind the agent's running turn.
 	// The agent writes a queued message to its transcript only when it takes it up, so the wait for
@@ -1975,6 +1976,9 @@ func (c *ChatSessionController) beginOptimistic(msg optimisticMsg) string {
 	seq := c.optSeq.Add(1)
 	id := fmt.Sprintf("opt-%d", seq)
 	msg.id = id
+	if msg.typedAt.IsZero() {
+		msg.typedAt = time.Now()
+	}
 	c.mu.Lock()
 	c.pendingReply = pendingChatReply{id: id, phase: "正在发送", since: time.Now()}
 	c.optimistic = append(c.optimistic, msg)
@@ -2088,7 +2092,7 @@ func (c *ChatSessionController) rebuildMergedLocked() {
 			merged = append(merged, c.parsedItems[next])
 			next++
 		}
-		merged = append(merged, ChatTurnItem{ID: opt.id, Role: RoleUser, Text: opt.text, DeliveryMode: opt.mode, Optimistic: true})
+		merged = append(merged, ChatTurnItem{ID: opt.id, Role: RoleUser, Text: opt.text, DeliveryMode: opt.mode, Optimistic: true, At: opt.typedAt})
 	}
 	merged = append(merged, c.parsedItems[next:]...)
 	seenUser := false

@@ -340,11 +340,7 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 										},
 										core.Text{
 											ContentFunc: func() string {
-												g := item()
-												if g.ActiveChildren > 0 {
-													return tr().HomeSubTerminalsActive(len(g.Children), g.ActiveChildren)
-												}
-												return tr().HomeSubTerminals(len(g.Children))
+												return subTerminalsSummary(item())
 											},
 											StyleFunc: func() core.Style {
 												pal := a.paletteOf(cx)
@@ -945,4 +941,18 @@ func (u *uiController) homeScreen(cx *core.Scope, wide bool) core.Node {
 			},
 		},
 	}
+}
+
+// subTerminalsSummary is a group row's line about its sub-terminals: how many run, and how many
+// wait on you apart from them, so a child stuck on an approval never reads as running.
+func subTerminalsSummary(g SessionGroup) string {
+	running := g.ActiveChildren - g.AttentionChildren
+	s := tr().HomeSubTerminals(len(g.Children))
+	if running > 0 {
+		s = tr().HomeSubTerminalsActive(len(g.Children), running)
+	}
+	if g.AttentionChildren > 0 {
+		s += tr().HomeSubTerminalsWaiting(g.AttentionChildren)
+	}
+	return s
 }

@@ -101,6 +101,9 @@ type ChatTurnItem struct {
 	SourceLine   int // 1-based file line number where this item originated (0 for VT/optimistic)
 	// DurationMS is how long a thinking block took, when the transcript has timestamps.
 	DurationMS int64 `json:",omitempty"`
+	// At is when the transcript line the item came from was written, or when an optimistic
+	// message was sent; zero when the transcript keeps no times.
+	At time.Time `json:",omitzero"`
 }
 
 const maxSafeJSONLLineBytes = 512 * 1024
@@ -867,6 +870,53 @@ func attachToolResult(items []ChatTurnItem, toolIdx map[string][2]int, callID, o
 	return true
 }
 
+// lineClock is when each transcript line was written, by its 1-based file line, so items can
+// carry the time of the line they came from.
+type lineClock map[int]time.Time
+
+// note records the time a line's own "timestamp" field gives.
+func (c lineClock) note(srcLine int, raw json.RawMessage) {
+	if t := transcriptTime(raw); !t.IsZero() {
+		c[srcLine] = t
+	}
+}
+
+// stamp gives each item without a time the time of the line it came from.
+func (c lineClock) stamp(items []ChatTurnItem) []ChatTurnItem {
+	if len(c) == 0 {
+		return items
+	}
+	for i := range items {
+		if items[i].At.IsZero() {
+			if t, ok := c[items[i].SourceLine]; ok {
+				items[i].At = t
+			}
+		}
+	}
+	return items
+}
+
+// transcriptTime reads a transcript's timestamp: an RFC 3339 string, or Unix seconds or
+// milliseconds as a number.
+func transcriptTime(raw json.RawMessage) time.Time {
+	if len(raw) == 0 {
+		return time.Time{}
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		t, _ := time.Parse(time.RFC3339Nano, strings.TrimSpace(s))
+		return t
+	}
+	var n float64
+	if json.Unmarshal(raw, &n) != nil || n <= 0 {
+		return time.Time{}
+	}
+	if n > 1e12 {
+		return time.UnixMilli(int64(n))
+	}
+	return time.Unix(int64(n), int64((n-float64(int64(n)))*1e9))
+}
+
 // ---------------------------------------------------------------------------
 // 1. Claude Code (~/.claude/projects/*/*.jsonl)
 
@@ -878,6 +928,7 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 	var items []ChatTurnItem
 	toolIdx := make(map[string][2]int)
 	var prevTS time.Time
+	clock := lineClock{}
 	seenUUID := make(map[string]bool)
 	lastAsstMsgID := ""
 	curModel := ""
@@ -922,6 +973,7 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 		thoughtSince := prevTS // a thought is written when it ends; it began after the previous line
 		if !lineTS.IsZero() {
 			prevTS = lineTS
+			clock[srcLine] = lineTS
 		}
 		if env.UUID != "" {
 			if seenUUID[env.UUID] {
@@ -1098,7 +1150,7 @@ func parseClaudeJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 			lastAsstMsgID = msgID
 		}
 	}
-	return items
+	return clock.stamp(items)
 }
 
 // thinkingSpan is the time between the line before a thought and the thought, when both are
@@ -1302,6 +1354,7 @@ func parsePiOmpJSONLWithSeed(lines []string, firstLine int, app, seedEffort, see
 	baseIdx := firstLine - 1
 	curEffort := strings.TrimSpace(seedEffort)
 	curModel := strings.TrimSpace(seedModel)
+	clock := lineClock{}
 
 	for lineNo, raw := range lines {
 		raw = strings.TrimSpace(raw)
@@ -1313,11 +1366,12 @@ func parsePiOmpJSONLWithSeed(lines []string, firstLine int, app, seedEffort, see
 		srcLine := absIdx + 1
 
 		var env struct {
-			Type          string `json:"type"`
-			ID            string `json:"id"`
-			ThinkingLevel string `json:"thinkingLevel"`
-			Level         string `json:"level"`
-			ModelID       string `json:"modelId"`
+			Type          string          `json:"type"`
+			ID            string          `json:"id"`
+			Timestamp     json.RawMessage `json:"timestamp"`
+			ThinkingLevel string          `json:"thinkingLevel"`
+			Level         string          `json:"level"`
+			ModelID       string          `json:"modelId"`
 			Message       struct {
 				Role       string          `json:"role"`
 				Model      string          `json:"model"`
@@ -1330,6 +1384,7 @@ func parsePiOmpJSONLWithSeed(lines []string, firstLine int, app, seedEffort, see
 		if json.Unmarshal([]byte(raw), &env) != nil {
 			continue
 		}
+		clock.note(srcLine, env.Timestamp)
 		if env.Type == "thinking_level_change" {
 			if lv := nonEmpty(strings.TrimSpace(env.ThinkingLevel), strings.TrimSpace(env.Level)); lv != "" {
 				curEffort = lv
@@ -1432,7 +1487,7 @@ func parsePiOmpJSONLWithSeed(lines []string, firstLine int, app, seedEffort, see
 			}
 		}
 	}
-	return items
+	return clock.stamp(items)
 }
 
 func extractPiContentText(raw json.RawMessage) string {
@@ -1467,6 +1522,7 @@ func ParseCodexJSONL(lines []string) []ChatTurnItem {
 
 func parseCodexJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 	var items []ChatTurnItem
+	clock := lineClock{}
 	toolIdx := make(map[string][2]int)
 	curModel := ""
 	curEffort := ""
@@ -1482,12 +1538,14 @@ func parseCodexJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 		srcLine := absIdx + 1
 
 		var env struct {
-			Type    string          `json:"type"`
-			Payload json.RawMessage `json:"payload"`
+			Type      string          `json:"type"`
+			Timestamp json.RawMessage `json:"timestamp"`
+			Payload   json.RawMessage `json:"payload"`
 		}
 		if json.Unmarshal([]byte(raw), &env) != nil {
 			continue
 		}
+		clock.note(srcLine, env.Timestamp)
 		if env.Type == "turn_context" {
 			var tc struct {
 				Model           string `json:"model"`
@@ -1591,7 +1649,7 @@ func parseCodexJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 			attachToolResult(items, toolIdx, item.CallID, outStr, isErr)
 		}
 	}
-	return items
+	return clock.stamp(items)
 }
 
 func extractCodexContentText(raw json.RawMessage) string {
