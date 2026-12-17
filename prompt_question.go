@@ -98,7 +98,7 @@ func readAskDialog(screen, harness string, pq PendingQuestion) (AskDialog, bool)
 	}
 	d := AskDialog{Harness: harness, Pending: pq}
 	text := askNorm(strings.Join(lines, "\n"))
-	if strings.Contains(text, "Reviewyouranswers") {
+	if askReviewShown(text, rows) {
 		m := reAskRow.FindStringSubmatch(cursor)
 		if m == nil || m[1] != "1" || askNorm(m[2]) != "Submitanswers" {
 			return AskDialog{}, false
@@ -170,6 +170,17 @@ func readAskDialog(screen, harness string, pq PendingQuestion) (AskDialog, bool)
 	return d, true
 }
 
+// askReviewShown reports whether the dialog is the Review screen that ends several questions.
+// Claude Code 2.1.337 heads it "Review your answers". 2.1.351 drops the heading and lists each
+// answer under its header, so there it is the screen whose only rows are "1. Submit answers" and
+// "2. Cancel".
+func askReviewShown(text string, rows map[int]string) bool {
+	if strings.Contains(text, "Reviewyouranswers") {
+		return true
+	}
+	return len(rows) == 2 && askNorm(rows[1]) == "Submitanswers" && askNorm(rows[2]) == "Cancel"
+}
+
 // askDialogLines is the bottom dialog of screen: from the second-to-last horizontal rule down, or
 // the whole screen when it shows fewer than two rules.
 func askDialogLines(screen string) []string {
@@ -197,14 +208,26 @@ func askNorm(s string) string {
 	}, s)
 }
 
-// askReviewSummary is the answers the Review screen lists, line by line.
+// askReviewSummary is the answers the Review screen lists, line by line: after its "Review your
+// answers" heading, or, where the screen has none, after the row of question tabs ("Ask  tab ✔ …").
 func askReviewSummary(screen string) string {
+	lines := askDialogLines(screen)
+	heading := false
+	for _, l := range lines {
+		if askNorm(l) == "Reviewyouranswers" {
+			heading = true
+		}
+	}
 	var out []string
 	started := false
-	for _, l := range askDialogLines(screen) {
+	for _, l := range lines {
 		t := strings.TrimSpace(l)
 		if !started {
-			started = askNorm(t) == "Reviewyouranswers"
+			if heading {
+				started = askNorm(t) == "Reviewyouranswers"
+			} else {
+				started = strings.HasPrefix(t, "Ask") || strings.HasPrefix(t, "←")
+			}
 			continue
 		}
 		if strings.HasPrefix(t, "❯") || reAskRow.MatchString(t) || strings.HasPrefix(t, "Ready to submit") {
