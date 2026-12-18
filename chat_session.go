@@ -256,6 +256,9 @@ type TranscriptResolver struct {
 	mu     sync.Mutex
 	byKey  map[TermKey]cachedTranscriptEntry
 	missAt map[TermKey]time.Time
+	// missState is the terminal's state when its last search came up empty: a new state (the
+	// first turn ends, a question is asked) is worth a new search before the wait is over.
+	missState map[TermKey]string
 	// holding marks keys whose chat already shows lines from a snapshot: their next resolve
 	// needs the path and the line count, not a first screen of lines.
 	holding   map[TermKey]bool
@@ -266,10 +269,11 @@ type TranscriptResolver struct {
 
 func NewTranscriptResolver() *TranscriptResolver {
 	return &TranscriptResolver{
-		byKey:    make(map[TermKey]cachedTranscriptEntry),
-		missAt:   make(map[TermKey]time.Time),
-		misses:   make(map[TermKey]ResolveMiss),
-		homeDirs: make(map[string]string),
+		byKey:     make(map[TermKey]cachedTranscriptEntry),
+		missAt:    make(map[TermKey]time.Time),
+		missState: make(map[TermKey]string),
+		misses:    make(map[TermKey]ResolveMiss),
+		homeDirs:  make(map[string]string),
 	}
 }
 
@@ -516,7 +520,8 @@ func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term hc.T
 			return hit.resolved, nil
 		}
 	}
-	if lastMiss, ok := r.missAt[key]; ok && time.Since(lastMiss) < 4*time.Second {
+	state := resolveMissState(term)
+	if lastMiss, ok := r.missAt[key]; ok && time.Since(lastMiss) < 4*time.Second && r.missState[key] == state {
 		r.mu.Unlock()
 		return ResolvedTranscript{}, nil
 	}
@@ -549,9 +554,11 @@ func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term hc.T
 		cached.Tail = nil
 		r.byKey[key] = cachedTranscriptEntry{resolved: cached, fgPID: curPID, title: curTitle, resolvedAt: time.Now()}
 		delete(r.missAt, key)
+		delete(r.missState, key)
 		delete(r.misses, key)
 	} else {
 		r.missAt[key] = time.Now()
+		r.missState[key] = state
 		if miss.Kind != "" {
 			r.misses[key] = miss
 		} else {
@@ -1717,12 +1724,19 @@ func (c *ChatSessionController) StartLoop() {
 	go func() {
 		ticker := time.NewTicker(1500 * time.Millisecond)
 		defer ticker.Stop()
+		// settle keeps looking for a few ticks after the agent comes to rest: Claude Code reports
+		// that it is done before it writes the turn's last lines.
+		settle := 0
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
 				if c.shouldPollWorking() {
+					settle = 2
+					c.RefreshAsync()
+				} else if settle > 0 && !isAway() {
+					settle--
 					c.RefreshAsync()
 				}
 			}
@@ -2861,4 +2875,13 @@ func (c *ChatSessionController) agentBusy() bool {
 	}
 	st := at.Terminal.StateWord()
 	return st == "working" || st == "blocked"
+}
+
+// resolveMissState is what of a terminal's state makes an empty search worth repeating at once.
+func resolveMissState(term hc.Terminal) string {
+	st := term.StateWord()
+	if term.Status != nil {
+		st += "|" + term.Status.Kind
+	}
+	return st
 }

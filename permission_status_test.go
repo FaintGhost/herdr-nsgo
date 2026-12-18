@@ -124,13 +124,14 @@ func (s *statusTransport) Get(context.Context, string) (hc.Terminal, error) { re
 func TestStatusPermissionAnswersByItsFixedKeys(t *testing.T) {
 	permissionPollEvery, permissionWaitFor = time.Millisecond, 50*time.Millisecond
 	t.Cleanup(func() { permissionPollEvery, permissionWaitFor = 150*time.Millisecond, 3*time.Second })
+	bash := readPermFixture(t, "claude-2.1.351-bash.screen.txt")
 	msg := "approve Bash: touch /tmp/claude/demo/perm-demo.txt"
 	sp, _ := ParseStatusPermission(permTerm("claude-code", msg))
 	p := statusPermissionPrompt(sp, nil)
 	working := hc.Terminal{State: "live", Status: &hc.Status{App: "claude-code", State: "working"}}
 
 	for i, want := range map[int]string{0: "1", 1: "esc"} {
-		tr := &statusTransport{fakePromptTransport: fakePromptTransport{term: permTerm("claude-code", msg)}, after: &working}
+		tr := &statusTransport{fakePromptTransport: fakePromptTransport{screen: bash, term: permTerm("claude-code", msg)}, after: &working}
 		err := DriveInteractivePrompt(context.Background(), tr, "t1", PromptSubmitRequest{Expected: p, OptionIndex: i, RequireBlocked: true})
 		if err != nil || len(tr.keysSent) != 1 || !slices.Equal(tr.keysSent[0], []string{want}) {
 			t.Fatalf("option %d: keys %v err %v", i, tr.keysSent, err)
@@ -143,19 +144,19 @@ func TestStatusPermissionAnswersByItsFixedKeys(t *testing.T) {
 	again.StatusMS = &ms2
 	first := permTerm("claude-code", msg)
 	first.StatusMS = &ms1
-	tr := &statusTransport{fakePromptTransport: fakePromptTransport{term: first}, after: &again}
+	tr := &statusTransport{fakePromptTransport: fakePromptTransport{screen: bash, term: first}, after: &again}
 	if err := DriveInteractivePrompt(context.Background(), tr, "t1", PromptSubmitRequest{Expected: p, OptionIndex: 0}); err != nil {
 		t.Fatal("same request reported anew:", err)
 	}
 
 	// Another dialog now: nothing is pressed.
-	tr = &statusTransport{fakePromptTransport: fakePromptTransport{term: permTerm("claude-code", "approve Bash: rm -r /tmp/claude/demo")}}
+	tr = &statusTransport{fakePromptTransport: fakePromptTransport{screen: bash, term: permTerm("claude-code", "approve Bash: rm -r /tmp/claude/demo")}}
 	if err := DriveInteractivePrompt(context.Background(), tr, "t1", PromptSubmitRequest{Expected: p, OptionIndex: 0}); err == nil || len(tr.keysSent) != 0 {
 		t.Fatalf("pressed on another dialog: %v %v", tr.keysSent, err)
 	}
 
 	// The key went out but Claude Code still asks the same: say so.
-	tr = &statusTransport{fakePromptTransport: fakePromptTransport{term: permTerm("claude-code", msg)}}
+	tr = &statusTransport{fakePromptTransport: fakePromptTransport{screen: bash, term: permTerm("claude-code", msg)}}
 	if err := DriveInteractivePrompt(context.Background(), tr, "t1", PromptSubmitRequest{Expected: p, OptionIndex: 0}); !errors.Is(err, errPermissionNoEffect) {
 		t.Fatalf("no effect not reported: %v", err)
 	}
@@ -195,5 +196,45 @@ func TestPendingToolTargetGivesTheWholeCommand(t *testing.T) {
 	}
 	if got := pendingToolTarget(items, StatusPermission{Tool: "Bash", Target: "rm"}); got != "" {
 		t.Fatalf("matched another call: %q", got)
+	}
+}
+
+// drawTransport shows Claude Code's waiting screen for the first reads, then the dialog.
+type drawTransport struct {
+	statusTransport
+	waiting int
+}
+
+func (d *drawTransport) Read(ctx context.Context, addr string, n int) (hc.ReadResult, error) {
+	if d.waiting > 0 {
+		d.waiting--
+		return hc.ReadResult{Text: "❯ 建文件\n\n  Waiting for permission…\n\n❯ "}, nil
+	}
+	return d.statusTransport.Read(ctx, addr, n)
+}
+
+func TestStatusPermissionWaitsForItsDialog(t *testing.T) {
+	permissionPollEvery, permissionWaitFor, permissionDrawWait, permissionDrawnSettle = time.Millisecond, 50*time.Millisecond, 100*time.Millisecond, time.Millisecond
+	t.Cleanup(func() {
+		permissionPollEvery, permissionWaitFor, permissionDrawWait, permissionDrawnSettle = 150*time.Millisecond, 3*time.Second, 4*time.Second, 250*time.Millisecond
+	})
+	msg := "approve Bash: touch /tmp/claude/demo/perm-demo.txt"
+	sp, _ := ParseStatusPermission(permTerm("claude-code", msg))
+	p := statusPermissionPrompt(sp, nil)
+	working := hc.Terminal{State: "live", Status: &hc.Status{App: "claude-code", State: "working"}}
+	bash := readPermFixture(t, "claude-2.1.351-bash.screen.txt")
+
+	// Drawn after a few looks: the key goes then.
+	tr := &drawTransport{statusTransport: statusTransport{fakePromptTransport: fakePromptTransport{screen: bash, term: permTerm("claude-code", msg)}, after: &working}, waiting: 3}
+	if err := DriveInteractivePrompt(context.Background(), tr, "t1", PromptSubmitRequest{Expected: p, OptionIndex: 0, RequireBlocked: true}); err != nil || len(tr.keysSent) != 1 || tr.waiting != 0 {
+		t.Fatalf("keys %v err %v waiting %d", tr.keysSent, err, tr.waiting)
+	}
+
+	// Never drawn: nothing is typed, neither "1" into the input box nor Esc into the turn.
+	for i := range 2 {
+		tr = &drawTransport{statusTransport: statusTransport{fakePromptTransport: fakePromptTransport{screen: bash, term: permTerm("claude-code", msg)}, after: &working}, waiting: 1 << 20}
+		if err := DriveInteractivePrompt(context.Background(), tr, "t1", PromptSubmitRequest{Expected: p, OptionIndex: i, RequireBlocked: true}); err == nil || len(tr.keysSent) != 0 {
+			t.Fatalf("option %d pressed with no dialog drawn: %v %v", i, tr.keysSent, err)
+		}
 	}
 }

@@ -66,6 +66,10 @@ cat "$summary"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   { printf '```\n'; cat "$summary"; printf '```\n'; } >> "$GITHUB_STEP_SUMMARY"
 fi
+if [[ "$mode" == "known" && "$passed" == "0" && "$failed" == "0" && "$status" == "0" ]]; then
+  # No test is marked as a known issue: nothing to report.
+  exit 0
+fi
 if [[ "$passed" == "0" && "$failed" == "0" ]]; then
   printf 'e2e: no scenario ran; check the build, the test names and the environment\n' >&2
   exit 1

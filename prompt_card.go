@@ -51,6 +51,9 @@ func ChatInteractivePromptCard(
 		}
 		it := itemFn()
 		p, ok, loading := a.CachedPrompt(it.Key, it.Terminal, pq)
+		if !ok && !loading && askBlocked(it.Terminal) {
+			loading = a.AskSettling(it.Key)
+		}
 		if ok && p.Status != nil && chatCtrl != nil {
 			// The transcript holds the whole command when Claude Code's report shortened it.
 			if full := pendingToolTarget(chatCtrl.Items(), *p.Status); full != "" {
@@ -60,6 +63,22 @@ func ChatInteractivePromptCard(
 		return promptCardState{prompt: p, ok: ok, loading: loading, asking: pq != nil}
 	}, func(x, y promptCardState) bool { return reflect.DeepEqual(x, y) })
 	promptFn := func() InteractivePrompt { return card.Get().prompt }
+
+	// A question needs the transcript's copy of it before it has a card. Claude Code reports
+	// the question as soon as it asks, so look at the transcript again on each screen read
+	// rather than wait for the next timed look.
+	cx.Effect(func() {
+		st := card.Get()
+		if a.promptRev != nil {
+			_ = a.promptRev.Get() // each screen read
+		}
+		if st.ok || st.asking || chatCtrl == nil {
+			return
+		}
+		if askBlocked(itemFn().Terminal) {
+			chatCtrl.RefreshAsync()
+		}
+	})
 
 	// Synchronize local multi-select checkboxes and clear inline draft whenever the remote screen fingerprint changes.
 	cx.Effect(func() {

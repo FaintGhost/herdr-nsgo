@@ -1530,10 +1530,13 @@ func (w *coreWorker) applyEvent(ctx context.Context, c *hc.Client, ev hc.Event) 
 		}
 	case "title":
 		if t, ok := w.terminals[ev.Terminal]; ok {
-			var title string
-			if json.Unmarshal(ev.Data, &title) == nil {
+			if title, ok := titleEventText(ev.Data); ok {
 				t.Title = title
 				w.terminals[ev.Terminal] = t
+			} else {
+				w.mu.Unlock()
+				w.triggerResync()
+				return
 			}
 		}
 	case "finished", "lost", "restarted", "missed":
@@ -1607,4 +1610,30 @@ func (w *coreWorker) resync(ctx context.Context, c *hc.Client) {
 	}
 	w.mu.Unlock()
 	w.pool.emitChange()
+}
+
+// titleEventText reads a title event's data. hc 0.1.23 sends {"title": "…"}; older cores sent
+// the bare string. A null title clears it.
+func titleEventText(data json.RawMessage) (string, bool) {
+	var title string
+	if json.Unmarshal(data, &title) == nil {
+		return title, true
+	}
+	var payload struct {
+		Title *string `json:"title"`
+	}
+	if json.Unmarshal(data, &payload) != nil {
+		return "", false
+	}
+	if payload.Title == nil {
+		var probe map[string]json.RawMessage
+		if json.Unmarshal(data, &probe) != nil {
+			return "", false
+		}
+		if _, has := probe["title"]; !has {
+			return "", false
+		}
+		return "", true
+	}
+	return *payload.Title, true
 }
