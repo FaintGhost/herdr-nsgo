@@ -164,6 +164,11 @@ func driveStatusPermission(ctx context.Context, pt PromptTransport, addr string,
 		if opt.Tone == ToneDanger {
 			key = "esc"
 		}
+		// Claude Code reports the request before its dialog takes keys: a "1" now would land
+		// in its input box, and Esc would stop the turn.
+		if err := waitPermissionDrawn(ctx, pt, addr, before, want); err != nil {
+			return err
+		}
 		if _, err := pt.Keys(ctx, addr, key); err != nil {
 			return err
 		}
@@ -175,7 +180,53 @@ func driveStatusPermission(ctx context.Context, pt PromptTransport, addr string,
 var (
 	permissionPollEvery = 150 * time.Millisecond
 	permissionWaitFor   = 3 * time.Second
+	// permissionDrawWait bounds the wait for the dialog itself; permissionDrawnSettle is how long
+	// a dialog just drawn is left before a key, since a key in its first moments is dropped.
+	permissionDrawWait    = 4 * time.Second
+	permissionDrawnSettle = 250 * time.Millisecond
 )
+
+// waitPermissionDrawn waits until the permission dialog Claude Code reported is on screen.
+func waitPermissionDrawn(ctx context.Context, pt PromptTransport, addr string, before hc.Terminal, want StatusPermission) error {
+	kind := ""
+	if before.Status != nil {
+		kind = before.Status.Kind
+	}
+	harness := DetectHarnessKind(before)
+	deadline := time.Now().Add(permissionDrawWait)
+	for first := true; ; first = false {
+		rr, err := pt.Read(ctx, addr, 0)
+		if err != nil {
+			return err
+		}
+		if _, ok := ParseInteractivePrompt(rr.Text, harness, kind); ok {
+			if first {
+				return nil
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(permissionDrawnSettle):
+			}
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return errors.New(tr().AgentErrScreenMoved())
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(permissionPollEvery / 2):
+		}
+		now, err := pt.Get(ctx, addr)
+		if err != nil {
+			return err
+		}
+		if sp, ok := ParseStatusPermission(now); !ok || sp.Msg != want.Msg {
+			return errors.New(tr().AgentErrStateChanged())
+		}
+	}
+}
 
 // waitPermissionMoved waits until Claude Code no longer reports want as it did before the key:
 // it moved on, ended, or reported anew (the next call can ask the same thing).
