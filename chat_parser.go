@@ -1628,7 +1628,7 @@ func parseCodexJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 			}
 			if role == "user" {
 				cleaned, from, notice := cleanUserPrompt(tidyImageEcho(txt))
-				if cleaned != "" {
+				if cleaned != "" && !codexInjectedContext(cleaned) {
 					items = append(items, ChatTurnItem{
 						ID:         rowID,
 						Role:       RoleUser,
@@ -1687,6 +1687,18 @@ func parseCodexJSONLAt(lines []string, firstLine int) []ChatTurnItem {
 		}
 	}
 	return clock.stamp(items)
+}
+
+// codexInjectedContext reports whether a Codex "user" message is context Codex added itself (the
+// folder, shell and sandbox, or the AGENTS.md instructions), not something the user typed.
+func codexInjectedContext(s string) bool {
+	s = strings.TrimSpace(s)
+	for _, tag := range []string{"environment_context", "user_instructions"} {
+		if strings.HasPrefix(s, "<"+tag+">") && strings.HasSuffix(s, "</"+tag+">") {
+			return true
+		}
+	}
+	return strings.HasPrefix(s, "# AGENTS.md instructions")
 }
 
 func extractCodexContentText(raw json.RawMessage) string {

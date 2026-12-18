@@ -2124,6 +2124,34 @@ type promptCacheEntry struct {
 	checked   bool
 	checkedAt time.Time
 	sig       string
+	retries   int // reads taken since the status last changed, while the dialog was not drawn yet
+}
+
+// promptRetryDelays space the re-reads of a blocked terminal whose dialog is not on screen yet:
+// Claude Code reports a question or a permission before it draws the dialog, so the first read
+// often shows only "Waiting for permission…". The status stays the same once the dialog is
+// drawn, so nothing else would read the screen again.
+var promptRetryDelays = []time.Duration{
+	250 * time.Millisecond, 500 * time.Millisecond, time.Second, 2 * time.Second,
+	3 * time.Second, 5 * time.Second, 8 * time.Second, 12 * time.Second,
+}
+
+// promptScreenDrawn reports whether screen shows the dialog that a terminal blocked on status
+// kind waits on: for a question, an option row under the ❯ cursor; otherwise a permission card
+// ParseInteractivePrompt could read (valid).
+func promptScreenDrawn(screen, kind string, valid bool) bool {
+	if valid {
+		return true
+	}
+	if kind != "question" {
+		return false
+	}
+	for _, l := range strings.Split(screen, "\n") {
+		if t := strings.TrimSpace(l); strings.HasPrefix(t, "❯") && reAskRow.MatchString(t) {
+			return true
+		}
+	}
+	return false
 }
 
 // promptRead is the screen read in flight for a terminal. A newer read supersedes it.
@@ -2232,6 +2260,11 @@ func (a *App) ClearPromptCache(key TermKey) {
 // status signature and a 1.8s throttle window. A forced call, or one whose status differs from the
 // read in flight, starts a read that supersedes it.
 func (a *App) InspectPrompt(key TermKey, term hc.Terminal, force bool) {
+	a.inspectPrompt(key, term, force, 0)
+}
+
+// inspectPrompt is InspectPrompt for the retry-th re-read of a dialog not drawn yet.
+func (a *App) inspectPrompt(key TermKey, term hc.Terminal, force bool, retry int) {
 	if a == nil || key == (TermKey{}) {
 		return
 	}
@@ -2288,11 +2321,21 @@ func (a *App) InspectPrompt(key TermKey, term hc.Terminal, force bool) {
 		}
 		delete(a.promptInFly, key)
 		if err == nil {
-			ent := promptCacheEntry{screen: rr.Text, term: term, checked: true, checkedAt: time.Now(), sig: sig}
+			ent := promptCacheEntry{screen: rr.Text, term: term, checked: true, checkedAt: time.Now(), sig: sig, retries: retry}
 			if strings.TrimSpace(rr.Text) != "" {
 				ent.prompt, ent.valid = ParseInteractivePrompt(rr.Text, harness, statusKind)
 			}
 			a.promptCache[key] = ent
+			if term.StateWord() == "blocked" && retry < len(promptRetryDelays) && !promptScreenDrawn(rr.Text, statusKind, ent.valid) {
+				time.AfterFunc(promptRetryDelays[retry], func() {
+					a.mu.Lock()
+					stale := a.promptGen[key] != gen
+					a.mu.Unlock()
+					if at, ok := a.FindTerminalSafe(key); ok && !stale && at.Terminal.StateWord() == "blocked" {
+						a.inspectPrompt(key, at.Terminal, true, retry+1)
+					}
+				})
+			}
 		} else if _, exists := a.promptCache[key]; !exists {
 			// A failed read keeps the last screen: a card it no longer fits fails when derived or driven.
 			a.promptCache[key] = promptCacheEntry{checked: true, checkedAt: time.Now(), sig: sig}

@@ -68,6 +68,9 @@ type ResolvedTranscript struct {
 	Format     TranscriptFormat
 	On         string
 	KnownLines int // populated when existence probe already returned total line count
+	// Sure is false for a Codex rollout the resolver only guessed from times; such a guess is
+	// checked again now and then, and does not keep other panes from that rollout.
+	Sure bool
 	// Tail is the transcript's last lines as of KnownLines, when the resolver read them on the way
 	// (see claudeFastOpen). It is never cached with the path.
 	Tail *hc.FileReadResult
@@ -505,7 +508,10 @@ func (r *TranscriptResolver) Resolve(ctx context.Context, key TermKey, term hc.T
 	if hit, ok := r.byKey[key]; ok {
 		samePID := curPID == 0 || hit.fgPID == 0 || hit.fgPID == curPID
 		sameTitle := curTitle == "" || hit.title == "" || hit.title == curTitle
-		if samePID && sameTitle {
+		// A Codex rollout picked only by its times is looked at again: the title may name the
+		// thread by now, or the picker may be the honest answer.
+		guessed := hit.resolved.Format == FormatCodex && !hit.resolved.Sure && time.Since(hit.resolvedAt) > codexRecheckAfter
+		if samePID && sameTitle && !guessed {
 			r.mu.Unlock()
 			return hit.resolved, nil
 		}
@@ -1014,7 +1020,7 @@ func (r *TranscriptResolver) resolveCodex(ctx context.Context, key TermKey, on s
 	out := er.StdoutText()
 	certain, rolls := parseCodexListing(out)
 	if certain != "" {
-		return ResolvedTranscript{Path: certain, Format: FormatCodex, On: on}, ResolveMiss{}, nil
+		return ResolvedTranscript{Path: certain, Format: FormatCodex, On: on, Sure: true}, ResolveMiss{}, nil
 	}
 	screen := func() string {
 		rr, err := backend.ReadTerminal(ctx, key, 120)
@@ -1023,12 +1029,15 @@ func (r *TranscriptResolver) resolveCodex(ctx context.Context, key TermKey, on s
 		}
 		return rr.Text
 	}
-	path, miss := pickCodexRollout(rolls, term.CreatedMS, parseProcStart(out), r.claimedPaths(key, on, backend), term.Title, screen)
+	path, sure, miss := pickCodexRollout(rolls, term.CreatedMS, parseProcStart(out), r.claimedPaths(key, on, backend), term.Title, screen)
 	if path != "" {
-		return ResolvedTranscript{Path: path, Format: FormatCodex, On: on}, ResolveMiss{}, nil
+		return ResolvedTranscript{Path: path, Format: FormatCodex, On: on, Sure: sure}, ResolveMiss{}, nil
 	}
 	return ResolvedTranscript{}, miss, nil
 }
+
+// codexRecheckAfter is how long a guessed Codex rollout stays cached before it is checked again.
+const codexRecheckAfter = 20 * time.Second
 
 // codexSessionScript prints "S<TAB>path" for the rollout named by HC_SID. Otherwise, for each recent
 // rollout whose session_meta line has the pane's cwd, it prints "M<TAB>mtime<TAB>path", "X<TAB>path"
