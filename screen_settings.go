@@ -87,8 +87,8 @@ func (u *uiController) settingsScreen(cx *core.Scope) core.Node {
 				}
 			}))
 	}
-	// The app raises these itself, so without the keep-alive they stop when the system suspends it
-	// in the background. With it on, the note no longer holds.
+	// Without the keep-alive, alerts in the background come from the system's background checks,
+	// at most every 15 minutes and often later (background_alerts.go). With it on, they come at once.
 	notifyRows = append(notifyRows, core.Show{
 		When: func() bool { return !keepAliveAvailable() || !a.BackgroundKeepAlive() },
 		Then: func(cx *core.Scope) core.Node {
@@ -245,8 +245,8 @@ func updateRowValue(cx *core.Scope, a *App) string {
 	case updater.PhaseInstalling:
 		return tr().SettingsUpdateInstalling()
 	}
-	if st := updater.Status(cx); st.Available != "" {
-		return tr().SettingsUpdateAvailable(strings.TrimPrefix(st.Available, "v"))
+	if st := updater.Status(cx); st.Available.Version != "" {
+		return tr().SettingsUpdateAvailable(strings.TrimPrefix(st.Available.Version, "v"))
 	}
 	return tr().SettingsUpdateCheck(strings.TrimPrefix(appBuildVersion, "v"))
 }

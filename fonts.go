@@ -149,7 +149,7 @@ func registerAppFonts(cx *core.Scope) {
 	}
 	for _, data := range [][]byte{jetBrainsMonoNerdFontTTF, firaCodeTTF, ibmPlexMonoTTF} {
 		if len(data) > 0 {
-			_ = cx.RegisterFont(data)
+			_, _ = cx.RegisterFont(data)
 		}
 	}
 }

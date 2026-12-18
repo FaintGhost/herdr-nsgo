@@ -11,12 +11,10 @@ import (
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/nsgo-dev/nsgo/core"
 )
 
 // signedUpdate serves apk and describes it the way the release appcast does, signed with a fresh key.
-func signedUpdate(t *testing.T, apk []byte) (core.UpdateCheck, func(served []byte)) {
+func signedUpdate(t *testing.T, apk []byte) (appcastUpdate, func(served []byte)) {
 	t.Helper()
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -25,7 +23,7 @@ func signedUpdate(t *testing.T, apk []byte) (core.UpdateCheck, func(served []byt
 	body := apk
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
 	t.Cleanup(srv.Close)
-	return core.UpdateCheck{
+	return appcastUpdate{
 		Version:   "1.0.16",
 		Download:  srv.URL + "/herdr-nsgo-1.0.16-android-arm64.apk",
 		Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(priv, apk)),
@@ -59,15 +57,15 @@ func TestSelfUpdateDownloadVerifiesThePackage(t *testing.T) {
 
 func TestSelfUpdateDownloadRejectsATamperedPackage(t *testing.T) {
 	apk := []byte(strings.Repeat("apk bytes ", 4096))
-	for name, mutate := range map[string]func(*core.UpdateCheck, func([]byte)){
-		"other bytes":  func(_ *core.UpdateCheck, serve func([]byte)) { serve([]byte(strings.Repeat("bad bytes ", 4096))) },
-		"short":        func(_ *core.UpdateCheck, serve func([]byte)) { serve(apk[:100]) },
-		"wrong digest": func(u *core.UpdateCheck, _ func([]byte)) { u.SHA256 = strings.Repeat("0", 64) },
-		"other key": func(u *core.UpdateCheck, _ func([]byte)) {
+	for name, mutate := range map[string]func(*appcastUpdate, func([]byte)){
+		"other bytes":  func(_ *appcastUpdate, serve func([]byte)) { serve([]byte(strings.Repeat("bad bytes ", 4096))) },
+		"short":        func(_ *appcastUpdate, serve func([]byte)) { serve(apk[:100]) },
+		"wrong digest": func(u *appcastUpdate, _ func([]byte)) { u.SHA256 = strings.Repeat("0", 64) },
+		"other key": func(u *appcastUpdate, _ func([]byte)) {
 			pub, _, _ := ed25519.GenerateKey(rand.Reader)
 			u.Key = base64.StdEncoding.EncodeToString(pub)
 		},
-		"not signed": func(u *core.UpdateCheck, _ func([]byte)) { u.Signature = "" },
+		"not signed": func(u *appcastUpdate, _ func([]byte)) { u.Signature = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			upd, serve := signedUpdate(t, apk)

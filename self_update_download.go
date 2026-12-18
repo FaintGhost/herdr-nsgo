@@ -14,8 +14,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-
-	"github.com/nsgo-dev/nsgo/core"
 )
 
 // maxUpdateBytes is the largest update package the app downloads; a release is a tenth of it.
@@ -27,7 +25,7 @@ var maxUpdateBytes int64 = 512 << 20
 //
 // The app does this itself on Android: NSGo 0.4 enables its own update download only inside its updater
 // check, which the app skips so that third-party installers are not taken for an app store.
-func downloadVerifiedUpdate(ctx context.Context, update core.UpdateCheck, dir string, progress func(loaded, total int64)) (string, error) {
+func downloadVerifiedUpdate(ctx context.Context, update appcastUpdate, dir string, progress func(loaded, total int64)) (string, error) {
 	key, err := base64.StdEncoding.DecodeString(update.Key)
 	if err != nil || len(key) != ed25519.PublicKeySize {
 		return "", errors.New(tr().SettingsUpdateBadKey())
