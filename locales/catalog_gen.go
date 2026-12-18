@@ -79,8 +79,6 @@ var Parameters = map[string][]string{
 	"SessionExitedCode":                 {"code"},
 	"SessionBackToParent":               {"name"},
 	"SessionRelayVia":                   {"via"},
-	"SessionExpandOlderMatches":         {"n"},
-	"SessionExpandOlderCached":          {"n"},
 	"SessionLoadOlderRemaining":         {"n"},
 	"SessionMessageTimeYesterday":       {"time_"},
 	"SessionMessageTimeThisYear":        {"month", "day", "time_"},
@@ -249,8 +247,6 @@ type Translation struct {
 	SessionExitedCode                 func(code string) string
 	SessionBackToParent               func(name string) string
 	SessionRelayVia                   func(via string) string
-	SessionExpandOlderMatches         func(n int) string
-	SessionExpandOlderCached          func(n int) string
 	SessionLoadOlderRemaining         func(n int) string
 	SessionMessageTimeYesterday       func(time_ string) string
 	SessionMessageTimeThisYear        func(month string, day string, time_ string) string
@@ -2057,8 +2053,6 @@ func init() {
 		i18n.MessageSpec{Key: "sessionExitedCode", Params: []i18n.Param{{Name: "code", Kind: i18n.ParamString}}},
 		i18n.MessageSpec{Key: "sessionBackToParent", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
 		i18n.MessageSpec{Key: "sessionRelayVia", Params: []i18n.Param{{Name: "via", Kind: i18n.ParamString}}},
-		i18n.MessageSpec{Key: "sessionExpandOlderMatches", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
-		i18n.MessageSpec{Key: "sessionExpandOlderCached", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
 		i18n.MessageSpec{Key: "sessionLoadOlderRemaining", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
 		i18n.MessageSpec{Key: "sessionMessageTimeYesterday", Params: []i18n.Param{{Name: "time", Kind: i18n.ParamString}}},
 		i18n.MessageSpec{Key: "sessionMessageTimeThisYear", Params: []i18n.Param{{Name: "month", Kind: i18n.ParamString}, {Name: "day", Kind: i18n.ParamString}, {Name: "time", Kind: i18n.ParamString}}},
@@ -2289,12 +2283,6 @@ func Supply(lang string, t Translation) {
 	}
 	if t.SessionRelayVia != nil {
 		s.SessionRelayVia = t.SessionRelayVia
-	}
-	if t.SessionExpandOlderMatches != nil {
-		s.SessionExpandOlderMatches = t.SessionExpandOlderMatches
-	}
-	if t.SessionExpandOlderCached != nil {
-		s.SessionExpandOlderCached = t.SessionExpandOlderCached
 	}
 	if t.SessionLoadOlderRemaining != nil {
 		s.SessionLoadOlderRemaining = t.SessionLoadOlderRemaining
@@ -4584,132 +4572,6 @@ func SessionRefreshTranscript(cx *core.Scope) string {
 // SessionRefreshTranscript is the package's SessionRefreshTranscript in the language of msgs.
 func (msgs Messages) SessionRefreshTranscript() string {
 	return msgs.text(textSessionRefreshTranscript)
-}
-
-// SessionExpandOlderMatches says "{n, plural, other {展开更早的匹配结果（还有 # 条）}}"
-// in the language the app shows under cx.
-func SessionExpandOlderMatches(cx *core.Scope, n int) string {
-	return For(cx).SessionExpandOlderMatches(n)
-}
-
-// SessionExpandOlderMatches is the package's SessionExpandOlderMatches in the language of msgs.
-func (msgs Messages) SessionExpandOlderMatches(n int) string {
-	if i18n.IsPseudo(msgs.lang) {
-		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionExpandOlderMatches(n))
-	}
-	s := supplied.Load()
-	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if lang != "" {
-			if msgs.overlay != nil {
-				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionExpandOlderMatches", n); ok {
-					return t
-				}
-			}
-			if s != nil {
-				if f := (*s)[lang].SessionExpandOlderMatches; f != nil {
-					return f(n)
-				}
-			}
-		} else {
-			if msgs.overlay != nil {
-				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionExpandOlderMatches", n); ok {
-					return t
-				}
-			}
-			if s != nil {
-				if f := (*s)[Source].SessionExpandOlderMatches; f != nil {
-					return f(n)
-				}
-			}
-		}
-		switch lang {
-		case "", "zh-Hans":
-			var b strings.Builder
-			switch i18n.Cardinal("zh-Hans", float64(n)) {
-			default:
-				b.WriteString("展开更早的匹配结果（还有 ")
-				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
-				b.WriteString(" 条）")
-			}
-			return b.String()
-		case "en":
-			var b strings.Builder
-			switch i18n.Cardinal("en", float64(n)) {
-			case i18n.One:
-				b.WriteString("Show earlier match (")
-				b.WriteString(i18n.FormatNumber("en", float64(n)))
-				b.WriteString(" more)")
-			default:
-				b.WriteString("Show earlier matches (")
-				b.WriteString(i18n.FormatNumber("en", float64(n)))
-				b.WriteString(" more)")
-			}
-			return b.String()
-		}
-	}
-}
-
-// SessionExpandOlderCached says "{n, plural, other {↑ 展开更早消息（已缓存 # 条）}}"
-// in the language the app shows under cx.
-func SessionExpandOlderCached(cx *core.Scope, n int) string {
-	return For(cx).SessionExpandOlderCached(n)
-}
-
-// SessionExpandOlderCached is the package's SessionExpandOlderCached in the language of msgs.
-func (msgs Messages) SessionExpandOlderCached(n int) string {
-	if i18n.IsPseudo(msgs.lang) {
-		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionExpandOlderCached(n))
-	}
-	s := supplied.Load()
-	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if lang != "" {
-			if msgs.overlay != nil {
-				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionExpandOlderCached", n); ok {
-					return t
-				}
-			}
-			if s != nil {
-				if f := (*s)[lang].SessionExpandOlderCached; f != nil {
-					return f(n)
-				}
-			}
-		} else {
-			if msgs.overlay != nil {
-				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionExpandOlderCached", n); ok {
-					return t
-				}
-			}
-			if s != nil {
-				if f := (*s)[Source].SessionExpandOlderCached; f != nil {
-					return f(n)
-				}
-			}
-		}
-		switch lang {
-		case "", "zh-Hans":
-			var b strings.Builder
-			switch i18n.Cardinal("zh-Hans", float64(n)) {
-			default:
-				b.WriteString("↑ 展开更早消息（已缓存 ")
-				b.WriteString(msgs.arg(i18n.FormatNumber("zh-Hans", float64(n))))
-				b.WriteString(" 条）")
-			}
-			return b.String()
-		case "en":
-			var b strings.Builder
-			switch i18n.Cardinal("en", float64(n)) {
-			case i18n.One:
-				b.WriteString("↑ Show earlier messages (")
-				b.WriteString(i18n.FormatNumber("en", float64(n)))
-				b.WriteString(" cached)")
-			default:
-				b.WriteString("↑ Show earlier messages (")
-				b.WriteString(i18n.FormatNumber("en", float64(n)))
-				b.WriteString(" cached)")
-			}
-			return b.String()
-		}
-	}
 }
 
 // SessionLoadingOlder says "正在加载更早对话…"

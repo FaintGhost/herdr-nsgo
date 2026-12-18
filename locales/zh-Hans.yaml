@@ -173,8 +173,6 @@ sessionRelayVia:
   message: "中继 {via}"
   description: "Shown before the host the connection is relayed through."
 sessionRefreshTranscript: "刷新记录"
-sessionExpandOlderMatches: "{n, plural, other {展开更早的匹配结果（还有 # 条）}}"
-sessionExpandOlderCached: "{n, plural, other {↑ 展开更早消息（已缓存 # 条）}}"
 sessionLoadingOlder: "正在加载更早对话…"
 sessionLoadOlderRemaining: "{n, plural, other {↑ 加载更早对话（剩余 # 行）}}"
 sessionSearchNoResultsTitle: "没有找到匹配的消息"

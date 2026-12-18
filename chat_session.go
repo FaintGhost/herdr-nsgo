@@ -1213,7 +1213,6 @@ type ChatSessionController struct {
 	entranceSeen      map[string]bool
 	entrancePlan      map[string]turnEntrance
 	entranceStarted   bool
-	glideToEnd        bool // UI thread: an arrival mounted, so the next scroll to the end glides
 	mergedItems       []ChatTurnItem
 	expanded          map[string]bool
 	loadingOlder      bool
