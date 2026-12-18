@@ -93,9 +93,22 @@ func newE2ERig() (*e2eRig, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The core starts with a bare environment, which every terminal inherits: an agent must
-	// see what it sees on a person's machine, not whatever the test runner exports.
+	// The core starts with an environment of the suite's own, which every terminal inherits:
+	// an agent must see what it sees on a person's machine, not whatever the test runner
+	// exports. The XDG folders are named outright, at their usual places under the home. Where
+	// there is a service manager (systemd, launchd) hc starts the core through it, and the core
+	// then also gets the login environment, whose XDG_CONFIG_HOME would point the core at
+	// another folder's templates.
+	xdg := map[string]string{
+		"XDG_CONFIG_HOME": filepath.Join(home, ".config"),
+		"XDG_STATE_HOME":  filepath.Join(home, ".local", "state"),
+		"XDG_DATA_HOME":   filepath.Join(home, ".local", "share"),
+		"XDG_CACHE_HOME":  filepath.Join(home, ".cache"),
+	}
 	rig.env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "LANG=C.UTF-8", "TERM=xterm-256color"}
+	for name, dir := range xdg {
+		rig.env = append(rig.env, name+"="+dir)
+	}
 	hcRun := func(args ...string) (string, error) {
 		cmd := exec.Command(hcPath, args...)
 		cmd.Env = rig.env
@@ -137,17 +150,32 @@ func newE2ERig() (*e2eRig, error) {
 
 	// From here on this process is in the rig's home too: `hc connect`, which the app runs to
 	// reach a local core, finds the core by it.
-	for _, name := range []string{"XDG_STATE_HOME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"} {
-		_ = os.Unsetenv(name)
-	}
+	_ = os.Unsetenv("XDG_RUNTIME_DIR")
 	if err := os.Setenv("HOME", home); err != nil {
 		return nil, err
+	}
+	for name, dir := range xdg {
+		if err := os.Setenv(name, dir); err != nil {
+			return nil, err
+		}
 	}
 	if out, err := hcRun("server", "start"); err != nil && !strings.Contains(out, "already") {
 		// `start` complains where there is no service manager and starts the core all the same.
 		if _, statusErr := hcRun("server", "status"); statusErr != nil {
 			return nil, fmt.Errorf("hc server start: %v\n%s", err, out)
 		}
+	}
+	// The core must be the suite's own: one that reads another folder's settings would run the
+	// scenarios against whatever is there.
+	if out, _ := hcRun("templates"); !strings.Contains(out, "e2e-claude") {
+		env, _ := hcRun("exec", "env")
+		var where []string
+		for _, line := range strings.Split(env, "\n") {
+			if strings.HasPrefix(line, "HOME=") || strings.HasPrefix(line, "XDG_") {
+				where = append(where, line)
+			}
+		}
+		return nil, fmt.Errorf("the core does not list the suite's templates, so it does not read %s. It lists %q; its environment has %q", filepath.Join(home, ".config/herdr-core/templates"), strings.TrimSpace(out), where)
 	}
 	for _, bin := range []string{"hc", "claude", "codex"} {
 		if path, err := exec.LookPath(bin); err == nil {
