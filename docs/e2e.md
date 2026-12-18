@@ -25,7 +25,9 @@ scripts/e2e.sh -run 'TestE2ECodex'   # 其余参数原样交给 go test
 
 需要 `go`、`hc`、`claude`、`codex` 在 PATH 上，脚本不安装任何东西。已验证的版本记在 [`scripts/e2e-versions.env`](../scripts/e2e-versions.env)。整轮约 4 分钟。
 
-脚本把整轮测试放在自己的目录 `~/.herdr-e2e` 里（可用 `HERDR_TEST_E2E_HOME` 改，路径要短，不能放在 `/tmp` 下）：那里有它自己的 hc core、Claude Code 和 Codex 的配置与对话记录。你自己的 core、Agent 设置和会话不会被动到。
+脚本把整轮测试放在自己的目录 `~/.herdr-e2e` 里（可用 `HERDR_TEST_E2E_HOME` 改，路径要短，不能放在 `/tmp` 下）：那里有它自己的 hc core、Claude Code 和 Codex 的配置与对话记录，Agent 的设置和会话都读写这个目录，不碰你自己的。
+
+关于你自己的 hc core：测试用的 core 有自己的 HOME、配置目录和 socket。这在两种环境里实际跑过：没有 systemd 的容器，以及 GitHub 的 Ubuntu（那里 hc 通过 systemd 启动 core）。**macOS 上没有跑过**，那里 hc 通过 launchd 启动 core；第一次在自己的 Mac 上跑之前，先用 `hc ls` 记下自己的会话，跑完再看一眼。
 
 | 环境变量 | 作用 |
 |---|---|
@@ -52,7 +54,7 @@ scripts/e2e.sh -run 'TestE2ECodex'   # 其余参数原样交给 go test
 
 | 什么时候 | 跑什么 | 红了说明 |
 |---|---|---|
-| 每个 PR、`main` 每次合并 | 固定版本的 Claude Code 和 Codex | 这次改动弄坏了某条真实链路 |
+| 每个 PR、`main` 每次合并、发版前（`release.yml` 会等它通过） | 固定版本的 Claude Code 和 Codex | 这次改动弄坏了某条真实链路 |
 | 同上 | “已知问题”报告（不会红） | 只是列出哪些已知问题还在、哪些已经好了 |
 | 每天 05:17（上海） | 固定版本 | 对照组：它也红，说明是环境问题，不是 Agent 新版的问题 |
 | 同上 | npm 上**最新**的 Claude Code 和 Codex | Agent 新版和 App 不兼容了，手机上还没人遇到 |

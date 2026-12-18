@@ -61,7 +61,7 @@ PR 会运行模块校验、`go vet` 和全量竞态测试。改动发送、队�
 
 仓库内置 [`.github/workflows/release.yml`](../.github/workflows/release.yml)：
 - 发版要主动触发：推送 `v*` 标签（如 `v1.0.34`），或者在 GitHub 的 Actions 页面手动运行这个流程（版本号留空则自动取下一个 `1.0.N`）。合并到 `main` 不再发版，几次合并可以攒成一个版本；`main` 每次合并后由 [`checks.yml`](../.github/workflows/checks.yml) 跑测试。
-- 触发后先执行 `go test -race ./...`，测试通过后自动编译 Android ARM64 APK、生成 Ed25519 签名的 `appcast-android_arm64.xml` 与 SHA-256 校验文件，并发布至 GitHub Releases。
+- 触发后先执行 `go test -race ./...` 和端到端测试（[`e2e.yml`](../.github/workflows/e2e.yml)，固定版本的 Claude Code 和 Codex），两者都通过后自动编译 Android ARM64 APK、生成 Ed25519 签名的 `appcast-android_arm64.xml` 与 SHA-256 校验文件，并发布至 GitHub Releases。
 - 需在仓库 Secrets 配置：
   - `NSGO_UPDATES_KEY`：由 `go tool nsgo keygen` 生成的更新签名私钥（对应 `nsgo.yaml` 中的 `updates.key` 公钥）。
   - `ANDROID_DEBUG_PEM_B64`：Android APK 签名密钥（Base64），确保云端产物与手机已装包签名一致，实现无感原地升级。
