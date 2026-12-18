@@ -4,7 +4,7 @@
 #
 #   scripts/e2e.sh                 every scenario that must pass
 #   scripts/e2e.sh known           only the known-issue scenarios: a report of which still show
-#   scripts/e2e.sh -run 'Codex'    extra arguments go to go test
+#   scripts/e2e.sh -run 'TestE2ECodex'   extra arguments go to go test
 #
 # It uses a home directory of its own (~/.herdr-e2e, or HERDR_TEST_E2E_HOME) and never touches
 # your own core, your agents' settings or their sessions. It installs nothing: hc, claude and

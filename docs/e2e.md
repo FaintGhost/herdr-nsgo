@@ -20,7 +20,7 @@ App 界面（nsgotest，无屏）
 ```sh
 scripts/e2e.sh                # 必须通过的全部场景
 scripts/e2e.sh known          # 只跑“已知问题”场景，报告哪些还在
-scripts/e2e.sh -run 'Codex'   # 其余参数原样交给 go test
+scripts/e2e.sh -run 'TestE2ECodex'   # 其余参数原样交给 go test
 ```
 
 需要 `go`、`hc`、`claude`、`codex` 在 PATH 上，脚本不安装任何东西。已验证的版本记在 [`scripts/e2e-versions.env`](../scripts/e2e-versions.env)。整轮约 4 分钟。

@@ -294,6 +294,40 @@ func (e *e2eRun) codex(cwd string, cols, rows int, args ...string) string {
 	return addr
 }
 
+// mustOfferTemplate waits until the new-session sheet offers the core's template name. When it
+// never does, the failure says what the core itself answers, so that a core that lists no
+// templates can be told from an app that does not show them.
+func (e *e2eRun) mustOfferTemplate(name string) {
+	e.t.Helper()
+	if e.wait(15*time.Second, func() bool { return e.h.Exists("id:tpl-chip-" + name) }) {
+		return
+	}
+	began := time.Now()
+	machines, machinesErr := e.client.Machines(e.ctx)
+	machinesTook := time.Since(began).Round(time.Millisecond)
+	began = time.Now()
+	templates, templatesErr := e.client.Templates(e.ctx)
+	templatesTook := time.Since(began).Round(time.Millisecond)
+	var names []string
+	for _, tpl := range templates {
+		names = append(names, tpl.Name)
+	}
+	files, _ := filepath.Glob(filepath.Join(e.rig.home, ".config/herdr-core/templates", "*"))
+	// Where the core looks for templates follows from its own environment.
+	var where []string
+	if hcPath, err := exec.LookPath("hc"); err == nil {
+		cmd := exec.Command(hcPath, "exec", "env")
+		cmd.Env = e.rig.env
+		out, _ := cmd.Output()
+		for _, line := range strings.Split(string(out), "\n") {
+			if strings.HasPrefix(line, "HOME=") || strings.HasPrefix(line, "XDG_") {
+				where = append(where, line)
+			}
+		}
+	}
+	e.t.Fatalf("the new-session sheet never offered the template %q.\nAsked directly, the core lists %d machine(s) in %v (error: %v) and the templates %q in %v (error: %v).\nTemplate files of the suite: %q\nThe core's own environment: %q", name, len(machines), machinesTook, machinesErr, names, templatesTook, templatesErr, files, where)
+}
+
 // startApp starts the app with the rig's core as its one machine, as a phone-sized window
 // unless opts say otherwise.
 func (e *e2eRun) startApp(opts ...nsgotest.Option) {

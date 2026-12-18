@@ -514,7 +514,7 @@ func TestE2EClaudeNewSession(t *testing.T) {
 	e.startApp()
 	e.must(20*time.Second, "the home screen shows", func() bool { return e.h.Exists("id:fab-new-session") })
 	e.h.Press("id:fab-new-session")
-	e.must(10*time.Second, "the sheet offers the core's templates", func() bool { return e.h.Exists("id:tpl-chip-e2e-claude") })
+	e.mustOfferTemplate("e2e-claude")
 	e.h.Press("id:tpl-chip-e2e-claude")
 	e.h.Type("id:new-session-cwd", dir)
 	e.h.Type("id:new-session-name", "e2e-new-claude")
