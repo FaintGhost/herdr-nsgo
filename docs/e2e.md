@@ -80,20 +80,20 @@ scripts/e2e.sh -run 'TestE2ECodex'   # 其余参数原样交给 go test
 | | 拒绝：文件没建，聊天能继续 | `TestE2EClaudePermissionDeny` |
 | | 在首页和待办页直接允许，不进会话 | `TestE2EClaudePermissionFromHome` |
 | | 连续两个权限请求，卡片换成第二个 | `TestE2EClaudePermissionsInARow` |
-| | 卡片一出现就按允许 | `TestE2EClaudePermissionAllowAtOnce`（已知问题） |
+| | 卡片一出现就按允许 | `TestE2EClaudePermissionAllowAtOnce` |
 | 提问卡 | 单选 | `TestE2EClaudeQuestionSingle` |
 | | 多选后提交 | `TestE2EClaudeQuestionMulti` |
 | | 一次问几个问题，逐个回答再在确认页提交 | `TestE2EClaudeQuestionSeveral` |
 | | 在卡片里自己打字回答 | `TestE2EClaudeQuestionTyped` |
 | | App 启动前问题已经在屏幕上 | `TestE2EClaudeQuestionAlreadyAsked` |
 | | 提问和别的工具同时发出，窄终端（手机宽度） | `TestE2EClaudeQuestionBesideTools` |
-| | 问题一出现卡片就该在 | `TestE2EClaudeQuestionCardPromptly`（已知问题） |
+| | 问题一出现卡片就该在 | `TestE2EClaudeQuestionCardPromptly` |
 | 子 Agent | 打开子 Agent 的对话，看到任务和回答，能返回 | `TestE2EClaudeSubagent` |
 | | 不打开子 Agent，主对话里看到它的结果和后续回答 | `TestE2EClaudeSubagentResult` |
-| | 从子 Agent 返回后主对话继续更新 | `TestE2EClaudeBackFromSubagent`（已知问题） |
+| | 从子 Agent 返回后主对话继续更新 | `TestE2EClaudeBackFromSubagent` |
 | 打断 | 停止按钮打断当前回合，接着能发下一条 | `TestE2EClaudeInterrupt` |
 | 忙时发送 | Agent 还在干活时发的消息排队，之后送达一次 | `TestE2EClaudeSendWhileWorking` |
-| | 新会话第一个任务还没做完时发消息 | `TestE2EClaudeSendDuringFirstTurn`（已知问题） |
+| | 新会话第一个任务还没做完时发消息 | `TestE2EClaudeSendDuringFirstTurn` |
 | 新建会话 | 从 App 的新建面板用模板建会话，带目录和第一个任务 | `TestE2EClaudeNewSession` |
 | 终端页 | 在终端页的输入栏发一行 | `TestE2EClaudeSendFromTerminal` |
 
@@ -111,31 +111,31 @@ scripts/e2e.sh -run 'TestE2ECodex'   # 其余参数原样交给 go test
 | | 恢复的旧线程旁边有一个正在忙的 Codex | `TestE2ECodexResumedBesideAnother` |
 | | 两个会话分不出来时出现选择卡，选了之后显示选中的那个 | `TestE2ECodexPickSession` |
 | 新建会话 | 用 Codex 模板从 App 新建，带第一个任务 | `TestE2ECodexNewSession` |
-| 终端页 | 在终端页的输入栏发一行 | `TestE2ECodexSendFromTerminal`（已知问题） |
+| 终端页 | 在终端页的输入栏发一行 | `TestE2ECodexSendFromTerminal` |
 
 ### 不依赖 Agent
 
 | 功能 | 用例 |
 |---|---|
-| 终端改了标题，App 跟着变 | `TestE2ETitleFollowsTerminal`（已知问题） |
+| 终端改了标题，App 跟着变 | `TestE2ETitleFollowsTerminal` |
 | 首页、开会话、终端打字、新建 shell、终端结束 | `TestE2ERealCore`（原有） |
 | 聊天页和会话切换 | `TestE2ERealCoreChatAndSwitcher`（原有） |
 | core 重启后重连 | `TestE2ERealCoreLifecycle`（原有） |
 
 ## 已知问题
 
-写这套测试时，它在当前代码上抓到了下面这些问题。每个都留了一个会失败的用例，用 `knownIssue(...)` 标着：平时跳过，不挡合并；`scripts/e2e.sh known` 和 CI 的 known issues 一栏会报告它们还在不在。
+写这套测试时，它在当前代码上抓到过 6 个问题，现在都已修好，对应用例都是必须通过的回归用例：
 
-修好一个，就删掉对应用例里那一行 `knownIssue(...)`，它从此变成必须通过的回归用例。已经好了却没删的，报告里会写 `KNOWN ISSUE NO LONGER SHOWS`。
-
-| 问题 | 用例 |
+| 当时的问题 | 用例 |
 |---|---|
 | 权限卡出现后半秒内按“允许”，按键落进 Claude Code 的输入框，权限还挂着 | `TestE2EClaudePermissionAllowAtOnce` |
 | Claude Code 提问后的头 3 到 4 秒，聊天里先显示“未能自动解析”的兜底卡 | `TestE2EClaudeQuestionCardPromptly` |
 | 打开过子 Agent 的对话后，主对话不再跟着 Claude Code 更新 | `TestE2EClaudeBackFromSubagent` |
 | 新会话第一个任务没做完时发的消息送不到，5 秒后提示 core 不可用 | `TestE2EClaudeSendDuringFirstTurn` |
-| App 丢掉了 hc 的标题事件（hc 0.1.23 发的是 `{"title": "…"}`，App 按纯字符串读），标题要等别的事件触发重读才更新。后果之一：Codex 改线程名的时机不巧时，App 拿着旧标题认不出对话，聊天里什么都不显示 | `TestE2ETitleFollowsTerminal` |
+| App 丢掉了 hc 的标题事件（hc 0.1.23 发的是 `{"title": "…"}`） | `TestE2ETitleFollowsTerminal` |
 | 终端页输入栏发给 Codex 的一行只打进了输入框，没有提交 | `TestE2ECodexSendFromTerminal` |
+
+以后再发现 App 的问题但这次不修，就在用例第一行写 `knownIssue(t, "一句话说清现象")`：平时跳过，不挡合并；`scripts/e2e.sh known` 和 CI 的 known issues 一栏会报告它还在不在。修好后删掉那一行，它就变成必须通过的回归用例。已经好了却没删的，报告里会写 `KNOWN ISSUE NO LONGER SHOWS`。
 
 ## 还没覆盖的
 

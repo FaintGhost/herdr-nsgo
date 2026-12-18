@@ -87,7 +87,6 @@ func TestE2EClaudePermissionAllow(t *testing.T) {
 // Allow pressed the moment the card appears. Claude Code (2.1.351 and later) reports that it
 // waits for permission before its dialog takes keys, so the card is there first.
 func TestE2EClaudePermissionAllowAtOnce(t *testing.T) {
-	knownIssue(t, "Allow pressed within about half a second of the card appearing types \"1\" into Claude Code's input box and the permission stays pending")
 	rig := e2eStart(t, "claude")
 	e := rig.begin(t, 90*time.Second)
 	rig.claude.Script("E2E:ATONCE-1", call(bash("touch made.txt", "建一个文件")), say("文件建好了"))
@@ -356,7 +355,6 @@ func TestE2EClaudeQuestionBesideTools(t *testing.T) {
 // The card for a question must be there when the question is: a person who sees "could not
 // read the dialog, retry or open the terminal" first takes the app for broken.
 func TestE2EClaudeQuestionCardPromptly(t *testing.T) {
-	knownIssue(t, "for the first 3 to 4 seconds of a Claude Code question the chat shows the \"could not read the options\" fallback instead of the question card")
 	rig := e2eStart(t, "claude")
 	e := rig.begin(t, 90*time.Second)
 	rig.claude.Script("E2E:PROMPT-1", call(ask(question("颜色", "用什么颜色？", false, "红", "绿"))), say("好"))
@@ -409,7 +407,6 @@ func TestE2EClaudeSubagentResult(t *testing.T) {
 
 // Back from a subagent's conversation, the parent's chat must show what happened meanwhile.
 func TestE2EClaudeBackFromSubagent(t *testing.T) {
-	knownIssue(t, "once a subagent's conversation has been opened, the parent's chat stops following Claude Code: back on it, what arrived meanwhile is missing, and later answers only show after the next message is sent")
 	rig := e2eStart(t, "claude")
 	e := rig.begin(t, 120*time.Second)
 	e.claudeWithSubagent("E2E:SUBBACK-1", "E2E:SUBBACKCHILD-1")
@@ -488,7 +485,6 @@ func TestE2EClaudeSendWhileWorking(t *testing.T) {
 
 // The same while Claude Code is still on the first task of a new session.
 func TestE2EClaudeSendDuringFirstTurn(t *testing.T) {
-	knownIssue(t, "a message sent while Claude Code works on the first task of a new session is not delivered: after 5 seconds the app says the core is unavailable (hc 0.1.23 answers \"still starting: its output has not settled\")")
 	rig := e2eStart(t, "claude")
 	e := rig.begin(t, 120*time.Second)
 	rig.claude.Script("E2E:FIRST-1", say("第一件事做完了").after(8*time.Second))

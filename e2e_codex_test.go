@@ -234,7 +234,6 @@ func TestE2ECodexNewSession(t *testing.T) {
 
 // The terminal page's input bar: a line typed there and sent is a message to Codex.
 func TestE2ECodexSendFromTerminal(t *testing.T) {
-	knownIssue(t, "a line sent from the terminal page's input bar is typed into Codex's box but not submitted; only a separate press of the ↵ key sends it")
 	rig := e2eStart(t, "codex")
 	e := rig.begin(t, 90*time.Second)
 	rig.codex.Script("E2E:CXVT-1", say("终端里发的也收到了 cx-15"))

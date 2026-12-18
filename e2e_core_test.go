@@ -10,7 +10,6 @@ import (
 
 // A terminal changes its title; the app's copy of the terminal follows.
 func TestE2ETitleFollowsTerminal(t *testing.T) {
-	knownIssue(t, "the app drops the core's title events (hc 0.1.23 sends {\"title\": \"…\"}, the app reads a bare string), so a title only changes in the app when some other event makes it read the terminal again")
 	rig := e2eStart(t)
 	e := rig.begin(t, 60*time.Second)
 	addr := e.terminal("title", e.workdir("title"), 80, 24, "bash", "--norc")
