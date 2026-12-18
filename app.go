@@ -2124,8 +2124,15 @@ type promptCacheEntry struct {
 	checked   bool
 	checkedAt time.Time
 	sig       string
-	retries   int // reads taken since the status last changed, while the dialog was not drawn yet
+	retries   int       // reads taken since the status last changed, while the dialog was not drawn yet
+	rereading bool      // another read is scheduled because the dialog was not drawn yet
+	since     time.Time // when the first read of this status landed
 }
+
+// askGrace is how long a question's card shows as loading, not as the fallback, while the
+// dialog is still being drawn or the transcript has not shown the question yet. Claude Code
+// reports a question before it draws it and before the app's next look at its transcript.
+const askGrace = 5 * time.Second
 
 // promptRetryDelays space the re-reads of a blocked terminal whose dialog is not on screen yet:
 // Claude Code reports a question or a permission before it draws the dialog, so the first read
@@ -2220,6 +2227,23 @@ func (a *App) CachedPrompt(key TermKey, term hc.Terminal, pq *PendingQuestion) (
 		return InteractivePrompt{}, false, loading
 	}
 	return askPrompt(d, ent.screen), true, loading
+}
+
+// AskSettling reports whether a question's card should still show as loading rather than fall
+// back to the terminal: a read is under way or scheduled because the dialog was not drawn yet,
+// or the first read of this question landed less than askGrace ago and the transcript may not
+// show the question yet.
+func (a *App) AskSettling(key TermKey) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	ent, ok := a.promptCache[key]
+	if _, inFly := a.promptInFly[key]; inFly {
+		return true
+	}
+	if !ok || !askBlocked(ent.term) {
+		return false
+	}
+	return ent.rereading || time.Since(ent.since) < askGrace
 }
 
 // PromptInspectChecked reports whether at least one live terminal.read check completed for key.
@@ -2321,12 +2345,20 @@ func (a *App) inspectPrompt(key TermKey, term hc.Terminal, force bool, retry int
 		}
 		delete(a.promptInFly, key)
 		if err == nil {
-			ent := promptCacheEntry{screen: rr.Text, term: term, checked: true, checkedAt: time.Now(), sig: sig, retries: retry}
+			ent := promptCacheEntry{screen: rr.Text, term: term, checked: true, checkedAt: time.Now(), sig: sig, retries: retry, since: time.Now()}
+			if prev, ok := a.promptCache[key]; ok && prev.sig == sig && !prev.since.IsZero() {
+				ent.since = prev.since
+			}
 			if strings.TrimSpace(rr.Text) != "" {
 				ent.prompt, ent.valid = ParseInteractivePrompt(rr.Text, harness, statusKind)
 			}
+			ent.rereading = term.StateWord() == "blocked" && retry < len(promptRetryDelays) && !promptScreenDrawn(rr.Text, statusKind, ent.valid)
 			a.promptCache[key] = ent
-			if term.StateWord() == "blocked" && retry < len(promptRetryDelays) && !promptScreenDrawn(rr.Text, statusKind, ent.valid) {
+			if askBlocked(term) && ent.since.Equal(ent.checkedAt) {
+				// The card stops showing as loading once the grace is over: show what it has then.
+				time.AfterFunc(askGrace, a.bumpPromptRev)
+			}
+			if ent.rereading {
 				time.AfterFunc(promptRetryDelays[retry], func() {
 					a.mu.Lock()
 					stale := a.promptGen[key] != gen
