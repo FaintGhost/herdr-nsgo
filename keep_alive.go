@@ -100,6 +100,7 @@ func (a *App) syncKeepAlive() {
 			s := k.session
 			k.session = nil
 			s.Stop()
+			a.refreshAlertsLive()
 		}
 		if !a.BackgroundKeepAlive() {
 			a.keepAliveProblem.Set(keepAliveFine)
@@ -126,6 +127,7 @@ func (a *App) syncKeepAlive() {
 			}
 			k.session = s
 			a.keepAliveProblem.Set(keepAliveFine)
+			a.refreshAlertsLive()
 			go func() {
 				<-s.Ended()
 				a.post(func() {
@@ -134,6 +136,7 @@ func (a *App) syncKeepAlive() {
 					}
 					k.session = nil
 					k.waitResume = true
+					a.refreshAlertsLive()
 					if p := keepAliveProblemOf(s.Err()); p != keepAliveFine {
 						a.keepAliveProblem.Set(p)
 					} else {

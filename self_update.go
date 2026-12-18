@@ -48,24 +48,32 @@ type sparkleRSS struct {
 	} `xml:"channel"`
 }
 
-func parseAndroidAppcast(data []byte, currentVer string) (core.UpdateCheck, error) {
+// appcastUpdate is the newest release the Android appcast lists, with what the app checks its
+// package against before installing it: its size, SHA-256 and Ed25519 signature under Key.
+type appcastUpdate struct {
+	App, Current, Version, URL, Notes string
+	Download, Signature, SHA256, Key  string
+	Size                              int64
+}
+
+func parseAndroidAppcast(data []byte, currentVer string) (appcastUpdate, error) {
 	var rss sparkleRSS
 	if err := xml.Unmarshal(data, &rss); err != nil {
-		return core.UpdateCheck{}, wrapError(tr().SettingsUpdateParseFailed(err.Error()), err)
+		return appcastUpdate{}, wrapError(tr().SettingsUpdateParseFailed(err.Error()), err)
 	}
 	if len(rss.Channel.Items) == 0 {
-		return core.UpdateCheck{}, errors.New(tr().SettingsUpdateListEmpty())
+		return appcastUpdate{}, errors.New(tr().SettingsUpdateListEmpty())
 	}
 	it := rss.Channel.Items[0]
 	ver := nonEmpty(strings.TrimSpace(it.Enclosure.ShortVer), nonEmpty(strings.TrimSpace(it.Enclosure.Version), nonEmpty(strings.TrimSpace(it.ShortVer), strings.TrimSpace(it.Version))))
 	if ver == "" || strings.TrimSpace(it.Enclosure.URL) == "" {
-		return core.UpdateCheck{}, errors.New(tr().SettingsUpdateListIncomplete())
+		return appcastUpdate{}, errors.New(tr().SettingsUpdateListIncomplete())
 	}
 	notes := strings.TrimSpace(html.UnescapeString(reHTMLTag.ReplaceAllString(it.Description, "")))
 	if r := []rune(notes); len(r) > 800 {
 		notes = strings.TrimSpace(string(r[:800])) + "…"
 	}
-	return core.UpdateCheck{
+	return appcastUpdate{
 		App:       "herdr-nsgo",
 		Current:   currentVer,
 		Version:   ver,
@@ -236,7 +244,7 @@ func (a *App) updateProgress(cx *core.Scope) (updater.Phase, float64) {
 	return st.Phase, st.Fraction()
 }
 
-func (a *App) startAndroidUpdateInstall(cx *core.Scope, check core.UpdateCheck) {
+func (a *App) startAndroidUpdateInstall(cx *core.Scope, check appcastUpdate) {
 	if cx == nil {
 		return
 	}
@@ -287,7 +295,7 @@ func (a *App) startAndroidUpdateInstall(cx *core.Scope, check core.UpdateCheck) 
 				return
 			}
 			a.selfUpdate.Set(selfUpdateState{Phase: updater.PhaseInstalling})
-			updater.Install(cx, path, func(err error) {
+			core.InstallUpdate(cx, path, func(err error) {
 				if err != nil {
 					failed(err)
 					return
