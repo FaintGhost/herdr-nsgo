@@ -5,7 +5,10 @@ package locales
 import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
+	"maps"
 	"strings"
+	"sync"
+	"sync/atomic"
 )
 
 // Source is the language the messages are written in.
@@ -25,11 +28,19 @@ func init() {
 type Messages struct {
 	lang, hc string
 	mark     bool
+	overlay  *i18n.Overlay
 }
 
 // In returns the messages in the catalog's language that suits locale
 // best, as zh-Hant suits zh-TW, else in the source language.
 func In(locale string) Messages { return Messages{lang: Catalog.Match(locale)} }
+
+// In returns the messages in the catalog's language that suits locale
+// best, keeping msgs's surface overrides and hour cycle.
+func (msgs Messages) In(locale string) Messages {
+	msgs.lang = Catalog.MatchOverlay(msgs.overlay, locale)
+	return msgs
+}
 
 // For returns the messages in the language the app shows under cx
 // (i18n.Language), their times as the user reads them; a binding that
@@ -37,9 +48,12 @@ func In(locale string) Messages { return Messages{lang: Catalog.Match(locale)} }
 //
 //go:noinline
 func For(cx *core.Scope) Messages {
-	msgs := In(i18n.Language(cx))
-	msgs.hc = cx.Env().LocaleSettings().HourCycle
-	return msgs
+	overlay := Catalog.Overlay(cx)
+	return Messages{
+		lang:    Catalog.MatchFor(cx, i18n.Language(cx)),
+		hc:      cx.Env().LocaleSettings().HourCycle,
+		overlay: overlay,
+	}
 }
 
 // Parameters names the parameters of each message that has some, by
@@ -380,7 +394,9 @@ type Translation struct {
 	AppKeyUnreadable                  func(err string) string
 }
 
-var supplied = map[string]Translation{}
+var supplyMu sync.Mutex
+
+var supplied atomic.Pointer[map[string]Translation]
 
 // The indexes of the messages without arguments in the tables.
 const (
@@ -1851,7 +1867,7 @@ var keyOfText = [numTexts]string{
 }
 
 // textsZhHans are the messages without arguments in zh-Hans.
-var textsZhHans = i18n.NewTexts("语言跟随系统取消确定复制已复制删除关闭重试完成保存返回编辑请输入快捷键正在接入终端流…↑ 加载更早历史正在连接终端会话…长按文字选择需要的部分，或直接复制全部。复制全部这段文字含控制字符，会直接作用于终端；再按一次发送确认子 agent会话已变化，请刷新后重试实例未连接，请稍后重试会话已变化或结束，请刷新后重试未能确认桌面工作区，请刷新后核对已关联桌面，但未能开启会话恢复：已关联桌面，但未能确认会话恢复已开启已关联 Herdr 工作区，打开电脑端即可查看会话已在 Herdr 工作区中请输入 1 到 65535 之间的端口实例未连接当前连接不能转发端口主机网页预览HTTP 端口（如 3000）打开主机网页正在启动麦克风…正在听写…没有识别到语音识别结果语音输入结束听写正在完成识别…加入草稿查看帮助切换模型压缩上下文会话状态清空上下文上下文用量继续已有会话会话设置思考强度新建会话查看改动浏览会话分支查看技能权限设置从此处分支正在发送附件移除附件无匹配上一处匹配下一处匹配Ctrl 已双击锁定（再点一次解除）右键已武装右键：点按终端任意位置呼出 herdr 菜单已取消右键武装同步中聊天终端发消息或指令发消息或指令…中断发送模型更多工具搜索当前会话关闭搜索返回会话子 agent · 只读已引用回复到输入框观察已适配已切换为观察模式已适配窗口尺寸终端文字↓ 底部更多输入操作上传图片常用短语需要你运行中空闲与在线暂无其他活跃会话你可以在首页新建 Claude / Codex 或终端会话。快速切换会话展开长文编辑收起长文编辑输入工具相册拍照剪贴板图片剪贴板中没有图片选择文件语音与常用短语终端尚未接入在电脑端 Herdr 中显示预览主机网页会话文件与 Git 差异复制终端屏幕文字已复制终端屏幕文字上传本地文件到工作目录无法读取所选文件路径移除已结束的终端中断当前操作结束终端…终端里正在运行的程序会被关闭，这一步无法撤销。结束终端识别到的链接与路径会话工具与链接程序正常退出，不能再输入。程序已经结束，不能再输入。终端已结束移除刷新记录正在加载更早对话…没有找到匹配的消息只搜索已加载的记录。试试更短的关键词。清除关键词正在同步会话记录还没有对话在下面发一条消息开始，或切到「终端」看原始屏幕。Shell 没有对话记录Shell 不记对话，发出的命令和输出都在「终端」里。看不到对话记录切到终端视图思考中在后台工作↓ 最新正在请求插队已排队已发到终端尚未确认送达已排队 · 这一轮做完后处理排队 · 待确认插队 · 待确认等待确认插队查看终端看输出子终端发来选择文字未收到工具结果工具执行失败工具已完成工具执行中查看子 agent 对话全屏 Diff工具输出无输出尚无输出✓ 已复制引用回复消息包含终端控制字符，无法提交Codex 尚未报告工作状态，无法确认是否可以排队；草稿已保留。当前终端不接受此发送方式，请查看会话状态Codex 工作状态已变化，草稿已保留。无法确认 Pi 输入框为空，请先在终端查看尚未取得终端尺寸，请稍后再试这个 Agent 不支持原生图片附件附件路径无效Codex 尚未就绪，附件已保留，请稍后再试终端已有同名附件路径，请先核对输入框终端状态已变化，未粘贴附件粘贴后未能确认终端状态，未提交，请先查看终端无法确认唯一的排队消息，请在终端查看未确认 Pi 输入框内容，已停止插队，请查看终端回复中发送中已送达思考中使用工具命令后台命令看后台输出停后台命令监视子 agent开子终端发给子终端等子终端读子终端停子终端列出终端远程命令远程文件读取搜索网页已完成失败已停止进行中有更新后台任务文件超过 8 MiB 上传上限正在发送附件，请稍后再添加附件为空或超过 hc 的 8 MiB 上传上限发送回执超时，请先查看远端会话，确认这条消息是否已到达。实例离线，附件和文字已保留在草稿中。终端快照同步中… [输出超长已裁剪] …[超长内容已省略]对话已压缩已清空上下文思考过程，确认提交回答等待你回答请求执行权限多选单选复核待审批提交中正在核对并发送到远端…发送前自动复核远端状态刷新选项刷新进终端读取实时选项正在读取终端实时选项…终端正在等待交互，未能自动解析当前选项重试读取进入终端处理下一题提交回答请先输入内容其他：输入自定义说明…输入拒绝原因或替代指令（留空直接拒绝）…发送拒绝实例未连接会话已结束，已取消操作状态已变化，已取消操作终端程序已变化，请重新核对请求终端界面已变化，请进终端确认选项已变化，已取消操作所选项已失效，请刷新后重试选项文案已变化，已取消操作请先输入自定义回复内容允许这一次已发送，但终端还停在这一步，请进终端看看未找到对应的单次审批选项，请在终端核对跟随账号默认配置最强推理 · 复杂架构与重构均衡主力 · 日常编码推荐极速轻量 · 简单修改与问答通用编码模型代码专用模型旗舰推理 · 架构与复杂代码均衡主力 · 日常工程任务高速响应 · 快速迭代修改稳定经典 · 长上下文分析轻量极速 · 简单问答关闭深度思考极简思考 · 最快响应低 · 快速省流中 · 日常均衡高 · 深度推理超高 · 复杂攻坚极限 · 最大思考预算极致 · 最高档推理自动 · 按任务动态调节设置外观亮色暗色跟随系统主题字体与字号终端始终用深色亮色主题下，终端画布也保持深色聊天与终端终端字号Agent 忙时发消息排队等这一轮做完，插队马上送到排队插队打开终端时不改远端窗口大小只看不改，桌面上的终端排版不会被打乱通知Agent 需要你时通知请求权限、出错或任务完成时App 在后台被系统暂停时收不到通知后台保持连接常驻一条通知，更耗电今天的后台时长已用完系统没让它启动，下次打开时再试herdr 正在后台保持连接有会话需要你时会通知。可在设置里关闭。系统通知已关闭 · 前往系统设置开启还没允许系统通知 · 点按允许常用短语添加常用短语在聊天输入框上方一点就发送、安全本机密钥ed25519 · 复制授权命令给新机器清除本地缓存为了秒开而存在这台设备上的对话和终端画面已清除本地缓存已信任的主机还没有信任过任何主机更新自动检查更新有新版本时提醒你当前版本关于设计系统图鉴下载中…安装中…组件实时切片主操作次操作危险操作运行中需要你异常空闲分组列表行示例设计系统 Tokens主题外观切换一下工作台主题和终端配色工作台主题（4 套亮/暗配对）终端画布配色Graphite 始终使用暗色画布亮色主题下仍保持深色终端背景终端画布始终暗色已选重构完成：收件箱已新增「汇报完成」提醒，聊天正文、代码块与终端均按所选字体实时渲染。阅读与聊天字体（UI 正文）代码与终端等宽字体字号调节聊天正文字号代码与终端字号更多重新生成密钥让其他机器信任这台手机复制下面的命令，到要连接的机器上运行一次复制授权命令已复制授权命令查看公钥复制公钥已复制公钥重新生成密钥？旧密钥会作废，所有机器都要重新授权这台手机，之前复制过的授权命令也不再有效。已生成新密钥，记得到各台机器上重新授权这次没能读到系统密钥库里的本机密钥，密钥没有改动。重启 App 再试；如果一直这样，再到右上角“⋯”里重新生成。没能保存本机密钥，现在无法用密钥登录。检查系统密钥库或存储空间后重启 App。原来的本机密钥找不到了，已经生成新密钥。所有机器都要用下面的命令重新授权这台手机。这台设备没有可用的系统密钥库，密钥和密码保存在 App 私有目录的加密文件里，保护不如系统密钥库。没能保存这台机器的密码或密钥，下次启动需要重新填写。重新生成密钥在右上角“⋯”里，所有机器都要重新授权。添加短语编辑短语还没有常用短语点右上角的 + 添加一条。在聊天输入框上方的短语栏里点一下就发送。名称例如 跑测试发送的内容（文字、命令或按键，如 C-b）作为按键发送按 C-b、S-t 这类按键组合发给终端先填要发送的内容删除这条短语点一台主机查看它的指纹。第一次连接一台主机时，会记下它的指纹。主机指纹第一次连接时记下了这个指纹。之后如果对方的指纹变了，App 会拒绝连接并提醒你。撤销后，下次连接会直接记下对方那时的指纹，不会再问你。只在你确认对方换过密钥时撤销。撤销信任减小增大更新清单为空更新清单缺少版本或下载地址正在下载或安装更新，请稍候…正在检查新版本…检查更新失败，请检查网络连接读取更新信息失败发现新版本立即更新稍后自动更新失败打开发布页已验证签名，正在拉起安装器…更新公钥无效更新包缺少有效签名更新包地址无效更新包超过了应有的大小，已停止下载更新包 SHA-256 校验失败更新包签名校验失败纸墨暖调护眼北欧蓝灰冷静翠绿极客工坊纯石墨极简衬线书卷 · Serif全站等宽 · Mono系统默认 · Sans长篇 Agent 汇报与方案阅读更舒缓护眼标题与正文全等宽对齐的极客工作台清晰锐利，贴合系统原生阅读质感系统等宽内置 · 经典编程等宽，操作符与符号辨识度高内置 · 工业几何感，紧凑行距下极清晰设备原生等宽字体，零额外开销内置 · 含 Nerd 终端图标与高辨识字符同左页面底色（纯石墨浅灰 / 深石墨）分组白卡、顶栏、抽屉主表面次级按钮、输入框、用户气泡、键帽空闲圆点、禁用态、拖拽手柄分组内 0.5px 内缩线与顶栏细线输入框、气泡与暗色卡片边界线悬浮底栏与 Chat 悬浮输入器背景悬浮底栏与输入器外描边底部抽屉遮罩层主标题、会话名、正文状态摘要、次要说明、工具参数分区标题、主机名、路径与时间主操作按钮、选中胶囊与发送/停止圆键主按钮内文字与图标激活 Tab / 列表选中行背景运行中 / 实例在线唯一翡翠绿需要你 / 权限审批 / 等待回答报错、断连告警、拒绝与终止VT 终端默认画布底色VT 终端前景文字VT 终端绿色与光标强调6 级字阶（用户气泡与 AI 回复统一 15px）严格 4px 间距网格（页边距 16，组间距 18）嵌套圆角（键帽 / 控件 / 分组卡 / 抽屉 / 胶囊）触控 / 键帽 / 顶栏 / 底栏&Rail / 侧栏 / 桌面Chat限宽按压缩放 0.97 + 120fps Spring 预设设置刷新新建会话下一页上一页模型思考强度手动添加实例实例尚未添加任何 herdr-core 实例填写 SSH 主机信息，即可同时连接多台独立运行的开发机。添加第一台机器连接中连接中…离线保持连接关闭后不再直连或经中转连它，也不经它中转打开后重新连上它重连这台设备上保存的地址、用户名、密码和私钥会一起删掉，之后要重新填写。机器上正在运行的会话不受影响。失败：请先填写主机地址。失败：主机地址不能为空。正在通过 SSH 连接并校验 herdr-core…添加 SSH 实例编辑 SSH 实例实例备注名例如 mac-mini / kr-prod主机地址（支持 Tailscale / 局域网 IP）其他地址（可选：局域网、Tailscale 等，逗号分隔；同时试，走最快的）SSH 用户名root 或当前系统用户名使用本机自动生成的 ed25519 密钥使用本机 ed25519 密钥SSH 密码（可选，存入系统加密钥匙串）留空则仅使用密钥认证自定义 OpenSSH 私钥（可选，留空用本机密钥）预置主机指纹（可选，TOFU 强校验）没查到指纹，首次连接会直接记下对方的指纹。授权这台手机？授权测试中…测试连接保存并连接加成直连：Mac 不在时也能连，并自动走更快的线路已更新手动排序排序方式搜索会话会话名、目录或地址关闭搜索全部重连没有找到匹配的会话试试更短的关键词，或切换上方的实例。清除关键词这里还没有活跃会话在已连上的实例里启动 Claude、Codex 或 Shell。收起展开当前会话排序最近活跃（新 → 旧）已按最近活跃排序最早活跃（旧 → 新）已按最早活跃排序手动拖拽排序长按任意会话行即可拖拽调整顺序待办全部已读按会话名、目录或实例筛选…一切顺利，暂无待办或未读汇报当任何实例上的 Agent 请求权限、提问、报错或汇报完成时，都会立刻显示在这里并通知你。权限审批等待回答与认证异常与限流连接你的第一台 herdr 机器在手机上直连运行 herdr-core 的电脑：看终端、批准 Agent 的权限请求、随时派任务。添加 SSH 机器1 分钟上手步骤在远端电脑运行 herdr-core确认已安装 hc 并在后台运行，且可通过 Tailscale 或局域网 SSH 登录。授权本机 ed25519 公钥（或直接填密码）点击下方一键复制命令在远端执行即可免密连接；也可以直接在表单填 SSH 密码登录。填写主机地址可以添加多台。同一台机器用不同地址添加，会话也不会重复显示，优先走直连。本机免密公钥命令复制 authorized_keys 命令已复制公钥授权命令，到远端终端粘贴执行即可。收起常见排障指南连不上？查看常见排障指南排障检查清单1) Tailscale/局域网连通：确认手机与电脑在同一 Tailnet。\n2) SSH 服务开启：macOS 开启「远程登录」，Linux 确认 sshd 在 22 端口运行。\n3) PATH 中包含 hc：非交互式 SSH 需要将 ~/.local/bin 加入 ~/.zshenv 或 ~/.bashrc，或安装到 /usr/local/bin。目标实例运行机器（可选联邦节点）本机接入 tmux 或 Zellij 会话请先选择实例启动模板工作目录（可选，默认主目录）会话名称（可选）例如 fix-auth首条指令或任务（可选）例如 帮我跑一遍测试并修复报错正在创建…启动终端请先选择一个在线实例。最近会话尚未报告工作目录路径超出会话目录此文件不能作为文本预览此文件不是 UTF-8 文本文件已移动或无法访问主机读取失败主机输出超过传输上限（差异超过传输上限，显示部分内容）没有差异读取中…文件工作区暂存区会话文件与差异返回上一级空目录远端已有待处理的对话框，不能在此时打开设置远端选项已变化，请重新打开所选项已不在当前列表，请重新选择未能定位所选项实例离线，连接后可同步远端菜单实例离线，请待恢复连接后再切换同步中正在同步终端实时菜单…正在极速切换…点选一项即可快速切换终端菜单正在读取模型列表当前未发现本地模型缓存，可点上方「终端菜单」从远端拉取完整列表。选择器已关闭应用搜索模型名称或 ID…重新读取菜单中转的那台机器没连着这台手机还没有密钥命令没有成功退出首次连接这台主机，确认它的指纹后才会连上。一致，连接确认指纹选一个会话点左侧的会话，就能在这里看对话和终端。实例未在线（client=nil），等待重连…正在读取终端快照…已接入流（当前屏幕无输出）正在加载更早历史…加载失败，点此重试已加载全部可用历史↑ 继续加载更早历史已开启系统通知权限请在系统设置中开启通知权限点按查看最新结果直连连不上在用正在同步最新会话…正在恢复连接…上一条还在发送，发完再发这条；草稿已保留。该实例尚未连上，先检查实例连接。正在重新连接，连上后自动发送。还没连上实例，这条没有发出，草稿已保留。该实例尚未连上。该实例已断连。已记录选择该终端已不在列表中。请进入终端核对当前请求尚未识别权限请求，请在终端核对已终止终端已清理终端目标实例未在线实例未连上，无法上传文件。实例已断开，请检查连接域名解析失败。检查机器地址和 Tailscale/网络后重连。对方拒绝了连接。确认 SSH 在跑、端口对（默认 22）后重连。SSH 认证失败。检查用户名、本机公钥是否已加入远端 authorized_keys，或改用密码。地址要写「主机」或「主机:端口」。本机没有 hc。桌面端要先装 herdr-core；手机端请用 SSH 连一台装了它的机器。SSH 通了，但远端跑不起 `hc connect`：确认远端装了 herdr-core，且在登录 PATH 里。SSH 通了，但这台机器上没有找到 hc。先在它上面安装 herdr-core，并确认 hc 在登录 PATH 里，再重连。连接超时。检查 Tailscale/网络或远端负载后重连。出错已完成请求权限等待回答需要认证等你处理等你运行中在线空闲已结束中继允许拒绝进入终端去终端回答去聊天回答进入终端处理正在同步正在加载会话列表正在同步会话关闭提示任务已完成，点击查看详情查看结果已读会话待办实例设置未知的多路复用器主机未返回退出状态会话列表超过主机传输上限无法识别 tmux 会话列表无法识别 Zellij 会话列表请输入有效的会话名称tmux 会话名不能含句点或冒号无效按键序列上一窗口下一窗口新窗口左右分屏上下分屏下一窗格分离上一标签下一标签新标签新窗格下方分屏正在读取会话…主机上没有会话正在接入会话…刷新搜索会话可恢复新会话名称新会话工作目录（可选）创建或接入实例未连接这个终端已经不在了。回首页刷新列表，它可能已被删除或换了地址。那台机器没有连上。检查实例与机器列表，必要时重新添加或重连后再试。程序已经退出，不能再发送。要接着用就重新开一个终端。程序正在等一个人操作。先处理当前审批或进终端查看，或按 Ctrl+C 打断后再发。程序状态和预期不一致，操作被拒绝。刷新这一屏再决定。核心暂时不可用（多半在重启）。等几秒自动重连即可。核心的配置拒绝了这次请求。检查远端 ~/.config/herdr-core/config.toml。这条命令需要指定机器：用「机器/终端」的形式，例如 vps/t3。该操作需要二进制帧复用连接，请重连核心后再试。这个会话名已被占用，换一个名称再启动。远端启动程序失败，确认命令或模板与目录存在后重试。参数不对，这是客户端的问题；检查输入或查看诊断日志。操作被取消（可能有别人同时在操作这个终端）。重试一次。检查连接后重试。最早活跃手动排序最近活跃与核心的连接断了，正在自动重连。没有凭据：填密码，或使用本机 SSH 密钥 / 粘贴 OpenSSH 私钥[图片附件]查看大图关闭图片图片打不开继续完成剩余步骤继续完成剩余步骤，跑完测试后汇报结果。运行测试请运行当前项目测试并汇报失败详情。总结改动用 3 条要点总结你刚才的所有改动与风险。用于拍摄聊天附件。用于将口述内容加入会话草稿。使用系统语音识别将口述内容转为文字。给子 agent 发消息已发给子 agent发送终端的 agent 列表里找不到它，可能已经结束终端输入框里有没发出的字，先在终端里处理终端正等你处理一个请求，先处理再发终端没按预期打开这个子 agent，没有发送",
+var textsZhHans = i18n.NewTexts("语言跟随系统取消确定复制已复制删除关闭重试完成保存返回编辑请输入快捷键正在接入终端流…↑ 加载更早历史正在连接终端会话…长按文字选择需要的部分，或直接复制全部。复制全部这段文字含控制字符，会直接作用于终端；再按一次发送确认子 agent会话已变化，请刷新后重试实例未连接，请稍后重试会话已变化或结束，请刷新后重试未能确认桌面工作区，请刷新后核对已关联桌面，但未能开启会话恢复：已关联桌面，但未能确认会话恢复已开启已关联 Herdr 工作区，打开电脑端即可查看会话已在 Herdr 工作区中请输入 1 到 65535 之间的端口实例未连接当前连接不能转发端口主机网页预览HTTP 端口（如 3000）打开主机网页正在启动麦克风…正在听写…没有识别到语音识别结果语音输入结束听写正在完成识别…加入草稿查看帮助切换模型压缩上下文会话状态清空上下文上下文用量继续已有会话会话设置思考强度新建会话查看改动浏览会话分支查看技能权限设置从此处分支正在发送附件移除附件无匹配上一处匹配下一处匹配Ctrl 已双击锁定（再点一次解除）右键已武装右键：点按终端任意位置呼出 herdr 菜单已取消右键武装同步中聊天终端发消息或指令发消息或指令…中断发送模型更多工具搜索当前会话关闭搜索返回会话子 agent · 只读已引用回复到输入框观察已适配已切换为观察模式已适配窗口尺寸终端文字↓ 底部更多输入操作上传图片常用短语需要你运行中空闲与在线暂无其他活跃会话你可以在首页新建 Claude / Codex 或终端会话。快速切换会话展开长文编辑收起长文编辑输入工具相册拍照剪贴板图片剪贴板中没有图片选择文件语音与常用短语终端尚未接入在电脑端 Herdr 中显示预览主机网页会话文件与 Git 差异复制终端屏幕文字已复制终端屏幕文字上传本地文件到工作目录无法读取所选文件路径移除已结束的终端中断当前操作结束终端…终端里正在运行的程序会被关闭，这一步无法撤销。结束终端识别到的链接与路径会话工具与链接程序正常退出，不能再输入。程序已经结束，不能再输入。终端已结束移除刷新记录正在加载更早对话…没有找到匹配的消息只搜索已加载的记录。试试更短的关键词。清除关键词正在同步会话记录还没有对话在下面发一条消息开始，或切到「终端」看原始屏幕。Shell 没有对话记录Shell 不记对话，发出的命令和输出都在「终端」里。看不到对话记录切到终端视图思考中在后台工作↓ 最新正在请求插队已排队已发到终端尚未确认送达已排队 · 这一轮做完后处理排队 · 待确认插队 · 待确认等待确认插队查看终端看输出子终端发来选择文字未收到工具结果工具执行失败工具已完成工具执行中查看子 agent 对话全屏 Diff工具输出无输出尚无输出✓ 已复制引用回复消息包含终端控制字符，无法提交Codex 尚未报告工作状态，无法确认是否可以排队；草稿已保留。当前终端不接受此发送方式，请查看会话状态Codex 工作状态已变化，草稿已保留。无法确认 Pi 输入框为空，请先在终端查看尚未取得终端尺寸，请稍后再试这个 Agent 不支持原生图片附件附件路径无效Codex 尚未就绪，附件已保留，请稍后再试终端已有同名附件路径，请先核对输入框终端状态已变化，未粘贴附件粘贴后未能确认终端状态，未提交，请先查看终端无法确认唯一的排队消息，请在终端查看未确认 Pi 输入框内容，已停止插队，请查看终端回复中发送中已送达思考中使用工具命令后台命令看后台输出停后台命令监视子 agent开子终端发给子终端等子终端读子终端停子终端列出终端远程命令远程文件读取搜索网页已完成失败已停止进行中有更新后台任务文件超过 8 MiB 上传上限正在发送附件，请稍后再添加附件为空或超过 hc 的 8 MiB 上传上限发送回执超时，请先查看远端会话，确认这条消息是否已到达。实例离线，附件和文字已保留在草稿中。终端快照同步中… [输出超长已裁剪] …[超长内容已省略]对话已压缩已清空上下文思考过程，确认提交回答等待你回答请求执行权限多选单选复核待审批提交中正在核对并发送到远端…发送前自动复核远端状态刷新选项刷新进终端读取实时选项正在读取终端实时选项…终端正在等待交互，未能自动解析当前选项重试读取进入终端处理下一题提交回答请先输入内容其他：输入自定义说明…输入拒绝原因或替代指令（留空直接拒绝）…发送拒绝实例未连接会话已结束，已取消操作状态已变化，已取消操作终端程序已变化，请重新核对请求终端界面已变化，请进终端确认选项已变化，已取消操作所选项已失效，请刷新后重试选项文案已变化，已取消操作请先输入自定义回复内容允许这一次已发送，但终端还停在这一步，请进终端看看未找到对应的单次审批选项，请在终端核对跟随账号默认配置最强推理 · 复杂架构与重构均衡主力 · 日常编码推荐极速轻量 · 简单修改与问答通用编码模型代码专用模型旗舰推理 · 架构与复杂代码均衡主力 · 日常工程任务高速响应 · 快速迭代修改稳定经典 · 长上下文分析轻量极速 · 简单问答关闭深度思考极简思考 · 最快响应低 · 快速省流中 · 日常均衡高 · 深度推理超高 · 复杂攻坚极限 · 最大思考预算极致 · 最高档推理自动 · 按任务动态调节设置外观亮色暗色跟随系统主题字体与字号终端始终用深色亮色主题下，终端画布也保持深色聊天与终端终端字号Agent 忙时发消息排队等这一轮做完，插队马上送到排队插队打开终端时不改远端窗口大小只看不改，桌面上的终端排版不会被打乱通知Agent 需要你时通知请求权限、出错或任务完成时在后台时通知可能晚 15 分钟以上后台保持连接常驻一条通知，更耗电今天的后台时长已用完系统没让它启动，下次打开时再试herdr 正在后台保持连接有会话需要你时会通知。可在设置里关闭。系统通知已关闭 · 前往系统设置开启还没允许系统通知 · 点按允许常用短语添加常用短语在聊天输入框上方一点就发送、安全本机密钥ed25519 · 复制授权命令给新机器清除本地缓存为了秒开而存在这台设备上的对话和终端画面已清除本地缓存已信任的主机还没有信任过任何主机更新自动检查更新有新版本时提醒你当前版本关于设计系统图鉴下载中…安装中…组件实时切片主操作次操作危险操作运行中需要你异常空闲分组列表行示例设计系统 Tokens主题外观切换一下工作台主题和终端配色工作台主题（4 套亮/暗配对）终端画布配色Graphite 始终使用暗色画布亮色主题下仍保持深色终端背景终端画布始终暗色已选重构完成：收件箱已新增「汇报完成」提醒，聊天正文、代码块与终端均按所选字体实时渲染。阅读与聊天字体（UI 正文）代码与终端等宽字体字号调节聊天正文字号代码与终端字号更多重新生成密钥让其他机器信任这台手机复制下面的命令，到要连接的机器上运行一次复制授权命令已复制授权命令查看公钥复制公钥已复制公钥重新生成密钥？旧密钥会作废，所有机器都要重新授权这台手机，之前复制过的授权命令也不再有效。已生成新密钥，记得到各台机器上重新授权这次没能读到系统密钥库里的本机密钥，密钥没有改动。重启 App 再试；如果一直这样，再到右上角“⋯”里重新生成。没能保存本机密钥，现在无法用密钥登录。检查系统密钥库或存储空间后重启 App。原来的本机密钥找不到了，已经生成新密钥。所有机器都要用下面的命令重新授权这台手机。这台设备没有可用的系统密钥库，密钥和密码保存在 App 私有目录的加密文件里，保护不如系统密钥库。没能保存这台机器的密码或密钥，下次启动需要重新填写。重新生成密钥在右上角“⋯”里，所有机器都要重新授权。添加短语编辑短语还没有常用短语点右上角的 + 添加一条。在聊天输入框上方的短语栏里点一下就发送。名称例如 跑测试发送的内容（文字、命令或按键，如 C-b）作为按键发送按 C-b、S-t 这类按键组合发给终端先填要发送的内容删除这条短语点一台主机查看它的指纹。第一次连接一台主机时，会记下它的指纹。主机指纹第一次连接时记下了这个指纹。之后如果对方的指纹变了，App 会拒绝连接并提醒你。撤销后，下次连接会直接记下对方那时的指纹，不会再问你。只在你确认对方换过密钥时撤销。撤销信任减小增大更新清单为空更新清单缺少版本或下载地址正在下载或安装更新，请稍候…正在检查新版本…检查更新失败，请检查网络连接读取更新信息失败发现新版本立即更新稍后自动更新失败打开发布页已验证签名，正在拉起安装器…更新公钥无效更新包缺少有效签名更新包地址无效更新包超过了应有的大小，已停止下载更新包 SHA-256 校验失败更新包签名校验失败纸墨暖调护眼北欧蓝灰冷静翠绿极客工坊纯石墨极简衬线书卷 · Serif全站等宽 · Mono系统默认 · Sans长篇 Agent 汇报与方案阅读更舒缓护眼标题与正文全等宽对齐的极客工作台清晰锐利，贴合系统原生阅读质感系统等宽内置 · 经典编程等宽，操作符与符号辨识度高内置 · 工业几何感，紧凑行距下极清晰设备原生等宽字体，零额外开销内置 · 含 Nerd 终端图标与高辨识字符同左页面底色（纯石墨浅灰 / 深石墨）分组白卡、顶栏、抽屉主表面次级按钮、输入框、用户气泡、键帽空闲圆点、禁用态、拖拽手柄分组内 0.5px 内缩线与顶栏细线输入框、气泡与暗色卡片边界线悬浮底栏与 Chat 悬浮输入器背景悬浮底栏与输入器外描边底部抽屉遮罩层主标题、会话名、正文状态摘要、次要说明、工具参数分区标题、主机名、路径与时间主操作按钮、选中胶囊与发送/停止圆键主按钮内文字与图标激活 Tab / 列表选中行背景运行中 / 实例在线唯一翡翠绿需要你 / 权限审批 / 等待回答报错、断连告警、拒绝与终止VT 终端默认画布底色VT 终端前景文字VT 终端绿色与光标强调6 级字阶（用户气泡与 AI 回复统一 15px）严格 4px 间距网格（页边距 16，组间距 18）嵌套圆角（键帽 / 控件 / 分组卡 / 抽屉 / 胶囊）触控 / 键帽 / 顶栏 / 底栏&Rail / 侧栏 / 桌面Chat限宽按压缩放 0.97 + 120fps Spring 预设设置刷新新建会话下一页上一页模型思考强度手动添加实例实例尚未添加任何 herdr-core 实例填写 SSH 主机信息，即可同时连接多台独立运行的开发机。添加第一台机器连接中连接中…离线保持连接关闭后不再直连或经中转连它，也不经它中转打开后重新连上它重连这台设备上保存的地址、用户名、密码和私钥会一起删掉，之后要重新填写。机器上正在运行的会话不受影响。失败：请先填写主机地址。失败：主机地址不能为空。正在通过 SSH 连接并校验 herdr-core…添加 SSH 实例编辑 SSH 实例实例备注名例如 mac-mini / kr-prod主机地址（支持 Tailscale / 局域网 IP）其他地址（可选：局域网、Tailscale 等，逗号分隔；同时试，走最快的）SSH 用户名root 或当前系统用户名使用本机自动生成的 ed25519 密钥使用本机 ed25519 密钥SSH 密码（可选，存入系统加密钥匙串）留空则仅使用密钥认证自定义 OpenSSH 私钥（可选，留空用本机密钥）预置主机指纹（可选，TOFU 强校验）没查到指纹，首次连接会直接记下对方的指纹。授权这台手机？授权测试中…测试连接保存并连接加成直连：Mac 不在时也能连，并自动走更快的线路已更新手动排序排序方式搜索会话会话名、目录或地址关闭搜索全部重连没有找到匹配的会话试试更短的关键词，或切换上方的实例。清除关键词这里还没有活跃会话在已连上的实例里启动 Claude、Codex 或 Shell。收起展开当前会话排序最近活跃（新 → 旧）已按最近活跃排序最早活跃（旧 → 新）已按最早活跃排序手动拖拽排序长按任意会话行即可拖拽调整顺序待办全部已读按会话名、目录或实例筛选…一切顺利，暂无待办或未读汇报当任何实例上的 Agent 请求权限、提问、报错或汇报完成时，都会立刻显示在这里并通知你。权限审批等待回答与认证异常与限流连接你的第一台 herdr 机器在手机上直连运行 herdr-core 的电脑：看终端、批准 Agent 的权限请求、随时派任务。添加 SSH 机器1 分钟上手步骤在远端电脑运行 herdr-core确认已安装 hc 并在后台运行，且可通过 Tailscale 或局域网 SSH 登录。授权本机 ed25519 公钥（或直接填密码）点击下方一键复制命令在远端执行即可免密连接；也可以直接在表单填 SSH 密码登录。填写主机地址可以添加多台。同一台机器用不同地址添加，会话也不会重复显示，优先走直连。本机免密公钥命令复制 authorized_keys 命令已复制公钥授权命令，到远端终端粘贴执行即可。收起常见排障指南连不上？查看常见排障指南排障检查清单1) Tailscale/局域网连通：确认手机与电脑在同一 Tailnet。\n2) SSH 服务开启：macOS 开启「远程登录」，Linux 确认 sshd 在 22 端口运行。\n3) PATH 中包含 hc：非交互式 SSH 需要将 ~/.local/bin 加入 ~/.zshenv 或 ~/.bashrc，或安装到 /usr/local/bin。目标实例运行机器（可选联邦节点）本机接入 tmux 或 Zellij 会话请先选择实例启动模板工作目录（可选，默认主目录）会话名称（可选）例如 fix-auth首条指令或任务（可选）例如 帮我跑一遍测试并修复报错正在创建…启动终端请先选择一个在线实例。最近会话尚未报告工作目录路径超出会话目录此文件不能作为文本预览此文件不是 UTF-8 文本文件已移动或无法访问主机读取失败主机输出超过传输上限（差异超过传输上限，显示部分内容）没有差异读取中…文件工作区暂存区会话文件与差异返回上一级空目录远端已有待处理的对话框，不能在此时打开设置远端选项已变化，请重新打开所选项已不在当前列表，请重新选择未能定位所选项实例离线，连接后可同步远端菜单实例离线，请待恢复连接后再切换同步中正在同步终端实时菜单…正在极速切换…点选一项即可快速切换终端菜单正在读取模型列表当前未发现本地模型缓存，可点上方「终端菜单」从远端拉取完整列表。选择器已关闭应用搜索模型名称或 ID…重新读取菜单中转的那台机器没连着这台手机还没有密钥命令没有成功退出首次连接这台主机，确认它的指纹后才会连上。一致，连接确认指纹选一个会话点左侧的会话，就能在这里看对话和终端。实例未在线（client=nil），等待重连…正在读取终端快照…已接入流（当前屏幕无输出）正在加载更早历史…加载失败，点此重试已加载全部可用历史↑ 继续加载更早历史已开启系统通知权限请在系统设置中开启通知权限点按查看最新结果直连连不上在用正在同步最新会话…正在恢复连接…上一条还在发送，发完再发这条；草稿已保留。该实例尚未连上，先检查实例连接。正在重新连接，连上后自动发送。还没连上实例，这条没有发出，草稿已保留。该实例尚未连上。该实例已断连。已记录选择该终端已不在列表中。请进入终端核对当前请求尚未识别权限请求，请在终端核对已终止终端已清理终端目标实例未在线实例未连上，无法上传文件。实例已断开，请检查连接域名解析失败。检查机器地址和 Tailscale/网络后重连。对方拒绝了连接。确认 SSH 在跑、端口对（默认 22）后重连。SSH 认证失败。检查用户名、本机公钥是否已加入远端 authorized_keys，或改用密码。地址要写「主机」或「主机:端口」。本机没有 hc。桌面端要先装 herdr-core；手机端请用 SSH 连一台装了它的机器。SSH 通了，但远端跑不起 `hc connect`：确认远端装了 herdr-core，且在登录 PATH 里。SSH 通了，但这台机器上没有找到 hc。先在它上面安装 herdr-core，并确认 hc 在登录 PATH 里，再重连。连接超时。检查 Tailscale/网络或远端负载后重连。出错已完成请求权限等待回答需要认证等你处理等你运行中在线空闲已结束中继允许拒绝进入终端去终端回答去聊天回答进入终端处理正在同步正在加载会话列表正在同步会话关闭提示任务已完成，点击查看详情查看结果已读会话待办实例设置未知的多路复用器主机未返回退出状态会话列表超过主机传输上限无法识别 tmux 会话列表无法识别 Zellij 会话列表请输入有效的会话名称tmux 会话名不能含句点或冒号无效按键序列上一窗口下一窗口新窗口左右分屏上下分屏下一窗格分离上一标签下一标签新标签新窗格下方分屏正在读取会话…主机上没有会话正在接入会话…刷新搜索会话可恢复新会话名称新会话工作目录（可选）创建或接入实例未连接这个终端已经不在了。回首页刷新列表，它可能已被删除或换了地址。那台机器没有连上。检查实例与机器列表，必要时重新添加或重连后再试。程序已经退出，不能再发送。要接着用就重新开一个终端。程序正在等一个人操作。先处理当前审批或进终端查看，或按 Ctrl+C 打断后再发。程序状态和预期不一致，操作被拒绝。刷新这一屏再决定。核心暂时不可用（多半在重启）。等几秒自动重连即可。核心的配置拒绝了这次请求。检查远端 ~/.config/herdr-core/config.toml。这条命令需要指定机器：用「机器/终端」的形式，例如 vps/t3。该操作需要二进制帧复用连接，请重连核心后再试。这个会话名已被占用，换一个名称再启动。远端启动程序失败，确认命令或模板与目录存在后重试。参数不对，这是客户端的问题；检查输入或查看诊断日志。操作被取消（可能有别人同时在操作这个终端）。重试一次。检查连接后重试。最早活跃手动排序最近活跃与核心的连接断了，正在自动重连。没有凭据：填密码，或使用本机 SSH 密钥 / 粘贴 OpenSSH 私钥[图片附件]查看大图关闭图片图片打不开继续完成剩余步骤继续完成剩余步骤，跑完测试后汇报结果。运行测试请运行当前项目测试并汇报失败详情。总结改动用 3 条要点总结你刚才的所有改动与风险。用于拍摄聊天附件。用于将口述内容加入会话草稿。使用系统语音识别将口述内容转为文字。给子 agent 发消息已发给子 agent发送终端的 agent 列表里找不到它，可能已经结束终端输入框里有没发出的字，先在终端里处理终端正等你处理一个请求，先处理再发终端没按预期打开这个子 agent，没有发送",
 	[]uint16{
 		6, 12, 6, 6, 6, 9, 6, 6, 6, 6, 6, 6, 6, 18, 24, 22,
 		27, 60, 12, 81, 9, 36, 33, 45, 48, 48, 54, 55, 31, 37, 15, 30,
@@ -1871,7 +1887,7 @@ var textsZhHans = i18n.NewTexts("语言跟随系统取消确定复制已复制�
 		33, 60, 6, 6, 15, 33, 33, 45, 42, 33, 39, 39, 33, 15, 60, 57,
 		24, 37, 34, 37, 18, 18, 37, 34, 34, 34, 28, 18, 28, 19, 19, 19,
 		22, 28, 25, 31, 6, 6, 6, 6, 12, 6, 15, 21, 45, 15, 12, 21,
-		45, 6, 6, 39, 54, 6, 24, 39, 46, 18, 30, 30, 45, 30, 57, 49,
+		45, 6, 6, 39, 54, 6, 24, 39, 43, 18, 30, 30, 45, 30, 57, 49,
 		40, 12, 18, 39, 3, 6, 12, 41, 18, 60, 21, 18, 30, 6, 18, 24,
 		12, 6, 18, 12, 12, 18, 9, 9, 12, 9, 9, 6, 6, 21, 19, 12,
 		42, 39, 18, 33, 42, 24, 6, 126, 36, 27, 12, 18, 21, 6, 18, 33,
@@ -1902,7 +1918,7 @@ var textsZhHans = i18n.NewTexts("语言跟随系统取消确定复制已复制�
 	})
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("LanguageSystemCancelOKCopyCopiedDeleteCloseRetryDoneSaveBackEditEnter a shortcutConnecting to terminal stream…↑ Load earlier historyConnecting to terminal session…Long-press to select part of the text, or copy it all.Copy allThis text has control characters that act on the terminal directly. Tap Send again to confirmSubagentThe session changed. Refresh and try againInstance not connected. Try again laterThe session changed or ended. Refresh and try againCouldn't confirm the desktop workspace. Refresh and checkLinked to desktop, but couldn't turn on session resume: Linked to desktop, but couldn't confirm session resume is onLinked to the Herdr workspace. Open Herdr on your computer to see itSession is already in the Herdr workspaceEnter a port from 1 to 65535Instance not connectedThis connection can't forward portsHost web previewHTTP port (e.g. 3000)OpenHost web pageStarting microphone…Listening…No speech detectedTranscriptVoice inputStopFinishing…Add to draftShow helpSwitch modelCompact contextSession statusClear contextContext usageResume a sessionSession settingsEffortNew sessionView changesBrowse session treeView skillsPermissionsFork from hereSending attachmentsRemove attachmentNo matchesPrevious matchNext matchCtrl locked (tap again to release)R-clickRight-click ready: tap anywhere in the terminal for the herdr menuRight-click offSyncingChatTerminalMessage or commandMessage or command…InterruptSendModelMore toolsSearch this sessionClose searchBack to sessionSubagent · Read-onlyQuoted in the message boxObserveFittedSwitched to observe modeFitted to window sizeTerminal text↓ BottomMore input optionsUpload imageQuick phrasesNeeds youRunningIdle & onlineNo other active sessionsStart a Claude, Codex or terminal session from Home.Switch sessionExpand editorCollapse editorInput toolsPhotosTake photoClipboard imageNo image on the clipboardChoose fileVoice & quick phrasesTerminal not connected yetShow in Herdr on desktopPreview host web pageSession files & Git diffCopy terminal screen textCopied terminal screen textUpload a file to the working directoryCan't read the selected file's pathRemove ended terminalInterrupt current taskEnd terminal…Programs running in the terminal will be closed. This can't be undone.End terminalDetected links & pathsSession tools & linksThe program exited normally. Input is closed.The program has ended. Input is closed.Terminal endedRemoveRefreshLoading earlier messages…No matching messagesOnly loaded messages are searched. Try a shorter keyword.Clear searchSyncing transcriptNo messages yetSend a message below to start, or switch to Terminal to see the raw screen.Shells have no transcriptA shell keeps no conversation. Commands and output are in Terminal.Transcript unavailableSwitch to TerminalThinkingWorking in background↓ LatestRequesting steer…QueuedSent to terminalDelivery not confirmedQueued · runs after this turnQueued · unconfirmedSteer · unconfirmedAwaiting confirmationSteerView terminalSee outputFrom sub-terminalSelect textNo tool resultTool failedTool finishedTool runningView subagent chatFull-screen diffTool outputNo outputNo output yet✓ CopiedQuote replyThe message has terminal control characters and can't be sentCodex hasn't reported its state, so queueing can't be confirmed. Draft kept.This terminal can't take this kind of send. Check the session.Codex's state changed. Draft kept.Can't confirm Pi's input is empty. Check the terminal first.Terminal size not known yet. Try again shortly.This agent doesn't take image attachmentsInvalid attachment pathCodex isn't ready. Attachments kept; try again shortly.The terminal already shows this attachment path. Check the input first.The terminal changed; attachments not pastedCouldn't confirm the terminal after pasting; nothing sent. Check the terminal.Can't tell which message is queued. Check the terminal.Couldn't confirm Pi's input, so steering stopped. Check the terminal.ReplyingSendingDeliveredThinkingUsing toolsCommandBackground commandBackground outputStop backgroundMonitorSubagentOpen sub-terminalSend to sub-terminalWait on sub-terminalRead sub-terminalStop sub-terminalList terminalsRemote commandRemote fileReadSearchWebDoneFailedStoppedRunningUpdatedBackground taskThe file is over the 8 MiB upload limitSending attachments; add more in a momentThe attachment is empty or over hc's 8 MiB upload limitNo receipt in time. Check the remote session to see whether the message arrived.Instance offline. Attachments and text kept in the draft.Terminal snapshotSyncing… [output too long, clipped] …[too long, omitted]Conversation compactedContext clearedThinking, Confirm answersWaiting for your answerPermission requestPick manyPick oneReviewNeeds approvalSubmittingChecking and sending to the remote…The remote is rechecked before sendingRefresh optionsRefreshTerminalReading live optionsReading the terminal's live options…The terminal is waiting for input, but its options couldn't be readRead againHandle in terminalNextSubmitType something firstOther: type your own…Reason or other instructions (blank to just deny)…SendDenyInstance not connectedThe session ended; action cancelledThe state changed; action cancelledThe terminal program changed; check the request againThe terminal screen changed; confirm in the terminalThe options changed; action cancelledThat option is gone; refresh and try againThe option's wording changed; action cancelledType your reply firstAllow onceSent, but the terminal is still on this step; check it in the terminalNo one-time approval option found; check in the terminalYour account's defaultStrongest reasoning · complex design and refactorsBalanced · best for everyday codingFast and light · small edits and Q&AGeneral coding modelCoding-specialized modelFlagship reasoning · design and complex codeBalanced · everyday engineeringFast responses · quick iterationProven · long-context analysisLight and fast · simple Q&ANo extended thinkingMinimal thinking · fastest repliesLow · fast and frugalMedium · everyday balanceHigh · deep reasoningExtra high · hard problemsMax · largest thinking budgetUltra · top-tier reasoningAuto · adapts to the taskSettingsAppearanceLightDarkSystemThemeFonts & SizeAlways-dark terminalKeeps the terminal dark in the light themeChat & TerminalTerminal font sizeWhile Agent is busyQueue waits, Steer sendsQueueSteerKeep remote window sizeLeaves the desktop layout as it isNotificationsNotify when Agent needs youApprovals, errors and finished tasksNo notifications while the app is pausedStay connected in the backgroundOngoing notice, uses more batteryToday's background time is used upBlocked by the system; retries laterherdr is staying connectedYou are notified when a session needs you. Turn this off in Settings.Notifications are off · Turn on in SettingsNotifications not allowed yet · Tap to allowQuick phrasesAdd quick phrasesTap above the chat box to send, SecurityDevice keyed25519 · authorize new machinesClear local cacheChats and screens kept for instant openingLocal cache clearedTrusted hostsNo trusted hosts yetUpdatesAuto-check for updatesGet told when a new version is outVersionAboutDesign system galleryDownloading…Installing…Live componentsPrimarySecondaryDangerRunningNeeds youErrorIdleSample list rowDesign TokensThemeSwitch the workspace theme and terminal colorsWorkspace themes (4 light/dark pairs)Terminal colorsGraphite always uses a dark canvasKeeps a dark terminal in the light themeAlways-dark terminalSelectedRefactor done: the inbox now has a \"report done\" alert, and chat text, code blocks and the terminal render live in the chosen fonts.Reading & chat font (UI text)Code & terminal monospace fontFont sizeChat text sizeCode & terminal sizeMoreRegenerate keyLet other machines trust this phoneCopy the command below and run it once on each machine you connect toCopy commandCommand copiedPublic keyCopy public keyPublic key copiedRegenerate key?The old key stops working. Every machine must authorize this phone again, and commands copied before no longer work.New key made. Authorize it again on each machine.This device's key couldn't be read from the system keystore this time. The key was left as it is. Restart the app and try again; if it keeps happening, make a new key from “⋯” at the top right.This device's key couldn't be saved, so key login won't work for now. Check the system keystore or free storage, then restart the app.The old key for this device is gone, so a new one was made. Every machine needs to authorize this phone again with the command below.This device has no system keystore available. Keys and passwords are kept in an encrypted file in the app's private folder, which is weaker protection.This machine's password or key couldn't be saved. You'll need to enter it again next launch.Regenerate the key from “⋯” at the top right; every machine must then authorize it again.Add phraseEdit phraseNo quick phrases yetTap + at the top right to add one.Tap a phrase in the bar above the chat box to send it.Namee.g. Run testsWhat to send (text, a command or keys like C-b)Send as keysSends key combos like C-b or S-t to the terminalEnter what to send firstDelete phraseTap a host to see its fingerprint.A host's fingerprint is saved the first time you connect.Host fingerprintThis fingerprint was saved on first connect. If it ever changes, the app refuses to connect and warns you.After revoking, the next connection saves whatever fingerprint the host has then, without asking. Revoke only if you know the host changed its key.Revoke trustDecreaseIncreaseThe update list is emptyThe update list has no version or download URLAn update is downloading or installing…Checking for updates…Update check failed. Check your connection.Couldn't read the update infoNew versionUpdate nowLaterUpdate failedOpen ReleaseSignature verified, opening the installer…Invalid update keyThe update has no valid signatureInvalid update URLThe update is larger than it should be; download stoppedUpdate SHA-256 check failedUpdate signature check failedWarm paper, easy on the eyesCalm Nordic blue-grayEmerald hacker workshopMinimal pure graphiteBookish · SerifAll monospace · MonoSystem default · SansEasier on the eyes for long Agent reports and plansA hacker workbench with monospace titles and textCrisp and sharp, like native system textSystem monospaceBuilt in · classic coding font with clear operators and symbolsBuilt in · industrial geometry, very clear at tight line spacingThe device's own monospace font, no extra costBuilt in · with Nerd terminal icons and distinct glyphsSamePage background (light graphite gray / dark graphite)Group cards, top bar, sheet surfaceSecondary buttons, inputs, user bubbles, keycapsIdle dots, disabled state, drag handles0.5px inset lines in groups and the top bar hairlineBorders of inputs, bubbles and dark cardsFloating bottom bar and Chat composer backgroundOutline of the floating bottom bar and composerBottom sheet scrimTitles, session names, body textStatus summaries, secondary notes, tool argumentsSection titles, host names, paths and timesPrimary buttons, selected pills, send/stop buttonsText and icons on primary buttonsActive tab / selected row backgroundRunning / instance online, the one emeraldNeeds you / approvals / awaiting an answerErrors, disconnect alerts, deny and stopVT terminal default backgroundVT terminal foreground textVT terminal green and cursor accent6-step type scale (user bubbles and AI replies at 15px)Strict 4px spacing grid (page margin 16, group gap 18)Nested radii (keycap / control / group card / sheet / pill)Touch / keycap / top bar / bottom bar & rail / sidebar / desktop Chat max widthPress scale 0.97 + 120fps spring presetsSettingsRefreshNew sessionNext pagePrevious pageModelEffortAdd instanceInstancesNo herdr-core instances yetAdd SSH hosts to connect to several dev machines at once.Add your first machineConnectingConnecting…OfflineStay connectedOff: no direct or relayed link to it, no relaying through itTurn on to reconnectReconnectThe address, user name, password and private key saved on this device will be deleted and must be entered again. Sessions running on the machine are not affected.Failed: enter a host address first.Failed: the host address can't be empty.Connecting over SSH and checking herdr-core…Add SSH instanceEdit SSH instanceNamee.g. mac-mini / kr-prodHost address (Tailscale or LAN IP)Other addresses (optional: LAN, Tailscale…, comma-separated; all tried, fastest wins)SSH user nameroot or your system user nameUse this device's generated ed25519 keyUse this device's ed25519 keySSH password (optional, kept in the system keychain)Leave empty to use key auth onlyCustom OpenSSH private key (optional; empty uses this device's key)Pinned host fingerprint (optional, strict TOFU check)No fingerprint found; the first connection will record the host's fingerprint.Authorize this phone?AuthorizeTesting…TestSave & connectAdd as direct: works without the Mac and takes the faster routeManual order updatedSortSearch sessionsName, folder or addressClose searchReconnect allNo matching sessionsTry a shorter keyword, or switch instance above.Clear searchNo active sessions yetStart Claude, Codex or a shell on a connected instance.CollapseExpandCurrentSort sessionsRecently active (new → old)Sorted by most recent activityLeast recently active (old → new)Sorted by oldest activityManual (drag to reorder)Long-press a session row and drag to reorderInboxMark all readFilter by session, folder or instance…All clear: nothing waiting or unreadWhen an Agent on any instance asks for permission, asks a question, hits an error or reports done, it shows up here and you're notified.PermissionsWaiting for answer or sign-inErrors & rate limitsConnect your first herdr machineConnect your phone straight to a computer running herdr-core: watch terminals, approve Agent permission requests, send tasks anytime.Add SSH machineGet started in 1 minuteRun herdr-core on the remote computerMake sure hc is installed and running, and you can log in over SSH via Tailscale or LAN.Authorize this device's ed25519 key (or use a password)Copy the command below and run it on the remote for key login, or enter an SSH password in the form.Enter the host addressAdd as many as you like. A machine added under several addresses won't show its sessions twice, and direct links come first.Key login commandCopy authorized_keys commandCommand copied. Paste and run it in a terminal on the remote.Hide troubleshootingCan't connect? See troubleshootingTroubleshooting checklist1) Tailscale/LAN: make sure the phone and computer are on the same Tailnet.\n2) SSH on: on macOS turn on Remote Login; on Linux check sshd runs on port 22.\n3) hc on PATH: non-interactive SSH needs ~/.local/bin in ~/.zshenv or ~/.bashrc, or install it to /usr/local/bin.InstanceMachine (optional federated node)LocalAttach a tmux or Zellij sessionChoose an instance firstTemplateFolder (optional, defaults to home)Session name (optional)e.g. fix-authFirst instruction or task (optional)e.g. Run the tests and fix the failuresCreating…StartChoose an online instance first.RecentThe session hasn't reported its folder yetThat path is outside the session folderThis file can't be previewed as textThis file isn't UTF-8 textThe file was moved or can't be openedCouldn't read from the hostHost output exceeds the transfer limit(Diff exceeds the transfer limit; showing part of it)No changesLoading…FilesChangesStagedFiles & diffsUp one levelEmpty folderA dialog is already open on the remote; can't open settings nowThe remote options changed; reopen to try againThat option is no longer listed; choose againCouldn't find the selected optionInstance offline; connect to sync the remote menuInstance offline; switch once it reconnectsSyncingSyncing the terminal's live menu…Switching…Tap an option to switchTerminal menuLoading modelsNo cached models yet. Tap “Terminal menu” above to fetch the full list from the remote.The picker closedApplySearch model name or ID…Reload menuThe relaying machine isn't connectedThis phone has no key yetThe command didn't exit successfullyFirst connection to this host. It connects once you confirm its fingerprint.They match, connectConfirm fingerprintPick a sessionTap a session on the left to see its chat and terminal here.Instance offline (client=nil), waiting to reconnect…Reading terminal snapshot…Attached (screen is empty)Loading earlier history…Load failed, tap to retryAll available history loaded↑ Load earlier historyNotifications turned onTurn on notifications in system settingsTap to see the latest resultDirectUnreachableIn useSyncing latest sessions…Restoring connection…The last message is still sending; send this one after it. Draft kept.This instance isn't connected yet. Check its connection first.Reconnecting; it will send once connected.Couldn't reach the instance, so this wasn't sent. Draft kept.This instance isn't connected yet.This instance is disconnected.Choice recordedThat terminal is no longer listed.Open the terminal to check this requestPermission request not recognized yet; check in the terminalTerminal stoppedTerminal clearedTarget instance is offlineInstance not connected; can't upload the file.Instance disconnected. Check the connection.Couldn't resolve the host. Check the address and Tailscale/network, then reconnect.Connection refused. Make sure SSH is running on the right port (default 22), then reconnect.SSH authentication failed. Check the user name and that this device's public key is in the remote authorized_keys, or use a password.Write the address as “host” or “host:port”.hc isn't on this device. On desktop, install herdr-core first; on mobile, SSH into a machine that has it.SSH works, but the remote can't run `hc connect`: make sure herdr-core is installed there and on the login PATH.SSH works, but hc isn't on that machine. Install herdr-core there, make sure hc is on the login PATH, then reconnect.Connection timed out. Check Tailscale/network or the remote load, then reconnect.ErrorDonePermissionQuestionNeeds sign-inNeeds youNeeds youRunningOnlineIdleEndedRelayAllowDenyOpen terminalAnswer in terminalAnswer in chatOpen terminalSyncingLoading sessionsSyncing sessionsDismissTask done. Tap for details.View resultMark readSessionsInboxInstancesSettingsUnknown multiplexerThe host returned no exit statusThe session list exceeds the host's transfer limitCouldn't parse the tmux session listCouldn't parse the Zellij session listEnter a valid session nametmux session names can't contain periods or colonsInvalid key sequencePrevious windowNext windowNew windowSplit left/rightSplit top/bottomNext paneDetachPrevious tabNext tabNew tabNew paneSplit downLoading sessions…No sessions on the hostAttaching…RefreshSearch sessionsresumableNew session nameWorking directory (optional)Create or attachInstance not connectedThis terminal is gone. Refresh the list on Home; it may have been removed or moved.That machine isn't connected. Check the instance and machine list; re-add or reconnect if needed, then try again.The program has exited and can't take input. Open a new terminal to keep going.The program is waiting on you. Handle the pending approval or check the terminal, or press Ctrl+C to interrupt, then send.The program's state changed, so this was refused. Refresh this screen and decide again.The core is unavailable for now (probably restarting). It reconnects in a few seconds.The core's config refused this request. Check ~/.config/herdr-core/config.toml on the remote.This command needs a machine: use the “machine/terminal” form, e.g. vps/t3.This needs a framed (multiplexed) connection. Reconnect the core and try again.That session name is taken. Pick another name and start again.The remote couldn't start the program. Check that the command or template and directory exist, then retry.Invalid parameters; this is a client bug. Check the input or the diagnostic log.The operation was cancelled (someone else may be using this terminal). Try again.Check the connection and try again.Oldest activeManualRecently activeLost the link to the core; reconnecting automatically.No credentials: enter a password, or use this device's SSH key / paste an OpenSSH private key[Image]View imageClose imageCouldn't load the imageFinish the remaining stepsFinish the remaining steps, run the tests, then report the results.Run testsRun this project's tests and report any failures in detail.Summarize changesSummarize everything you just changed, and the risks, in 3 bullet points.Used to take photos to attach in chats.Used to add what you dictate to a message draft.Uses the system's speech recognition to turn what you dictate into text.Message the subagentSent to the subagentSendIt isn't in the terminal's agent list; it may have finishedThe terminal has unsent text in its input; handle it there firstThe terminal is waiting on a request; answer it firstThe terminal didn't open this subagent as expected; nothing was sent",
+var textsEn = i18n.NewTexts("LanguageSystemCancelOKCopyCopiedDeleteCloseRetryDoneSaveBackEditEnter a shortcutConnecting to terminal stream…↑ Load earlier historyConnecting to terminal session…Long-press to select part of the text, or copy it all.Copy allThis text has control characters that act on the terminal directly. Tap Send again to confirmSubagentThe session changed. Refresh and try againInstance not connected. Try again laterThe session changed or ended. Refresh and try againCouldn't confirm the desktop workspace. Refresh and checkLinked to desktop, but couldn't turn on session resume: Linked to desktop, but couldn't confirm session resume is onLinked to the Herdr workspace. Open Herdr on your computer to see itSession is already in the Herdr workspaceEnter a port from 1 to 65535Instance not connectedThis connection can't forward portsHost web previewHTTP port (e.g. 3000)OpenHost web pageStarting microphone…Listening…No speech detectedTranscriptVoice inputStopFinishing…Add to draftShow helpSwitch modelCompact contextSession statusClear contextContext usageResume a sessionSession settingsEffortNew sessionView changesBrowse session treeView skillsPermissionsFork from hereSending attachmentsRemove attachmentNo matchesPrevious matchNext matchCtrl locked (tap again to release)R-clickRight-click ready: tap anywhere in the terminal for the herdr menuRight-click offSyncingChatTerminalMessage or commandMessage or command…InterruptSendModelMore toolsSearch this sessionClose searchBack to sessionSubagent · Read-onlyQuoted in the message boxObserveFittedSwitched to observe modeFitted to window sizeTerminal text↓ BottomMore input optionsUpload imageQuick phrasesNeeds youRunningIdle & onlineNo other active sessionsStart a Claude, Codex or terminal session from Home.Switch sessionExpand editorCollapse editorInput toolsPhotosTake photoClipboard imageNo image on the clipboardChoose fileVoice & quick phrasesTerminal not connected yetShow in Herdr on desktopPreview host web pageSession files & Git diffCopy terminal screen textCopied terminal screen textUpload a file to the working directoryCan't read the selected file's pathRemove ended terminalInterrupt current taskEnd terminal…Programs running in the terminal will be closed. This can't be undone.End terminalDetected links & pathsSession tools & linksThe program exited normally. Input is closed.The program has ended. Input is closed.Terminal endedRemoveRefreshLoading earlier messages…No matching messagesOnly loaded messages are searched. Try a shorter keyword.Clear searchSyncing transcriptNo messages yetSend a message below to start, or switch to Terminal to see the raw screen.Shells have no transcriptA shell keeps no conversation. Commands and output are in Terminal.Transcript unavailableSwitch to TerminalThinkingWorking in background↓ LatestRequesting steer…QueuedSent to terminalDelivery not confirmedQueued · runs after this turnQueued · unconfirmedSteer · unconfirmedAwaiting confirmationSteerView terminalSee outputFrom sub-terminalSelect textNo tool resultTool failedTool finishedTool runningView subagent chatFull-screen diffTool outputNo outputNo output yet✓ CopiedQuote replyThe message has terminal control characters and can't be sentCodex hasn't reported its state, so queueing can't be confirmed. Draft kept.This terminal can't take this kind of send. Check the session.Codex's state changed. Draft kept.Can't confirm Pi's input is empty. Check the terminal first.Terminal size not known yet. Try again shortly.This agent doesn't take image attachmentsInvalid attachment pathCodex isn't ready. Attachments kept; try again shortly.The terminal already shows this attachment path. Check the input first.The terminal changed; attachments not pastedCouldn't confirm the terminal after pasting; nothing sent. Check the terminal.Can't tell which message is queued. Check the terminal.Couldn't confirm Pi's input, so steering stopped. Check the terminal.ReplyingSendingDeliveredThinkingUsing toolsCommandBackground commandBackground outputStop backgroundMonitorSubagentOpen sub-terminalSend to sub-terminalWait on sub-terminalRead sub-terminalStop sub-terminalList terminalsRemote commandRemote fileReadSearchWebDoneFailedStoppedRunningUpdatedBackground taskThe file is over the 8 MiB upload limitSending attachments; add more in a momentThe attachment is empty or over hc's 8 MiB upload limitNo receipt in time. Check the remote session to see whether the message arrived.Instance offline. Attachments and text kept in the draft.Terminal snapshotSyncing… [output too long, clipped] …[too long, omitted]Conversation compactedContext clearedThinking, Confirm answersWaiting for your answerPermission requestPick manyPick oneReviewNeeds approvalSubmittingChecking and sending to the remote…The remote is rechecked before sendingRefresh optionsRefreshTerminalReading live optionsReading the terminal's live options…The terminal is waiting for input, but its options couldn't be readRead againHandle in terminalNextSubmitType something firstOther: type your own…Reason or other instructions (blank to just deny)…SendDenyInstance not connectedThe session ended; action cancelledThe state changed; action cancelledThe terminal program changed; check the request againThe terminal screen changed; confirm in the terminalThe options changed; action cancelledThat option is gone; refresh and try againThe option's wording changed; action cancelledType your reply firstAllow onceSent, but the terminal is still on this step; check it in the terminalNo one-time approval option found; check in the terminalYour account's defaultStrongest reasoning · complex design and refactorsBalanced · best for everyday codingFast and light · small edits and Q&AGeneral coding modelCoding-specialized modelFlagship reasoning · design and complex codeBalanced · everyday engineeringFast responses · quick iterationProven · long-context analysisLight and fast · simple Q&ANo extended thinkingMinimal thinking · fastest repliesLow · fast and frugalMedium · everyday balanceHigh · deep reasoningExtra high · hard problemsMax · largest thinking budgetUltra · top-tier reasoningAuto · adapts to the taskSettingsAppearanceLightDarkSystemThemeFonts & SizeAlways-dark terminalKeeps the terminal dark in the light themeChat & TerminalTerminal font sizeWhile Agent is busyQueue waits, Steer sendsQueueSteerKeep remote window sizeLeaves the desktop layout as it isNotificationsNotify when Agent needs youApprovals, errors and finished tasksIn the background, alerts can come lateStay connected in the backgroundOngoing notice, uses more batteryToday's background time is used upBlocked by the system; retries laterherdr is staying connectedYou are notified when a session needs you. Turn this off in Settings.Notifications are off · Turn on in SettingsNotifications not allowed yet · Tap to allowQuick phrasesAdd quick phrasesTap above the chat box to send, SecurityDevice keyed25519 · authorize new machinesClear local cacheChats and screens kept for instant openingLocal cache clearedTrusted hostsNo trusted hosts yetUpdatesAuto-check for updatesGet told when a new version is outVersionAboutDesign system galleryDownloading…Installing…Live componentsPrimarySecondaryDangerRunningNeeds youErrorIdleSample list rowDesign TokensThemeSwitch the workspace theme and terminal colorsWorkspace themes (4 light/dark pairs)Terminal colorsGraphite always uses a dark canvasKeeps a dark terminal in the light themeAlways-dark terminalSelectedRefactor done: the inbox now has a \"report done\" alert, and chat text, code blocks and the terminal render live in the chosen fonts.Reading & chat font (UI text)Code & terminal monospace fontFont sizeChat text sizeCode & terminal sizeMoreRegenerate keyLet other machines trust this phoneCopy the command below and run it once on each machine you connect toCopy commandCommand copiedPublic keyCopy public keyPublic key copiedRegenerate key?The old key stops working. Every machine must authorize this phone again, and commands copied before no longer work.New key made. Authorize it again on each machine.This device's key couldn't be read from the system keystore this time. The key was left as it is. Restart the app and try again; if it keeps happening, make a new key from “⋯” at the top right.This device's key couldn't be saved, so key login won't work for now. Check the system keystore or free storage, then restart the app.The old key for this device is gone, so a new one was made. Every machine needs to authorize this phone again with the command below.This device has no system keystore available. Keys and passwords are kept in an encrypted file in the app's private folder, which is weaker protection.This machine's password or key couldn't be saved. You'll need to enter it again next launch.Regenerate the key from “⋯” at the top right; every machine must then authorize it again.Add phraseEdit phraseNo quick phrases yetTap + at the top right to add one.Tap a phrase in the bar above the chat box to send it.Namee.g. Run testsWhat to send (text, a command or keys like C-b)Send as keysSends key combos like C-b or S-t to the terminalEnter what to send firstDelete phraseTap a host to see its fingerprint.A host's fingerprint is saved the first time you connect.Host fingerprintThis fingerprint was saved on first connect. If it ever changes, the app refuses to connect and warns you.After revoking, the next connection saves whatever fingerprint the host has then, without asking. Revoke only if you know the host changed its key.Revoke trustDecreaseIncreaseThe update list is emptyThe update list has no version or download URLAn update is downloading or installing…Checking for updates…Update check failed. Check your connection.Couldn't read the update infoNew versionUpdate nowLaterUpdate failedOpen ReleaseSignature verified, opening the installer…Invalid update keyThe update has no valid signatureInvalid update URLThe update is larger than it should be; download stoppedUpdate SHA-256 check failedUpdate signature check failedWarm paper, easy on the eyesCalm Nordic blue-grayEmerald hacker workshopMinimal pure graphiteBookish · SerifAll monospace · MonoSystem default · SansEasier on the eyes for long Agent reports and plansA hacker workbench with monospace titles and textCrisp and sharp, like native system textSystem monospaceBuilt in · classic coding font with clear operators and symbolsBuilt in · industrial geometry, very clear at tight line spacingThe device's own monospace font, no extra costBuilt in · with Nerd terminal icons and distinct glyphsSamePage background (light graphite gray / dark graphite)Group cards, top bar, sheet surfaceSecondary buttons, inputs, user bubbles, keycapsIdle dots, disabled state, drag handles0.5px inset lines in groups and the top bar hairlineBorders of inputs, bubbles and dark cardsFloating bottom bar and Chat composer backgroundOutline of the floating bottom bar and composerBottom sheet scrimTitles, session names, body textStatus summaries, secondary notes, tool argumentsSection titles, host names, paths and timesPrimary buttons, selected pills, send/stop buttonsText and icons on primary buttonsActive tab / selected row backgroundRunning / instance online, the one emeraldNeeds you / approvals / awaiting an answerErrors, disconnect alerts, deny and stopVT terminal default backgroundVT terminal foreground textVT terminal green and cursor accent6-step type scale (user bubbles and AI replies at 15px)Strict 4px spacing grid (page margin 16, group gap 18)Nested radii (keycap / control / group card / sheet / pill)Touch / keycap / top bar / bottom bar & rail / sidebar / desktop Chat max widthPress scale 0.97 + 120fps spring presetsSettingsRefreshNew sessionNext pagePrevious pageModelEffortAdd instanceInstancesNo herdr-core instances yetAdd SSH hosts to connect to several dev machines at once.Add your first machineConnectingConnecting…OfflineStay connectedOff: no direct or relayed link to it, no relaying through itTurn on to reconnectReconnectThe address, user name, password and private key saved on this device will be deleted and must be entered again. Sessions running on the machine are not affected.Failed: enter a host address first.Failed: the host address can't be empty.Connecting over SSH and checking herdr-core…Add SSH instanceEdit SSH instanceNamee.g. mac-mini / kr-prodHost address (Tailscale or LAN IP)Other addresses (optional: LAN, Tailscale…, comma-separated; all tried, fastest wins)SSH user nameroot or your system user nameUse this device's generated ed25519 keyUse this device's ed25519 keySSH password (optional, kept in the system keychain)Leave empty to use key auth onlyCustom OpenSSH private key (optional; empty uses this device's key)Pinned host fingerprint (optional, strict TOFU check)No fingerprint found; the first connection will record the host's fingerprint.Authorize this phone?AuthorizeTesting…TestSave & connectAdd as direct: works without the Mac and takes the faster routeManual order updatedSortSearch sessionsName, folder or addressClose searchReconnect allNo matching sessionsTry a shorter keyword, or switch instance above.Clear searchNo active sessions yetStart Claude, Codex or a shell on a connected instance.CollapseExpandCurrentSort sessionsRecently active (new → old)Sorted by most recent activityLeast recently active (old → new)Sorted by oldest activityManual (drag to reorder)Long-press a session row and drag to reorderInboxMark all readFilter by session, folder or instance…All clear: nothing waiting or unreadWhen an Agent on any instance asks for permission, asks a question, hits an error or reports done, it shows up here and you're notified.PermissionsWaiting for answer or sign-inErrors & rate limitsConnect your first herdr machineConnect your phone straight to a computer running herdr-core: watch terminals, approve Agent permission requests, send tasks anytime.Add SSH machineGet started in 1 minuteRun herdr-core on the remote computerMake sure hc is installed and running, and you can log in over SSH via Tailscale or LAN.Authorize this device's ed25519 key (or use a password)Copy the command below and run it on the remote for key login, or enter an SSH password in the form.Enter the host addressAdd as many as you like. A machine added under several addresses won't show its sessions twice, and direct links come first.Key login commandCopy authorized_keys commandCommand copied. Paste and run it in a terminal on the remote.Hide troubleshootingCan't connect? See troubleshootingTroubleshooting checklist1) Tailscale/LAN: make sure the phone and computer are on the same Tailnet.\n2) SSH on: on macOS turn on Remote Login; on Linux check sshd runs on port 22.\n3) hc on PATH: non-interactive SSH needs ~/.local/bin in ~/.zshenv or ~/.bashrc, or install it to /usr/local/bin.InstanceMachine (optional federated node)LocalAttach a tmux or Zellij sessionChoose an instance firstTemplateFolder (optional, defaults to home)Session name (optional)e.g. fix-authFirst instruction or task (optional)e.g. Run the tests and fix the failuresCreating…StartChoose an online instance first.RecentThe session hasn't reported its folder yetThat path is outside the session folderThis file can't be previewed as textThis file isn't UTF-8 textThe file was moved or can't be openedCouldn't read from the hostHost output exceeds the transfer limit(Diff exceeds the transfer limit; showing part of it)No changesLoading…FilesChangesStagedFiles & diffsUp one levelEmpty folderA dialog is already open on the remote; can't open settings nowThe remote options changed; reopen to try againThat option is no longer listed; choose againCouldn't find the selected optionInstance offline; connect to sync the remote menuInstance offline; switch once it reconnectsSyncingSyncing the terminal's live menu…Switching…Tap an option to switchTerminal menuLoading modelsNo cached models yet. Tap “Terminal menu” above to fetch the full list from the remote.The picker closedApplySearch model name or ID…Reload menuThe relaying machine isn't connectedThis phone has no key yetThe command didn't exit successfullyFirst connection to this host. It connects once you confirm its fingerprint.They match, connectConfirm fingerprintPick a sessionTap a session on the left to see its chat and terminal here.Instance offline (client=nil), waiting to reconnect…Reading terminal snapshot…Attached (screen is empty)Loading earlier history…Load failed, tap to retryAll available history loaded↑ Load earlier historyNotifications turned onTurn on notifications in system settingsTap to see the latest resultDirectUnreachableIn useSyncing latest sessions…Restoring connection…The last message is still sending; send this one after it. Draft kept.This instance isn't connected yet. Check its connection first.Reconnecting; it will send once connected.Couldn't reach the instance, so this wasn't sent. Draft kept.This instance isn't connected yet.This instance is disconnected.Choice recordedThat terminal is no longer listed.Open the terminal to check this requestPermission request not recognized yet; check in the terminalTerminal stoppedTerminal clearedTarget instance is offlineInstance not connected; can't upload the file.Instance disconnected. Check the connection.Couldn't resolve the host. Check the address and Tailscale/network, then reconnect.Connection refused. Make sure SSH is running on the right port (default 22), then reconnect.SSH authentication failed. Check the user name and that this device's public key is in the remote authorized_keys, or use a password.Write the address as “host” or “host:port”.hc isn't on this device. On desktop, install herdr-core first; on mobile, SSH into a machine that has it.SSH works, but the remote can't run `hc connect`: make sure herdr-core is installed there and on the login PATH.SSH works, but hc isn't on that machine. Install herdr-core there, make sure hc is on the login PATH, then reconnect.Connection timed out. Check Tailscale/network or the remote load, then reconnect.ErrorDonePermissionQuestionNeeds sign-inNeeds youNeeds youRunningOnlineIdleEndedRelayAllowDenyOpen terminalAnswer in terminalAnswer in chatOpen terminalSyncingLoading sessionsSyncing sessionsDismissTask done. Tap for details.View resultMark readSessionsInboxInstancesSettingsUnknown multiplexerThe host returned no exit statusThe session list exceeds the host's transfer limitCouldn't parse the tmux session listCouldn't parse the Zellij session listEnter a valid session nametmux session names can't contain periods or colonsInvalid key sequencePrevious windowNext windowNew windowSplit left/rightSplit top/bottomNext paneDetachPrevious tabNext tabNew tabNew paneSplit downLoading sessions…No sessions on the hostAttaching…RefreshSearch sessionsresumableNew session nameWorking directory (optional)Create or attachInstance not connectedThis terminal is gone. Refresh the list on Home; it may have been removed or moved.That machine isn't connected. Check the instance and machine list; re-add or reconnect if needed, then try again.The program has exited and can't take input. Open a new terminal to keep going.The program is waiting on you. Handle the pending approval or check the terminal, or press Ctrl+C to interrupt, then send.The program's state changed, so this was refused. Refresh this screen and decide again.The core is unavailable for now (probably restarting). It reconnects in a few seconds.The core's config refused this request. Check ~/.config/herdr-core/config.toml on the remote.This command needs a machine: use the “machine/terminal” form, e.g. vps/t3.This needs a framed (multiplexed) connection. Reconnect the core and try again.That session name is taken. Pick another name and start again.The remote couldn't start the program. Check that the command or template and directory exist, then retry.Invalid parameters; this is a client bug. Check the input or the diagnostic log.The operation was cancelled (someone else may be using this terminal). Try again.Check the connection and try again.Oldest activeManualRecently activeLost the link to the core; reconnecting automatically.No credentials: enter a password, or use this device's SSH key / paste an OpenSSH private key[Image]View imageClose imageCouldn't load the imageFinish the remaining stepsFinish the remaining steps, run the tests, then report the results.Run testsRun this project's tests and report any failures in detail.Summarize changesSummarize everything you just changed, and the risks, in 3 bullet points.Used to take photos to attach in chats.Used to add what you dictate to a message draft.Uses the system's speech recognition to turn what you dictate into text.Message the subagentSent to the subagentSendIt isn't in the terminal's agent list; it may have finishedThe terminal has unsent text in its input; handle it there firstThe terminal is waiting on a request; answer it firstThe terminal didn't open this subagent as expected; nothing was sent",
 	[]uint16{
 		8, 6, 6, 2, 4, 6, 6, 5, 5, 4, 4, 4, 4, 16, 32, 24,
 		33, 54, 8, 93, 8, 42, 39, 51, 57, 56, 60, 68, 41, 28, 22, 35,
@@ -1922,7 +1938,7 @@ var textsEn = i18n.NewTexts("LanguageSystemCancelOKCopyCopiedDeleteCloseRetryDon
 		23, 52, 4, 4, 22, 35, 35, 53, 52, 37, 42, 46, 21, 10, 70, 56,
 		22, 51, 36, 37, 20, 24, 45, 32, 33, 31, 28, 20, 35, 22, 26, 22,
 		27, 30, 27, 26, 8, 10, 5, 4, 6, 5, 12, 20, 42, 15, 18, 19,
-		24, 5, 5, 23, 34, 13, 27, 36, 40, 32, 33, 34, 36, 26, 69, 44,
+		24, 5, 5, 23, 34, 13, 27, 36, 39, 32, 33, 34, 36, 26, 69, 44,
 		45, 13, 17, 30, 2, 8, 10, 33, 17, 42, 19, 13, 20, 7, 22, 34,
 		7, 5, 21, 14, 13, 15, 7, 9, 6, 7, 9, 5, 4, 15, 13, 5,
 		46, 37, 15, 34, 40, 20, 8, 132, 29, 30, 9, 14, 20, 4, 14, 35,
@@ -1966,7 +1982,7 @@ func texts(lang string) *i18n.Texts {
 
 // suppliedTexts are the messages without arguments other packages
 // supply, by language and index.
-var suppliedTexts = map[string]*[numTexts]string{}
+var suppliedTexts atomic.Pointer[map[string]*[numTexts]string]
 
 // text says the message without arguments at i in the language of msgs,
 // else of the languages it falls back to, else of the source.
@@ -1976,11 +1992,30 @@ func (msgs Messages) text(i int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, textsZhHans.At(i))
 	}
+	st := suppliedTexts.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if t := suppliedTexts[lang]; t != nil && t[i] != "" {
-			return t[i]
-		}
-		if lang == "" {
+		if lang != "" {
+			if msgs.overlay != nil {
+				if s, ok := msgs.overlay.Text(lang, keyOfText[i]); ok {
+					return s
+				}
+			}
+			if st != nil {
+				if t := (*st)[lang]; t != nil && t[i] != "" {
+					return t[i]
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if s, ok := msgs.overlay.Text(Source, keyOfText[i]); ok {
+					return s
+				}
+			}
+			if st != nil {
+				if t := (*st)[Source]; t != nil && t[i] != "" {
+					return t[i]
+				}
+			}
 			return textsZhHans.At(i)
 		}
 		if t := texts(lang); t != nil {
@@ -1996,26 +2031,208 @@ func (msgs Messages) text(i int) string {
 //
 //go:noinline
 func textFor(cx *core.Scope, i int) string {
-	return In(i18n.Language(cx)).text(i)
+	overlay := Catalog.Overlay(cx)
+	return Messages{lang: Catalog.MatchFor(cx, i18n.Language(cx)), overlay: overlay}.text(i)
+}
+
+// Register the catalog's message schema for runtime partial merges.
+func init() {
+	Catalog.Define(keyOfText[:],
+		i18n.MessageSpec{Key: "sessionBindingInvalid", Params: []i18n.Param{{Name: "key", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionBindingUnknownModifier", Params: []i18n.Param{{Name: "key", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionBindingUnsupported", Params: []i18n.Param{{Name: "key", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionBindingInvalidCtrl", Params: []i18n.Param{{Name: "key", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionBindingUnknownKey", Params: []i18n.Param{{Name: "key", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionSendConfirmLines", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "sessionPreviewLoadFailed", Params: []i18n.Param{{Name: "error", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionDictationEnded", Params: []i18n.Param{{Name: "error", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionRemoveAttachmentN", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}, {Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionSwitcherLabel", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}, {Name: "detail", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionContextPercent", Params: []i18n.Param{{Name: "percent", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "sessionQuotePreview", Params: []i18n.Param{{Name: "text", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionCameraFailed", Params: []i18n.Param{{Name: "error", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionReadFileFailed", Params: []i18n.Param{{Name: "error", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionKillTitle", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionCopiedPath", Params: []i18n.Param{{Name: "path", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionExitedCode", Params: []i18n.Param{{Name: "code", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionBackToParent", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionRelayVia", Params: []i18n.Param{{Name: "via", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionExpandOlderMatches", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "sessionExpandOlderCached", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "sessionLoadOlderRemaining", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "sessionMessageTimeYesterday", Params: []i18n.Param{{Name: "time", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionMessageTimeThisYear", Params: []i18n.Param{{Name: "month", Kind: i18n.ParamString}, {Name: "day", Kind: i18n.ParamString}, {Name: "time", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionMessageTimeOtherYear", Params: []i18n.Param{{Name: "year", Kind: i18n.ParamString}, {Name: "month", Kind: i18n.ParamString}, {Name: "day", Kind: i18n.ParamString}, {Name: "time", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionNewMessages", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "sessionSubagentsWorking", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "sessionChildTerminalsRunning", Params: []i18n.Param{{Name: "running", Kind: i18n.ParamInt}, {Name: "total", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "sessionChildTerminals", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "sessionFromChildTerminalNamed", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionCopiedLink", Params: []i18n.Param{{Name: "url", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentErrImageUnconfirmed", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentSteerUnconfirmed", Params: []i18n.Param{{Name: "reason", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentTaskNamed", Params: []i18n.Param{{Name: "id", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentTaskUpdates", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentReadAttachedFile", Params: []i18n.Param{{Name: "path", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentReadAttachedImage", Params: []i18n.Param{{Name: "path", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentSendFailed", Params: []i18n.Param{{Name: "reason", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentUploadNamePrefix", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentErrUploadReceipt", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentUploadFailed", Params: []i18n.Param{{Name: "reason", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentMissAmbiguousMany", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}, {Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionPickTitle", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "sessionPickBody", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentMissAmbiguous", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentMissNotStarted", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentOutputLinesOmitted", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentThoughtFor", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentStepCommands", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentStepEdits", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentStepReads", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentStepSearches", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentStepWeb", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentStepBackground", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentStepMonitor", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentStepSubagents", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentStepHerdr", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentStepBgRead", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentStepBgStop", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentStepOther", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentContextTokens", Params: []i18n.Param{{Name: "tokens", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentContextUsage", Params: []i18n.Param{{Name: "pct", Kind: i18n.ParamInt}, {Name: "tokens", Kind: i18n.ParamString}, {Name: "window", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentPromptAsks", Params: []i18n.Param{{Name: "harness", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "agentPromptLiveOptions", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentPromptSubmitN", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "agentPromptApproveTool", Params: []i18n.Param{{Name: "tool", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsSnippetCount", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "settingsTrustedHostsSummary", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}, {Name: "names", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsFooter", Params: []i18n.Param{{Name: "version", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsUpdateDownloadingPercent", Params: []i18n.Param{{Name: "percent", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsUpdateAvailable", Params: []i18n.Param{{Name: "version", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsUpdateCheck", Params: []i18n.Param{{Name: "version", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsTokensAll", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "settingsLivePreview", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsThemePreviewReply", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsKeyRegenerateFailed", Params: []i18n.Param{{Name: "error", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsSnippetBadKeys", Params: []i18n.Param{{Name: "error", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsHostSeenDay", Params: []i18n.Param{{Name: "month", Kind: i18n.ParamInt}, {Name: "day", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "settingsHostSeenDayYear", Params: []i18n.Param{{Name: "year", Kind: i18n.ParamString}, {Name: "month", Kind: i18n.ParamInt}, {Name: "day", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "settingsHostFirstSeen", Params: []i18n.Param{{Name: "day", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsHostRevoked", Params: []i18n.Param{{Name: "host", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsUpdateParseFailed", Params: []i18n.Param{{Name: "error", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsUpdateCheckFailed", Params: []i18n.Param{{Name: "error", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsUpdateCheckHTTP", Params: []i18n.Param{{Name: "status", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "settingsUpdateLatest", Params: []i18n.Param{{Name: "version", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsUpdateFoundMessage", Params: []i18n.Param{{Name: "version", Kind: i18n.ParamString}, {Name: "current", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsUpdateDownloadingVersion", Params: []i18n.Param{{Name: "version", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsUpdateFailedMessage", Params: []i18n.Param{{Name: "error", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsUpdateDownloadFailed", Params: []i18n.Param{{Name: "error", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsUpdateDownloadHTTP", Params: []i18n.Param{{Name: "status", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "settingsUpdateDownloadInterrupted", Params: []i18n.Param{{Name: "error", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "settingsUpdateSizeMismatch", Params: []i18n.Param{{Name: "got", Kind: i18n.ParamString}, {Name: "want", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeInstLatencySessions", Params: []i18n.Param{{Name: "ms", Kind: i18n.ParamInt}, {Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "homeInstOnlineSessions", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "homeInstFederation", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "homeInstDeleteTitle", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeInstPausedSub", Params: []i18n.Param{{Name: "where", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeFormFailed", Params: []i18n.Param{{Name: "reason", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeFormSuccess", Params: []i18n.Param{{Name: "ms", Kind: i18n.ParamInt}, {Name: "name", Kind: i18n.ParamString}, {Name: "version", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeFormHostKeyNew", Params: []i18n.Param{{Name: "fp", Kind: i18n.ParamString}, {Name: "file", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeFormHostKeyKnown", Params: []i18n.Param{{Name: "fp", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeFormAuthorizing", Params: []i18n.Param{{Name: "via", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeFormAuthorizeOn", Params: []i18n.Param{{Name: "machine", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeFormAuthorizeBody", Params: []i18n.Param{{Name: "machine", Kind: i18n.ParamString}, {Name: "via", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeFormSavedToast", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeSuggestTitle", Params: []i18n.Param{{Name: "via", Kind: i18n.ParamString}, {Name: "machine", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeSuggestLooking", Params: []i18n.Param{{Name: "via", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeSubTerminalsActive", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}, {Name: "active", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "homeSubTerminals", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "homeSubTerminalsWaiting", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "homeFilterAll", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "homeSortPill", Params: []i18n.Param{{Name: "mode", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeInstProblem", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}, {Name: "problem", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeNeedsYou", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "homeActiveSessions", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "homeRunning", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "homeReadyIdle", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "homeFinishedSessions", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "homeInboxTitleCount", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "homeInboxCompleted", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "homePickMenuReadFailed", Params: []i18n.Param{{Name: "reason", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeModelSubmitted", Params: []i18n.Param{{Name: "value", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeEffortSubmitted", Params: []i18n.Param{{Name: "value", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeModelSwitchedToast", Params: []i18n.Param{{Name: "value", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeEffortSwitchedToast", Params: []i18n.Param{{Name: "value", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeModelSwitchedAnnounce", Params: []i18n.Param{{Name: "value", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeEffortSwitchedAnnounce", Params: []i18n.Param{{Name: "value", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homePickSwitchFailed", Params: []i18n.Param{{Name: "reason", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homePickPending", Params: []i18n.Param{{Name: "label", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homePickCurrent", Params: []i18n.Param{{Name: "label", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homePickApplyLabel", Params: []i18n.Param{{Name: "label", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeDiscoverFailed", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeDiscoverNoAddr", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeAuthorizeFailed", Params: []i18n.Param{{Name: "machine", Kind: i18n.ParamString}, {Name: "reason", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeHostKeyChanged", Params: []i18n.Param{{Name: "host", Kind: i18n.ParamString}, {Name: "expected", Kind: i18n.ParamString}, {Name: "got", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeHostKeyAskTitle", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeHostKeyAskMessage", Params: []i18n.Param{{Name: "fp", Kind: i18n.ParamString}, {Name: "file", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeRelayFailover", Params: []i18n.Param{{Name: "via", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeDiagConnecting", Params: []i18n.Param{{Name: "addr", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeDiagNotFound", Params: []i18n.Param{{Name: "addr", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeDiagAttachFailed", Params: []i18n.Param{{Name: "reason", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "homeDiagSnapshotFailed", Params: []i18n.Param{{Name: "reason", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appRouteVia", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appSyncConnectingOne", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appSyncConnectingMany", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "appChoiceSelected", Params: []i18n.Param{{Name: "label", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appUploading", Params: []i18n.Param{{Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appUploaded", Params: []i18n.Param{{Name: "path", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appErrHcExited", Params: []i18n.Param{{Name: "detail", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appErrFallback", Params: []i18n.Param{{Name: "msg", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appCollapseAll", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "appExpandAll", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "appMuxNotFound", Params: []i18n.Param{{Name: "kind", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appMuxListFailed", Params: []i18n.Param{{Name: "kind", Kind: i18n.ParamString}, {Name: "code", Kind: i18n.ParamString}, {Name: "detail", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appMuxTerminalPrefix", Params: []i18n.Param{{Name: "addr", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appMuxNotListed", Params: []i18n.Param{{Name: "kind", Kind: i18n.ParamString}, {Name: "name", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appMuxTab", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appMuxSessionCount", Params: []i18n.Param{{Name: "n", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "appMuxPickerTitle", Params: []i18n.Param{{Name: "host", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appMuxControlsTitle", Params: []i18n.Param{{Name: "kind", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appRpcGeneric", Params: []i18n.Param{{Name: "method", Kind: i18n.ParamString}, {Name: "code", Kind: i18n.ParamString}, {Name: "err", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "appKeyUnreadable", Params: []i18n.Param{{Name: "err", Kind: i18n.ParamString}}},
+	)
 }
 
 // Supply adds the messages t has in lang to the catalog, over its own.
 // nsgo writes the calls, in the package that supplies them, which runs
 // them as it initializes.
 func Supply(lang string, t Translation) {
+	supplyMu.Lock()
+	defer supplyMu.Unlock()
 	if len(t.Texts) > 0 {
-		st := suppliedTexts[lang]
-		if st == nil {
-			st = new([numTexts]string)
-			suppliedTexts[lang] = st
+		next := map[string]*[numTexts]string{}
+		if old := suppliedTexts.Load(); old != nil {
+			next = make(map[string]*[numTexts]string, len(*old)+1)
+			maps.Copy(next, *old)
+		}
+		var st [numTexts]string
+		if prev := next[lang]; prev != nil {
+			st = *prev
 		}
 		for i, key := range keyOfText {
 			if s, ok := t.Texts[key]; ok {
 				st[i] = s
 			}
 		}
+		next[lang] = &st
+		suppliedTexts.Store(&next)
 	}
-	s := supplied[lang]
+	next := map[string]Translation{}
+	if old := supplied.Load(); old != nil {
+		next = make(map[string]Translation, len(*old)+1)
+		maps.Copy(next, *old)
+	}
+	s := next[lang]
 	if t.SessionBindingInvalid != nil {
 		s.SessionBindingInvalid = t.SessionBindingInvalid
 	}
@@ -2502,7 +2719,8 @@ func Supply(lang string, t Translation) {
 	if t.AppKeyUnreadable != nil {
 		s.AppKeyUnreadable = t.AppKeyUnreadable
 	}
-	supplied[lang] = s
+	next[lang] = s
+	supplied.Store(&next)
 	Catalog.Add(lang)
 }
 
@@ -2619,9 +2837,30 @@ func (msgs Messages) SessionBindingInvalid(key string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionBindingInvalid(key))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionBindingInvalid; f != nil {
-			return f(key)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionBindingInvalid", key); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionBindingInvalid; f != nil {
+					return f(key)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionBindingInvalid", key); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionBindingInvalid; f != nil {
+					return f(key)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -2643,9 +2882,30 @@ func (msgs Messages) SessionBindingUnknownModifier(key string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionBindingUnknownModifier(key))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionBindingUnknownModifier; f != nil {
-			return f(key)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionBindingUnknownModifier", key); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionBindingUnknownModifier; f != nil {
+					return f(key)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionBindingUnknownModifier", key); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionBindingUnknownModifier; f != nil {
+					return f(key)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -2667,9 +2927,30 @@ func (msgs Messages) SessionBindingUnsupported(key string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionBindingUnsupported(key))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionBindingUnsupported; f != nil {
-			return f(key)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionBindingUnsupported", key); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionBindingUnsupported; f != nil {
+					return f(key)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionBindingUnsupported", key); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionBindingUnsupported; f != nil {
+					return f(key)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -2691,9 +2972,30 @@ func (msgs Messages) SessionBindingInvalidCtrl(key string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionBindingInvalidCtrl(key))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionBindingInvalidCtrl; f != nil {
-			return f(key)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionBindingInvalidCtrl", key); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionBindingInvalidCtrl; f != nil {
+					return f(key)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionBindingInvalidCtrl", key); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionBindingInvalidCtrl; f != nil {
+					return f(key)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -2715,9 +3017,30 @@ func (msgs Messages) SessionBindingUnknownKey(key string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionBindingUnknownKey(key))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionBindingUnknownKey; f != nil {
-			return f(key)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionBindingUnknownKey", key); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionBindingUnknownKey; f != nil {
+					return f(key)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionBindingUnknownKey", key); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionBindingUnknownKey; f != nil {
+					return f(key)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -2783,9 +3106,30 @@ func (msgs Messages) SessionSendConfirmLines(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionSendConfirmLines(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionSendConfirmLines; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionSendConfirmLines", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionSendConfirmLines; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionSendConfirmLines", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionSendConfirmLines; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -2978,9 +3322,30 @@ func (msgs Messages) SessionPreviewLoadFailed(error_ string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionPreviewLoadFailed(error_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionPreviewLoadFailed; f != nil {
-			return f(error_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionPreviewLoadFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionPreviewLoadFailed; f != nil {
+					return f(error_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionPreviewLoadFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionPreviewLoadFailed; f != nil {
+					return f(error_)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -3024,9 +3389,30 @@ func (msgs Messages) SessionDictationEnded(error_ string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionDictationEnded(error_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionDictationEnded; f != nil {
-			return f(error_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionDictationEnded", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionDictationEnded; f != nil {
+					return f(error_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionDictationEnded", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionDictationEnded; f != nil {
+					return f(error_)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -3229,9 +3615,30 @@ func (msgs Messages) SessionRemoveAttachmentN(n int, name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionRemoveAttachmentN(n, name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionRemoveAttachmentN; f != nil {
-			return f(n, name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionRemoveAttachmentN", n, name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionRemoveAttachmentN; f != nil {
+					return f(n, name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionRemoveAttachmentN", n, name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionRemoveAttachmentN; f != nil {
+					return f(n, name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -3308,9 +3715,30 @@ func (msgs Messages) SessionSwitcherLabel(name string, detail string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionSwitcherLabel(name, detail))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionSwitcherLabel; f != nil {
-			return f(name, detail)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionSwitcherLabel", name, detail); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionSwitcherLabel; f != nil {
+					return f(name, detail)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionSwitcherLabel", name, detail); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionSwitcherLabel; f != nil {
+					return f(name, detail)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -3392,9 +3820,30 @@ func (msgs Messages) SessionContextPercent(percent int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionContextPercent(percent))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionContextPercent; f != nil {
-			return f(percent)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionContextPercent", percent); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionContextPercent; f != nil {
+					return f(percent)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionContextPercent", percent); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionContextPercent; f != nil {
+					return f(percent)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -3508,9 +3957,30 @@ func (msgs Messages) SessionQuotePreview(text string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionQuotePreview(text))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionQuotePreview; f != nil {
-			return f(text)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionQuotePreview", text); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionQuotePreview; f != nil {
+					return f(text)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionQuotePreview", text); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionQuotePreview; f != nil {
+					return f(text)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -3638,9 +4108,30 @@ func (msgs Messages) SessionCameraFailed(error_ string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionCameraFailed(error_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionCameraFailed; f != nil {
-			return f(error_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionCameraFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionCameraFailed; f != nil {
+					return f(error_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionCameraFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionCameraFailed; f != nil {
+					return f(error_)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -3754,9 +4245,30 @@ func (msgs Messages) SessionReadFileFailed(error_ string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionReadFileFailed(error_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionReadFileFailed; f != nil {
-			return f(error_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionReadFileFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionReadFileFailed; f != nil {
+					return f(error_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionReadFileFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionReadFileFailed; f != nil {
+					return f(error_)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -3797,9 +4309,30 @@ func (msgs Messages) SessionKillTitle(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionKillTitle(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionKillTitle; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionKillTitle", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionKillTitle; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionKillTitle", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionKillTitle; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -3840,9 +4373,30 @@ func (msgs Messages) SessionCopiedPath(path string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionCopiedPath(path))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionCopiedPath; f != nil {
-			return f(path)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionCopiedPath", path); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionCopiedPath; f != nil {
+					return f(path)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionCopiedPath", path); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionCopiedPath; f != nil {
+					return f(path)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -3876,9 +4430,30 @@ func (msgs Messages) SessionExitedCode(code string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionExitedCode(code))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionExitedCode; f != nil {
-			return f(code)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionExitedCode", code); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionExitedCode; f != nil {
+					return f(code)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionExitedCode", code); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionExitedCode; f != nil {
+					return f(code)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -3921,9 +4496,30 @@ func (msgs Messages) SessionBackToParent(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionBackToParent(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionBackToParent; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionBackToParent", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionBackToParent; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionBackToParent", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionBackToParent; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -3945,9 +4541,30 @@ func (msgs Messages) SessionRelayVia(via string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionRelayVia(via))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionRelayVia; f != nil {
-			return f(via)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionRelayVia", via); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionRelayVia; f != nil {
+					return f(via)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionRelayVia", via); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionRelayVia; f != nil {
+					return f(via)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -3980,9 +4597,30 @@ func (msgs Messages) SessionExpandOlderMatches(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionExpandOlderMatches(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionExpandOlderMatches; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionExpandOlderMatches", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionExpandOlderMatches; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionExpandOlderMatches", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionExpandOlderMatches; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -4022,9 +4660,30 @@ func (msgs Messages) SessionExpandOlderCached(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionExpandOlderCached(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionExpandOlderCached; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionExpandOlderCached", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionExpandOlderCached; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionExpandOlderCached", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionExpandOlderCached; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -4071,9 +4730,30 @@ func (msgs Messages) SessionLoadOlderRemaining(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionLoadOlderRemaining(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionLoadOlderRemaining; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionLoadOlderRemaining", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionLoadOlderRemaining; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionLoadOlderRemaining", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionLoadOlderRemaining; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -4217,9 +4897,30 @@ func (msgs Messages) SessionMessageTimeYesterday(time_ string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionMessageTimeYesterday(time_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionMessageTimeYesterday; f != nil {
-			return f(time_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionMessageTimeYesterday", time_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionMessageTimeYesterday; f != nil {
+					return f(time_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionMessageTimeYesterday", time_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionMessageTimeYesterday; f != nil {
+					return f(time_)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -4241,9 +4942,30 @@ func (msgs Messages) SessionMessageTimeThisYear(month string, day string, time_ 
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionMessageTimeThisYear(month, day, time_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionMessageTimeThisYear; f != nil {
-			return f(month, day, time_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionMessageTimeThisYear", month, day, time_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionMessageTimeThisYear; f != nil {
+					return f(month, day, time_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionMessageTimeThisYear", month, day, time_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionMessageTimeThisYear; f != nil {
+					return f(month, day, time_)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -4265,9 +4987,30 @@ func (msgs Messages) SessionMessageTimeOtherYear(year string, month string, day 
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionMessageTimeOtherYear(year, month, day, time_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionMessageTimeOtherYear; f != nil {
-			return f(year, month, day, time_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionMessageTimeOtherYear", year, month, day, time_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionMessageTimeOtherYear; f != nil {
+					return f(year, month, day, time_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionMessageTimeOtherYear", year, month, day, time_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionMessageTimeOtherYear; f != nil {
+					return f(year, month, day, time_)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -4287,9 +5030,30 @@ func (msgs Messages) SessionNewMessages(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionNewMessages(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionNewMessages; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionNewMessages", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionNewMessages; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionNewMessages", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionNewMessages; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -4334,9 +5098,30 @@ func (msgs Messages) SessionSubagentsWorking(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionSubagentsWorking(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionSubagentsWorking; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionSubagentsWorking", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionSubagentsWorking; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionSubagentsWorking", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionSubagentsWorking; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -4373,9 +5158,30 @@ func (msgs Messages) SessionChildTerminalsRunning(running int, total int) string
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionChildTerminalsRunning(running, total))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionChildTerminalsRunning; f != nil {
-			return f(running, total)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionChildTerminalsRunning", running, total); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionChildTerminalsRunning; f != nil {
+					return f(running, total)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionChildTerminalsRunning", running, total); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionChildTerminalsRunning; f != nil {
+					return f(running, total)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -4395,9 +5201,30 @@ func (msgs Messages) SessionChildTerminals(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionChildTerminals(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionChildTerminals; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionChildTerminals", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionChildTerminals; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionChildTerminals", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionChildTerminals; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -4535,9 +5362,30 @@ func (msgs Messages) SessionFromChildTerminalNamed(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionFromChildTerminalNamed(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionFromChildTerminalNamed; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionFromChildTerminalNamed", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionFromChildTerminalNamed; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionFromChildTerminalNamed", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionFromChildTerminalNamed; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -4634,9 +5482,30 @@ func (msgs Messages) SessionCopiedLink(url string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionCopiedLink(url))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionCopiedLink; f != nil {
-			return f(url)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionCopiedLink", url); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionCopiedLink; f != nil {
+					return f(url)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionCopiedLink", url); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionCopiedLink; f != nil {
+					return f(url)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -4762,9 +5631,30 @@ func (msgs Messages) AgentErrImageUnconfirmed(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentErrImageUnconfirmed(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentErrImageUnconfirmed; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentErrImageUnconfirmed", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentErrImageUnconfirmed; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentErrImageUnconfirmed", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentErrImageUnconfirmed; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -4815,9 +5705,30 @@ func (msgs Messages) AgentSteerUnconfirmed(reason string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentSteerUnconfirmed(reason))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentSteerUnconfirmed; f != nil {
-			return f(reason)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentSteerUnconfirmed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentSteerUnconfirmed; f != nil {
+					return f(reason)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentSteerUnconfirmed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentSteerUnconfirmed; f != nil {
+					return f(reason)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5026,9 +5937,30 @@ func (msgs Messages) AgentTaskNamed(id string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentTaskNamed(id))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentTaskNamed; f != nil {
-			return f(id)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentTaskNamed", id); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentTaskNamed; f != nil {
+					return f(id)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentTaskNamed", id); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentTaskNamed; f != nil {
+					return f(id)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5055,9 +5987,30 @@ func (msgs Messages) AgentTaskUpdates(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentTaskUpdates(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentTaskUpdates; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentTaskUpdates", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentTaskUpdates; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentTaskUpdates", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentTaskUpdates; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5101,9 +6054,30 @@ func (msgs Messages) AgentReadAttachedFile(path string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentReadAttachedFile(path))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentReadAttachedFile; f != nil {
-			return f(path)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentReadAttachedFile", path); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentReadAttachedFile; f != nil {
+					return f(path)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentReadAttachedFile", path); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentReadAttachedFile; f != nil {
+					return f(path)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5125,9 +6099,30 @@ func (msgs Messages) AgentReadAttachedImage(path string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentReadAttachedImage(path))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentReadAttachedImage; f != nil {
-			return f(path)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentReadAttachedImage", path); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentReadAttachedImage; f != nil {
+					return f(path)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentReadAttachedImage", path); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentReadAttachedImage; f != nil {
+					return f(path)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5168,9 +6163,30 @@ func (msgs Messages) AgentSendFailed(reason string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentSendFailed(reason))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentSendFailed; f != nil {
-			return f(reason)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentSendFailed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentSendFailed; f != nil {
+					return f(reason)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentSendFailed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentSendFailed; f != nil {
+					return f(reason)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5194,9 +6210,30 @@ func (msgs Messages) AgentUploadNamePrefix(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentUploadNamePrefix(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentUploadNamePrefix; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentUploadNamePrefix", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentUploadNamePrefix; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentUploadNamePrefix", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentUploadNamePrefix; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5218,9 +6255,30 @@ func (msgs Messages) AgentErrUploadReceipt(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentErrUploadReceipt(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentErrUploadReceipt; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentErrUploadReceipt", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentErrUploadReceipt; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentErrUploadReceipt", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentErrUploadReceipt; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5249,9 +6307,30 @@ func (msgs Messages) AgentUploadFailed(reason string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentUploadFailed(reason))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentUploadFailed; f != nil {
-			return f(reason)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentUploadFailed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentUploadFailed; f != nil {
+					return f(reason)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentUploadFailed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentUploadFailed; f != nil {
+					return f(reason)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5291,9 +6370,30 @@ func (msgs Messages) AgentMissAmbiguousMany(n int, name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentMissAmbiguousMany(n, name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentMissAmbiguousMany; f != nil {
-			return f(n, name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentMissAmbiguousMany", n, name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentMissAmbiguousMany; f != nil {
+					return f(n, name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentMissAmbiguousMany", n, name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentMissAmbiguousMany; f != nil {
+					return f(n, name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5313,9 +6413,30 @@ func (msgs Messages) SessionPickTitle(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionPickTitle(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionPickTitle; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionPickTitle", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionPickTitle; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionPickTitle", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionPickTitle; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5335,9 +6456,30 @@ func (msgs Messages) SessionPickBody(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SessionPickBody(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SessionPickBody; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "sessionPickBody", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SessionPickBody; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "sessionPickBody", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SessionPickBody; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5357,9 +6499,30 @@ func (msgs Messages) AgentMissAmbiguous(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentMissAmbiguous(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentMissAmbiguous; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentMissAmbiguous", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentMissAmbiguous; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentMissAmbiguous", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentMissAmbiguous; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5381,9 +6544,30 @@ func (msgs Messages) AgentMissNotStarted(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentMissNotStarted(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentMissNotStarted; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentMissNotStarted", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentMissNotStarted; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentMissNotStarted", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentMissNotStarted; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5410,9 +6594,30 @@ func (msgs Messages) AgentOutputLinesOmitted(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentOutputLinesOmitted(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentOutputLinesOmitted; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentOutputLinesOmitted", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentOutputLinesOmitted; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentOutputLinesOmitted", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentOutputLinesOmitted; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5471,9 +6676,30 @@ func (msgs Messages) AgentThoughtFor(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentThoughtFor(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentThoughtFor; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentThoughtFor", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentThoughtFor; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentThoughtFor", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentThoughtFor; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5518,9 +6744,30 @@ func (msgs Messages) AgentStepCommands(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepCommands(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentStepCommands; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentStepCommands", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentStepCommands; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentStepCommands", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentStepCommands; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5558,9 +6805,30 @@ func (msgs Messages) AgentStepEdits(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepEdits(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentStepEdits; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentStepEdits", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentStepEdits; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentStepEdits", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentStepEdits; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5598,9 +6866,30 @@ func (msgs Messages) AgentStepReads(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepReads(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentStepReads; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentStepReads", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentStepReads; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentStepReads", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentStepReads; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5638,9 +6927,30 @@ func (msgs Messages) AgentStepSearches(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepSearches(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentStepSearches; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentStepSearches", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentStepSearches; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentStepSearches", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentStepSearches; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5676,9 +6986,30 @@ func (msgs Messages) AgentStepWeb(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepWeb(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentStepWeb; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentStepWeb", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentStepWeb; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentStepWeb", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentStepWeb; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5716,9 +7047,30 @@ func (msgs Messages) AgentStepBackground(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepBackground(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentStepBackground; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentStepBackground", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentStepBackground; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentStepBackground", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentStepBackground; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5756,9 +7108,30 @@ func (msgs Messages) AgentStepMonitor(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepMonitor(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentStepMonitor; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentStepMonitor", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentStepMonitor; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentStepMonitor", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentStepMonitor; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5796,9 +7169,30 @@ func (msgs Messages) AgentStepSubagents(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepSubagents(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentStepSubagents; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentStepSubagents", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentStepSubagents; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentStepSubagents", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentStepSubagents; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5836,9 +7230,30 @@ func (msgs Messages) AgentStepHerdr(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepHerdr(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentStepHerdr; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentStepHerdr", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentStepHerdr; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentStepHerdr", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentStepHerdr; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5874,9 +7289,30 @@ func (msgs Messages) AgentStepBgRead(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepBgRead(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentStepBgRead; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentStepBgRead", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentStepBgRead; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentStepBgRead", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentStepBgRead; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5912,9 +7348,30 @@ func (msgs Messages) AgentStepBgStop(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepBgStop(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentStepBgStop; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentStepBgStop", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentStepBgStop; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentStepBgStop", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentStepBgStop; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -5952,9 +7409,30 @@ func (msgs Messages) AgentStepOther(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentStepOther(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentStepOther; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentStepOther", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentStepOther; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentStepOther", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentStepOther; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -6001,9 +7479,30 @@ func (msgs Messages) AgentContextTokens(tokens string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentContextTokens(tokens))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentContextTokens; f != nil {
-			return f(tokens)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentContextTokens", tokens); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentContextTokens; f != nil {
+					return f(tokens)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentContextTokens", tokens); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentContextTokens; f != nil {
+					return f(tokens)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -6025,9 +7524,30 @@ func (msgs Messages) AgentContextUsage(pct int, tokens string, window string) st
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentContextUsage(pct, tokens, window))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentContextUsage; f != nil {
-			return f(pct, tokens, window)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentContextUsage", pct, tokens, window); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentContextUsage; f != nil {
+					return f(pct, tokens, window)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentContextUsage", pct, tokens, window); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentContextUsage; f != nil {
+					return f(pct, tokens, window)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -6054,9 +7574,30 @@ func (msgs Messages) AgentPromptAsks(harness string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentPromptAsks(harness))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentPromptAsks; f != nil {
-			return f(harness)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentPromptAsks", harness); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentPromptAsks; f != nil {
+					return f(harness)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentPromptAsks", harness); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentPromptAsks; f != nil {
+					return f(harness)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -6119,9 +7660,30 @@ func (msgs Messages) AgentPromptLiveOptions(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentPromptLiveOptions(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentPromptLiveOptions; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentPromptLiveOptions", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentPromptLiveOptions; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentPromptLiveOptions", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentPromptLiveOptions; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -6264,9 +7826,30 @@ func (msgs Messages) AgentPromptSubmitN(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentPromptSubmitN(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentPromptSubmitN; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentPromptSubmitN", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentPromptSubmitN; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentPromptSubmitN", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentPromptSubmitN; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -6423,9 +8006,30 @@ func (msgs Messages) AgentPromptApproveTool(tool string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AgentPromptApproveTool(tool))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AgentPromptApproveTool; f != nil {
-			return f(tool)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "agentPromptApproveTool", tool); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AgentPromptApproveTool; f != nil {
+					return f(tool)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "agentPromptApproveTool", tool); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AgentPromptApproveTool; f != nil {
+					return f(tool)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -6759,7 +8363,7 @@ func SettingsNotifyHint(cx *core.Scope) string { return textFor(cx, textSettings
 // SettingsNotifyHint is the package's SettingsNotifyHint in the language of msgs.
 func (msgs Messages) SettingsNotifyHint() string { return msgs.text(textSettingsNotifyHint) }
 
-// SettingsNotifyBackgroundNote says "App 在后台被系统暂停时收不到通知"
+// SettingsNotifyBackgroundNote says "在后台时通知可能晚 15 分钟以上"
 // in the language the app shows under cx.
 func SettingsNotifyBackgroundNote(cx *core.Scope) string {
 	return textFor(cx, textSettingsNotifyBackgroundNote)
@@ -6850,9 +8454,30 @@ func (msgs Messages) SettingsSnippetCount(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsSnippetCount(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsSnippetCount; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsSnippetCount", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsSnippetCount; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsSnippetCount", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsSnippetCount; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -6970,9 +8595,30 @@ func (msgs Messages) SettingsTrustedHostsSummary(n int, names string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsTrustedHostsSummary(n, names))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsTrustedHostsSummary; f != nil {
-			return f(n, names)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsTrustedHostsSummary", n, names); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsTrustedHostsSummary; f != nil {
+					return f(n, names)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsTrustedHostsSummary", n, names); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsTrustedHostsSummary; f != nil {
+					return f(n, names)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -7053,9 +8699,30 @@ func (msgs Messages) SettingsFooter(version string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsFooter(version))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsFooter; f != nil {
-			return f(version)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsFooter", version); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsFooter; f != nil {
+					return f(version)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsFooter", version); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsFooter; f != nil {
+					return f(version)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -7077,9 +8744,30 @@ func (msgs Messages) SettingsUpdateDownloadingPercent(percent string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateDownloadingPercent(percent))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsUpdateDownloadingPercent; f != nil {
-			return f(percent)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsUpdateDownloadingPercent", percent); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsUpdateDownloadingPercent; f != nil {
+					return f(percent)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsUpdateDownloadingPercent", percent); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsUpdateDownloadingPercent; f != nil {
+					return f(percent)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -7123,9 +8811,30 @@ func (msgs Messages) SettingsUpdateAvailable(version string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateAvailable(version))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsUpdateAvailable; f != nil {
-			return f(version)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsUpdateAvailable", version); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsUpdateAvailable; f != nil {
+					return f(version)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsUpdateAvailable", version); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsUpdateAvailable; f != nil {
+					return f(version)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -7147,9 +8856,30 @@ func (msgs Messages) SettingsUpdateCheck(version string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateCheck(version))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsUpdateCheck; f != nil {
-			return f(version)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsUpdateCheck", version); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsUpdateCheck; f != nil {
+					return f(version)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsUpdateCheck", version); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsUpdateCheck; f != nil {
+					return f(version)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -7251,9 +8981,30 @@ func (msgs Messages) SettingsTokensAll(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsTokensAll(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsTokensAll; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsTokensAll", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsTokensAll; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsTokensAll", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsTokensAll; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -7282,9 +9033,30 @@ func (msgs Messages) SettingsLivePreview(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsLivePreview(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsLivePreview; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsLivePreview", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsLivePreview; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsLivePreview", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsLivePreview; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -7317,9 +9089,30 @@ func (msgs Messages) SettingsThemePreviewReply(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsThemePreviewReply(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsThemePreviewReply; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsThemePreviewReply", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsThemePreviewReply; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsThemePreviewReply", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsThemePreviewReply; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -7530,9 +9323,30 @@ func (msgs Messages) SettingsKeyRegenerateFailed(error_ string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsKeyRegenerateFailed(error_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsKeyRegenerateFailed; f != nil {
-			return f(error_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsKeyRegenerateFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsKeyRegenerateFailed; f != nil {
+					return f(error_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsKeyRegenerateFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsKeyRegenerateFailed; f != nil {
+					return f(error_)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -7700,9 +9514,30 @@ func (msgs Messages) SettingsSnippetBadKeys(error_ string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsSnippetBadKeys(error_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsSnippetBadKeys; f != nil {
-			return f(error_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsSnippetBadKeys", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsSnippetBadKeys; f != nil {
+					return f(error_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsSnippetBadKeys", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsSnippetBadKeys; f != nil {
+					return f(error_)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -7733,9 +9568,30 @@ func (msgs Messages) SettingsHostSeenDay(month int, day int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsHostSeenDay(month, day))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsHostSeenDay; f != nil {
-			return f(month, day)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsHostSeenDay", month, day); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsHostSeenDay; f != nil {
+					return f(month, day)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsHostSeenDay", month, day); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsHostSeenDay; f != nil {
+					return f(month, day)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -7795,9 +9651,30 @@ func (msgs Messages) SettingsHostSeenDayYear(year string, month int, day int) st
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsHostSeenDayYear(year, month, day))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsHostSeenDayYear; f != nil {
-			return f(year, month, day)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsHostSeenDayYear", year, month, day); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsHostSeenDayYear; f != nil {
+					return f(year, month, day)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsHostSeenDayYear", year, month, day); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsHostSeenDayYear; f != nil {
+					return f(year, month, day)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -7857,9 +9734,30 @@ func (msgs Messages) SettingsHostFirstSeen(day string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsHostFirstSeen(day))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsHostFirstSeen; f != nil {
-			return f(day)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsHostFirstSeen", day); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsHostFirstSeen; f != nil {
+					return f(day)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsHostFirstSeen", day); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsHostFirstSeen; f != nil {
+					return f(day)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -7927,9 +9825,30 @@ func (msgs Messages) SettingsHostRevoked(host string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsHostRevoked(host))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsHostRevoked; f != nil {
-			return f(host)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsHostRevoked", host); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsHostRevoked; f != nil {
+					return f(host)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsHostRevoked", host); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsHostRevoked; f != nil {
+					return f(host)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -7965,9 +9884,30 @@ func (msgs Messages) SettingsUpdateParseFailed(error_ string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateParseFailed(error_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsUpdateParseFailed; f != nil {
-			return f(error_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsUpdateParseFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsUpdateParseFailed; f != nil {
+					return f(error_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsUpdateParseFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsUpdateParseFailed; f != nil {
+					return f(error_)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -8021,9 +9961,30 @@ func (msgs Messages) SettingsUpdateCheckFailed(error_ string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateCheckFailed(error_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsUpdateCheckFailed; f != nil {
-			return f(error_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsUpdateCheckFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsUpdateCheckFailed; f != nil {
+					return f(error_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsUpdateCheckFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsUpdateCheckFailed; f != nil {
+					return f(error_)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -8056,9 +10017,30 @@ func (msgs Messages) SettingsUpdateCheckHTTP(status int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateCheckHTTP(status))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsUpdateCheckHTTP; f != nil {
-			return f(status)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsUpdateCheckHTTP", status); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsUpdateCheckHTTP; f != nil {
+					return f(status)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsUpdateCheckHTTP", status); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsUpdateCheckHTTP; f != nil {
+					return f(status)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -8091,9 +10073,30 @@ func (msgs Messages) SettingsUpdateLatest(version string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateLatest(version))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsUpdateLatest; f != nil {
-			return f(version)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsUpdateLatest", version); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsUpdateLatest; f != nil {
+					return f(version)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsUpdateLatest", version); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsUpdateLatest; f != nil {
+					return f(version)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -8126,9 +10129,30 @@ func (msgs Messages) SettingsUpdateFoundMessage(version string, current string) 
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateFoundMessage(version, current))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsUpdateFoundMessage; f != nil {
-			return f(version, current)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsUpdateFoundMessage", version, current); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsUpdateFoundMessage; f != nil {
+					return f(version, current)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsUpdateFoundMessage", version, current); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsUpdateFoundMessage; f != nil {
+					return f(version, current)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -8164,9 +10188,30 @@ func (msgs Messages) SettingsUpdateDownloadingVersion(version string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateDownloadingVersion(version))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsUpdateDownloadingVersion; f != nil {
-			return f(version)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsUpdateDownloadingVersion", version); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsUpdateDownloadingVersion; f != nil {
+					return f(version)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsUpdateDownloadingVersion", version); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsUpdateDownloadingVersion; f != nil {
+					return f(version)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -8199,9 +10244,30 @@ func (msgs Messages) SettingsUpdateFailedMessage(error_ string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateFailedMessage(error_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsUpdateFailedMessage; f != nil {
-			return f(error_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsUpdateFailedMessage", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsUpdateFailedMessage; f != nil {
+					return f(error_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsUpdateFailedMessage", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsUpdateFailedMessage; f != nil {
+					return f(error_)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -8266,9 +10332,30 @@ func (msgs Messages) SettingsUpdateDownloadFailed(error_ string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateDownloadFailed(error_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsUpdateDownloadFailed; f != nil {
-			return f(error_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsUpdateDownloadFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsUpdateDownloadFailed; f != nil {
+					return f(error_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsUpdateDownloadFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsUpdateDownloadFailed; f != nil {
+					return f(error_)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -8290,9 +10377,30 @@ func (msgs Messages) SettingsUpdateDownloadHTTP(status int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateDownloadHTTP(status))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsUpdateDownloadHTTP; f != nil {
-			return f(status)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsUpdateDownloadHTTP", status); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsUpdateDownloadHTTP; f != nil {
+					return f(status)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsUpdateDownloadHTTP", status); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsUpdateDownloadHTTP; f != nil {
+					return f(status)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -8314,9 +10422,30 @@ func (msgs Messages) SettingsUpdateDownloadInterrupted(error_ string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateDownloadInterrupted(error_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsUpdateDownloadInterrupted; f != nil {
-			return f(error_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsUpdateDownloadInterrupted", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsUpdateDownloadInterrupted; f != nil {
+					return f(error_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsUpdateDownloadInterrupted", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsUpdateDownloadInterrupted; f != nil {
+					return f(error_)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -8340,9 +10469,30 @@ func (msgs Messages) SettingsUpdateSizeMismatch(got string, want string) string 
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SettingsUpdateSizeMismatch(got, want))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SettingsUpdateSizeMismatch; f != nil {
-			return f(got, want)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "settingsUpdateSizeMismatch", got, want); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SettingsUpdateSizeMismatch; f != nil {
+					return f(got, want)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "settingsUpdateSizeMismatch", got, want); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SettingsUpdateSizeMismatch; f != nil {
+					return f(got, want)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -8866,9 +11016,30 @@ func (msgs Messages) HomeInstLatencySessions(ms int, n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInstLatencySessions(ms, n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeInstLatencySessions; f != nil {
-			return f(ms, n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeInstLatencySessions", ms, n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeInstLatencySessions; f != nil {
+					return f(ms, n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeInstLatencySessions", ms, n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeInstLatencySessions; f != nil {
+					return f(ms, n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -8907,9 +11078,30 @@ func (msgs Messages) HomeInstOnlineSessions(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInstOnlineSessions(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeInstOnlineSessions; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeInstOnlineSessions", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeInstOnlineSessions; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeInstOnlineSessions", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeInstOnlineSessions; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -8966,9 +11158,30 @@ func (msgs Messages) HomeInstFederation(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInstFederation(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeInstFederation; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeInstFederation", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeInstFederation; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeInstFederation", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeInstFederation; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9018,9 +11231,30 @@ func (msgs Messages) HomeInstDeleteTitle(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInstDeleteTitle(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeInstDeleteTitle; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeInstDeleteTitle", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeInstDeleteTitle; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeInstDeleteTitle", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeInstDeleteTitle; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9047,9 +11281,30 @@ func (msgs Messages) HomeInstPausedSub(where string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInstPausedSub(where))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeInstPausedSub; f != nil {
-			return f(where)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeInstPausedSub", where); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeInstPausedSub; f != nil {
+					return f(where)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeInstPausedSub", where); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeInstPausedSub; f != nil {
+					return f(where)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9090,9 +11345,30 @@ func (msgs Messages) HomeFormFailed(reason string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFormFailed(reason))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeFormFailed; f != nil {
-			return f(reason)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeFormFailed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeFormFailed; f != nil {
+					return f(reason)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeFormFailed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeFormFailed; f != nil {
+					return f(reason)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9114,9 +11390,30 @@ func (msgs Messages) HomeFormSuccess(ms int, name string, version string) string
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFormSuccess(ms, name, version))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeFormSuccess; f != nil {
-			return f(ms, name, version)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeFormSuccess", ms, name, version); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeFormSuccess; f != nil {
+					return f(ms, name, version)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeFormSuccess", ms, name, version); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeFormSuccess; f != nil {
+					return f(ms, name, version)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9138,9 +11435,30 @@ func (msgs Messages) HomeFormHostKeyNew(fp string, file string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFormHostKeyNew(fp, file))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeFormHostKeyNew; f != nil {
-			return f(fp, file)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeFormHostKeyNew", fp, file); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeFormHostKeyNew; f != nil {
+					return f(fp, file)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeFormHostKeyNew", fp, file); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeFormHostKeyNew; f != nil {
+					return f(fp, file)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9160,9 +11478,30 @@ func (msgs Messages) HomeFormHostKeyKnown(fp string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFormHostKeyKnown(fp))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeFormHostKeyKnown; f != nil {
-			return f(fp)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeFormHostKeyKnown", fp); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeFormHostKeyKnown; f != nil {
+					return f(fp)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeFormHostKeyKnown", fp); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeFormHostKeyKnown; f != nil {
+					return f(fp)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9182,9 +11521,30 @@ func (msgs Messages) HomeFormAuthorizing(via string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFormAuthorizing(via))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeFormAuthorizing; f != nil {
-			return f(via)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeFormAuthorizing", via); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeFormAuthorizing; f != nil {
+					return f(via)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeFormAuthorizing", via); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeFormAuthorizing; f != nil {
+					return f(via)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9319,9 +11679,30 @@ func (msgs Messages) HomeFormAuthorizeOn(machine string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFormAuthorizeOn(machine))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeFormAuthorizeOn; f != nil {
-			return f(machine)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeFormAuthorizeOn", machine); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeFormAuthorizeOn; f != nil {
+					return f(machine)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeFormAuthorizeOn", machine); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeFormAuthorizeOn; f != nil {
+					return f(machine)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9350,9 +11731,30 @@ func (msgs Messages) HomeFormAuthorizeBody(machine string, via string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFormAuthorizeBody(machine, via))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeFormAuthorizeBody; f != nil {
-			return f(machine, via)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeFormAuthorizeBody", machine, via); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeFormAuthorizeBody; f != nil {
+					return f(machine, via)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeFormAuthorizeBody", machine, via); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeFormAuthorizeBody; f != nil {
+					return f(machine, via)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9400,9 +11802,30 @@ func (msgs Messages) HomeFormSavedToast(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFormSavedToast(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeFormSavedToast; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeFormSavedToast", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeFormSavedToast; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeFormSavedToast", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeFormSavedToast; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9424,9 +11847,30 @@ func (msgs Messages) HomeSuggestTitle(via string, machine string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeSuggestTitle(via, machine))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeSuggestTitle; f != nil {
-			return f(via, machine)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeSuggestTitle", via, machine); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeSuggestTitle; f != nil {
+					return f(via, machine)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeSuggestTitle", via, machine); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeSuggestTitle; f != nil {
+					return f(via, machine)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9446,9 +11890,30 @@ func (msgs Messages) HomeSuggestLooking(via string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeSuggestLooking(via))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeSuggestLooking; f != nil {
-			return f(via)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeSuggestLooking", via); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeSuggestLooking; f != nil {
+					return f(via)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeSuggestLooking", via); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeSuggestLooking; f != nil {
+					return f(via)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9484,9 +11949,30 @@ func (msgs Messages) HomeSubTerminalsActive(n int, active int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeSubTerminalsActive(n, active))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeSubTerminalsActive; f != nil {
-			return f(n, active)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeSubTerminalsActive", n, active); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeSubTerminalsActive; f != nil {
+					return f(n, active)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeSubTerminalsActive", n, active); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeSubTerminalsActive; f != nil {
+					return f(n, active)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9536,9 +12022,30 @@ func (msgs Messages) HomeSubTerminals(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeSubTerminals(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeSubTerminals; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeSubTerminals", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeSubTerminals; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeSubTerminals", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeSubTerminals; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9573,9 +12080,30 @@ func (msgs Messages) HomeSubTerminalsWaiting(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeSubTerminalsWaiting(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeSubTerminalsWaiting; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeSubTerminalsWaiting", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeSubTerminalsWaiting; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeSubTerminalsWaiting", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeSubTerminalsWaiting; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9626,9 +12154,30 @@ func (msgs Messages) HomeFilterAll(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFilterAll(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeFilterAll; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeFilterAll", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeFilterAll; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeFilterAll", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeFilterAll; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9648,9 +12197,30 @@ func (msgs Messages) HomeSortPill(mode string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeSortPill(mode))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeSortPill; f != nil {
-			return f(mode)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeSortPill", mode); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeSortPill; f != nil {
+					return f(mode)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeSortPill", mode); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeSortPill; f != nil {
+					return f(mode)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9686,9 +12256,30 @@ func (msgs Messages) HomeInstProblem(name string, problem string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInstProblem(name, problem))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeInstProblem; f != nil {
-			return f(name, problem)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeInstProblem", name, problem); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeInstProblem; f != nil {
+					return f(name, problem)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeInstProblem", name, problem); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeInstProblem; f != nil {
+					return f(name, problem)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9715,9 +12306,30 @@ func (msgs Messages) HomeNeedsYou(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeNeedsYou(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeNeedsYou; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeNeedsYou", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeNeedsYou; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeNeedsYou", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeNeedsYou; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9772,9 +12384,30 @@ func (msgs Messages) HomeActiveSessions(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeActiveSessions(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeActiveSessions; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeActiveSessions", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeActiveSessions; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeActiveSessions", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeActiveSessions; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9794,9 +12427,30 @@ func (msgs Messages) HomeRunning(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeRunning(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeRunning; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeRunning", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeRunning; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeRunning", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeRunning; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9816,9 +12470,30 @@ func (msgs Messages) HomeReadyIdle(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeReadyIdle(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeReadyIdle; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeReadyIdle", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeReadyIdle; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeReadyIdle", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeReadyIdle; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9852,9 +12527,30 @@ func (msgs Messages) HomeFinishedSessions(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeFinishedSessions(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeFinishedSessions; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeFinishedSessions", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeFinishedSessions; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeFinishedSessions", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeFinishedSessions; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -9937,9 +12633,30 @@ func (msgs Messages) HomeInboxTitleCount(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInboxTitleCount(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeInboxTitleCount; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeInboxTitleCount", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeInboxTitleCount; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeInboxTitleCount", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeInboxTitleCount; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10012,9 +12729,30 @@ func (msgs Messages) HomeInboxCompleted(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeInboxCompleted(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeInboxCompleted; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeInboxCompleted", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeInboxCompleted; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeInboxCompleted", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeInboxCompleted; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10415,9 +13153,30 @@ func (msgs Messages) HomePickMenuReadFailed(reason string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomePickMenuReadFailed(reason))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomePickMenuReadFailed; f != nil {
-			return f(reason)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homePickMenuReadFailed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomePickMenuReadFailed; f != nil {
+					return f(reason)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homePickMenuReadFailed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomePickMenuReadFailed; f != nil {
+					return f(reason)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10439,9 +13198,30 @@ func (msgs Messages) HomeModelSubmitted(value string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeModelSubmitted(value))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeModelSubmitted; f != nil {
-			return f(value)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeModelSubmitted", value); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeModelSubmitted; f != nil {
+					return f(value)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeModelSubmitted", value); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeModelSubmitted; f != nil {
+					return f(value)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10463,9 +13243,30 @@ func (msgs Messages) HomeEffortSubmitted(value string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeEffortSubmitted(value))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeEffortSubmitted; f != nil {
-			return f(value)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeEffortSubmitted", value); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeEffortSubmitted; f != nil {
+					return f(value)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeEffortSubmitted", value); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeEffortSubmitted; f != nil {
+					return f(value)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10487,9 +13288,30 @@ func (msgs Messages) HomeModelSwitchedToast(value string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeModelSwitchedToast(value))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeModelSwitchedToast; f != nil {
-			return f(value)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeModelSwitchedToast", value); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeModelSwitchedToast; f != nil {
+					return f(value)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeModelSwitchedToast", value); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeModelSwitchedToast; f != nil {
+					return f(value)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10511,9 +13333,30 @@ func (msgs Messages) HomeEffortSwitchedToast(value string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeEffortSwitchedToast(value))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeEffortSwitchedToast; f != nil {
-			return f(value)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeEffortSwitchedToast", value); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeEffortSwitchedToast; f != nil {
+					return f(value)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeEffortSwitchedToast", value); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeEffortSwitchedToast; f != nil {
+					return f(value)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10535,9 +13378,30 @@ func (msgs Messages) HomeModelSwitchedAnnounce(value string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeModelSwitchedAnnounce(value))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeModelSwitchedAnnounce; f != nil {
-			return f(value)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeModelSwitchedAnnounce", value); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeModelSwitchedAnnounce; f != nil {
+					return f(value)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeModelSwitchedAnnounce", value); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeModelSwitchedAnnounce; f != nil {
+					return f(value)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10559,9 +13423,30 @@ func (msgs Messages) HomeEffortSwitchedAnnounce(value string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeEffortSwitchedAnnounce(value))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeEffortSwitchedAnnounce; f != nil {
-			return f(value)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeEffortSwitchedAnnounce", value); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeEffortSwitchedAnnounce; f != nil {
+					return f(value)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeEffortSwitchedAnnounce", value); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeEffortSwitchedAnnounce; f != nil {
+					return f(value)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10590,9 +13475,30 @@ func (msgs Messages) HomePickSwitchFailed(reason string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomePickSwitchFailed(reason))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomePickSwitchFailed; f != nil {
-			return f(reason)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homePickSwitchFailed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomePickSwitchFailed; f != nil {
+					return f(reason)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homePickSwitchFailed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomePickSwitchFailed; f != nil {
+					return f(reason)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10633,9 +13539,30 @@ func (msgs Messages) HomePickPending(label string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomePickPending(label))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomePickPending; f != nil {
-			return f(label)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homePickPending", label); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomePickPending; f != nil {
+					return f(label)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homePickPending", label); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomePickPending; f != nil {
+					return f(label)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10655,9 +13582,30 @@ func (msgs Messages) HomePickCurrent(label string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomePickCurrent(label))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomePickCurrent; f != nil {
-			return f(label)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homePickCurrent", label); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomePickCurrent; f != nil {
+					return f(label)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homePickCurrent", label); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomePickCurrent; f != nil {
+					return f(label)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10714,9 +13662,30 @@ func (msgs Messages) HomePickApplyLabel(label string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomePickApplyLabel(label))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomePickApplyLabel; f != nil {
-			return f(label)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homePickApplyLabel", label); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomePickApplyLabel; f != nil {
+					return f(label)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homePickApplyLabel", label); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomePickApplyLabel; f != nil {
+					return f(label)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10770,9 +13739,30 @@ func (msgs Messages) HomeDiscoverFailed(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeDiscoverFailed(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeDiscoverFailed; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeDiscoverFailed", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeDiscoverFailed; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeDiscoverFailed", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeDiscoverFailed; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10792,9 +13782,30 @@ func (msgs Messages) HomeDiscoverNoAddr(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeDiscoverNoAddr(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeDiscoverNoAddr; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeDiscoverNoAddr", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeDiscoverNoAddr; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeDiscoverNoAddr", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeDiscoverNoAddr; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10830,9 +13841,30 @@ func (msgs Messages) HomeAuthorizeFailed(machine string, reason string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeAuthorizeFailed(machine, reason))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeAuthorizeFailed; f != nil {
-			return f(machine, reason)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeAuthorizeFailed", machine, reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeAuthorizeFailed; f != nil {
+					return f(machine, reason)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeAuthorizeFailed", machine, reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeAuthorizeFailed; f != nil {
+					return f(machine, reason)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10854,9 +13886,30 @@ func (msgs Messages) HomeHostKeyChanged(host string, expected string, got string
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeHostKeyChanged(host, expected, got))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeHostKeyChanged; f != nil {
-			return f(host, expected, got)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeHostKeyChanged", host, expected, got); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeHostKeyChanged; f != nil {
+					return f(host, expected, got)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeHostKeyChanged", host, expected, got); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeHostKeyChanged; f != nil {
+					return f(host, expected, got)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10885,9 +13938,30 @@ func (msgs Messages) HomeHostKeyAskTitle(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeHostKeyAskTitle(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeHostKeyAskTitle; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeHostKeyAskTitle", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeHostKeyAskTitle; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeHostKeyAskTitle", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeHostKeyAskTitle; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10909,9 +13983,30 @@ func (msgs Messages) HomeHostKeyAskMessage(fp string, file string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeHostKeyAskMessage(fp, file))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeHostKeyAskMessage; f != nil {
-			return f(fp, file)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeHostKeyAskMessage", fp, file); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeHostKeyAskMessage; f != nil {
+					return f(fp, file)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeHostKeyAskMessage", fp, file); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeHostKeyAskMessage; f != nil {
+					return f(fp, file)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10959,9 +14054,30 @@ func (msgs Messages) HomeRelayFailover(via string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeRelayFailover(via))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeRelayFailover; f != nil {
-			return f(via)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeRelayFailover", via); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeRelayFailover; f != nil {
+					return f(via)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeRelayFailover", via); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeRelayFailover; f != nil {
+					return f(via)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -10988,9 +14104,30 @@ func (msgs Messages) HomeDiagConnecting(addr string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeDiagConnecting(addr))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeDiagConnecting; f != nil {
-			return f(addr)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeDiagConnecting", addr); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeDiagConnecting; f != nil {
+					return f(addr)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeDiagConnecting", addr); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeDiagConnecting; f != nil {
+					return f(addr)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11010,9 +14147,30 @@ func (msgs Messages) HomeDiagNotFound(addr string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeDiagNotFound(addr))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeDiagNotFound; f != nil {
-			return f(addr)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeDiagNotFound", addr); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeDiagNotFound; f != nil {
+					return f(addr)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeDiagNotFound", addr); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeDiagNotFound; f != nil {
+					return f(addr)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11041,9 +14199,30 @@ func (msgs Messages) HomeDiagAttachFailed(reason string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeDiagAttachFailed(reason))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeDiagAttachFailed; f != nil {
-			return f(reason)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeDiagAttachFailed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeDiagAttachFailed; f != nil {
+					return f(reason)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeDiagAttachFailed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeDiagAttachFailed; f != nil {
+					return f(reason)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11065,9 +14244,30 @@ func (msgs Messages) HomeDiagSnapshotFailed(reason string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.HomeDiagSnapshotFailed(reason))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].HomeDiagSnapshotFailed; f != nil {
-			return f(reason)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "homeDiagSnapshotFailed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].HomeDiagSnapshotFailed; f != nil {
+					return f(reason)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "homeDiagSnapshotFailed", reason); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].HomeDiagSnapshotFailed; f != nil {
+					return f(reason)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11150,9 +14350,30 @@ func (msgs Messages) AppRouteVia(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppRouteVia(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppRouteVia; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appRouteVia", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppRouteVia; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appRouteVia", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppRouteVia; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11188,9 +14409,30 @@ func (msgs Messages) AppSyncConnectingOne(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppSyncConnectingOne(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppSyncConnectingOne; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appSyncConnectingOne", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppSyncConnectingOne; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appSyncConnectingOne", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppSyncConnectingOne; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11210,9 +14452,30 @@ func (msgs Messages) AppSyncConnectingMany(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppSyncConnectingMany(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppSyncConnectingMany; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appSyncConnectingMany", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppSyncConnectingMany; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appSyncConnectingMany", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppSyncConnectingMany; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11317,9 +14580,30 @@ func (msgs Messages) AppChoiceSelected(label string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppChoiceSelected(label))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppChoiceSelected; f != nil {
-			return f(label)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appChoiceSelected", label); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppChoiceSelected; f != nil {
+					return f(label)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appChoiceSelected", label); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppChoiceSelected; f != nil {
+					return f(label)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11388,9 +14672,30 @@ func (msgs Messages) AppUploading(name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppUploading(name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppUploading; f != nil {
-			return f(name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appUploading", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppUploading; f != nil {
+					return f(name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appUploading", name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppUploading; f != nil {
+					return f(name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11410,9 +14715,30 @@ func (msgs Messages) AppUploaded(path string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppUploaded(path))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppUploaded; f != nil {
-			return f(path)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appUploaded", path); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppUploaded; f != nil {
+					return f(path)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appUploaded", path); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppUploaded; f != nil {
+					return f(path)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11488,9 +14814,30 @@ func (msgs Messages) AppErrHcExited(detail string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppErrHcExited(detail))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppErrHcExited; f != nil {
-			return f(detail)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appErrHcExited", detail); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppErrHcExited; f != nil {
+					return f(detail)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appErrHcExited", detail); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppErrHcExited; f != nil {
+					return f(detail)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11517,9 +14864,30 @@ func (msgs Messages) AppErrFallback(msg string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppErrFallback(msg))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppErrFallback; f != nil {
-			return f(msg)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appErrFallback", msg); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppErrFallback; f != nil {
+					return f(msg)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appErrFallback", msg); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppErrFallback; f != nil {
+					return f(msg)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11644,9 +15012,30 @@ func (msgs Messages) AppCollapseAll(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppCollapseAll(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppCollapseAll; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appCollapseAll", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppCollapseAll; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appCollapseAll", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppCollapseAll; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11684,9 +15073,30 @@ func (msgs Messages) AppExpandAll(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppExpandAll(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppExpandAll; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appExpandAll", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppExpandAll; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appExpandAll", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppExpandAll; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11847,9 +15257,30 @@ func (msgs Messages) AppMuxNotFound(kind string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxNotFound(kind))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppMuxNotFound; f != nil {
-			return f(kind)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appMuxNotFound", kind); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppMuxNotFound; f != nil {
+					return f(kind)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appMuxNotFound", kind); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppMuxNotFound; f != nil {
+					return f(kind)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11871,9 +15302,30 @@ func (msgs Messages) AppMuxListFailed(kind string, code string, detail string) s
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxListFailed(kind, code, detail))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppMuxListFailed; f != nil {
-			return f(kind, code, detail)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appMuxListFailed", kind, code, detail); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppMuxListFailed; f != nil {
+					return f(kind, code, detail)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appMuxListFailed", kind, code, detail); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppMuxListFailed; f != nil {
+					return f(kind, code, detail)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11923,9 +15375,30 @@ func (msgs Messages) AppMuxTerminalPrefix(addr string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxTerminalPrefix(addr))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppMuxTerminalPrefix; f != nil {
-			return f(addr)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appMuxTerminalPrefix", addr); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppMuxTerminalPrefix; f != nil {
+					return f(addr)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appMuxTerminalPrefix", addr); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppMuxTerminalPrefix; f != nil {
+					return f(addr)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -11947,9 +15420,30 @@ func (msgs Messages) AppMuxNotListed(kind string, name string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxNotListed(kind, name))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppMuxNotListed; f != nil {
-			return f(kind, name)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appMuxNotListed", kind, name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppMuxNotListed; f != nil {
+					return f(kind, name)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appMuxNotListed", kind, name); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppMuxNotListed; f != nil {
+					return f(kind, name)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -12060,9 +15554,30 @@ func (msgs Messages) AppMuxTab(n string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxTab(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppMuxTab; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appMuxTab", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppMuxTab; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appMuxTab", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppMuxTab; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -12096,9 +15611,30 @@ func (msgs Messages) AppMuxSessionCount(n int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxSessionCount(n))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppMuxSessionCount; f != nil {
-			return f(n)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appMuxSessionCount", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppMuxSessionCount; f != nil {
+					return f(n)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appMuxSessionCount", n); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppMuxSessionCount; f != nil {
+					return f(n)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -12140,9 +15676,30 @@ func (msgs Messages) AppMuxPickerTitle(host string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxPickerTitle(host))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppMuxPickerTitle; f != nil {
-			return f(host)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appMuxPickerTitle", host); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppMuxPickerTitle; f != nil {
+					return f(host)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appMuxPickerTitle", host); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppMuxPickerTitle; f != nil {
+					return f(host)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -12217,9 +15774,30 @@ func (msgs Messages) AppMuxControlsTitle(kind string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppMuxControlsTitle(kind))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppMuxControlsTitle; f != nil {
-			return f(kind)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appMuxControlsTitle", kind); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppMuxControlsTitle; f != nil {
+					return f(kind)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appMuxControlsTitle", kind); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppMuxControlsTitle; f != nil {
+					return f(kind)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -12332,9 +15910,30 @@ func (msgs Messages) AppRpcGeneric(method string, code string, err string) strin
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppRpcGeneric(method, code, err))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppRpcGeneric; f != nil {
-			return f(method, code, err)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appRpcGeneric", method, code, err); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppRpcGeneric; f != nil {
+					return f(method, code, err)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appRpcGeneric", method, code, err); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppRpcGeneric; f != nil {
+					return f(method, code, err)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":
@@ -12389,9 +15988,30 @@ func (msgs Messages) AppKeyUnreadable(err string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.AppKeyUnreadable(err))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].AppKeyUnreadable; f != nil {
-			return f(err)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "appKeyUnreadable", err); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].AppKeyUnreadable; f != nil {
+					return f(err)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "appKeyUnreadable", err); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].AppKeyUnreadable; f != nil {
+					return f(err)
+				}
+			}
 		}
 		switch lang {
 		case "", "zh-Hans":

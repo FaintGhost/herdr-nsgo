@@ -423,7 +423,7 @@ settingsObserveDefaultHint: "只看不改，桌面上的终端排版不会被打
 settingsNotifications: "通知"
 settingsNotify: "Agent 需要你时通知"
 settingsNotifyHint: "请求权限、出错或任务完成时"
-settingsNotifyBackgroundNote: "App 在后台被系统暂停时收不到通知"
+settingsNotifyBackgroundNote: "在后台时通知可能晚 15 分钟以上"
 settingsKeepAlive: "后台保持连接"
 settingsKeepAliveHint: "常驻一条通知，更耗电"
 settingsKeepAliveTimedOut: "今天的后台时长已用完"

@@ -10,6 +10,10 @@ updates:
   channel: direct
   automatic: true
 
+# Background checks for sessions that start waiting while the app is closed (background_alerts.go).
+background:
+  refresh: true
+
 # The app's first frame repeats this screen and plays its exit (launch.go): keep them in step.
 launch_screen:
   background: "#F5F5F7"

@@ -206,32 +206,35 @@ type App struct {
 	keepAliveOn          *core.Signal[bool]
 	keepAliveProblem     *core.Signal[keepAliveProblem]
 	keepAlive            keepAlive
-	autoUpdate           *core.Signal[bool]
-	lastUpdateCheck      int64
-	notifPerm            *core.Signal[core.NotificationPermission]
-	defaultSendMode      *core.Signal[chatSubmitMode]
-	sessionSort          *core.Signal[SessionSortMode]
-	manualSessionOrder   *core.Signal[[]string]
-	snippets             *core.Signal[[]Snippet]
-	tofuRecords          *core.Signal[[]hc.TOFURecord]
-	pausedHosts          *core.Signal[[]hc.Host]                             // machines turned off for now (Host.Enabled false)
-	routeViews           *core.Signal[map[string][]RouteView]                // each machine's routes by CoreID, refreshed every probe
-	discover             func(via string, m hc.MachineView) (hc.Host, error) // tests stand in for the relay lookup
-	testConn             func(hc.Host) (hc.HelloResult, int64, error)        // tests stand in for TestConnection's dial
-	relayExec            func(via string, p hc.ExecParams) (hc.ExecResult, error)
-	localPubKey          *core.Signal[string]
-	localKeyTrouble      *core.Signal[string] // localKeyUnreadable and its kin, "" when the key is fine
-	toastMsg             *core.Signal[string]
-	toast                *core.Signal[toastNotice]
-	textPick             *core.Signal[textPick] // what a long press opened for selecting (text_pick.go)
-	resuming             *core.Signal[bool]
-	showingHomeCache     *core.Signal[bool]
-	sessionModels        *core.Signal[map[TermKey]string]
-	sessionEfforts       *core.Signal[map[TermKey]string]
-	catalogRev           *core.Signal[uint64]
-	promptRev            *core.Signal[uint64]
-	completedReports     *core.Signal[map[TermKey]bool]
-	ackDone              *core.Signal[map[string]string]
+	// inFront is whether the views are in front (UI thread): with the keep-alive service, whether
+	// the live connections raise alerts or background checks do (background_alerts.go).
+	inFront            bool
+	autoUpdate         *core.Signal[bool]
+	lastUpdateCheck    int64
+	notifPerm          *core.Signal[core.NotificationPermission]
+	defaultSendMode    *core.Signal[chatSubmitMode]
+	sessionSort        *core.Signal[SessionSortMode]
+	manualSessionOrder *core.Signal[[]string]
+	snippets           *core.Signal[[]Snippet]
+	tofuRecords        *core.Signal[[]hc.TOFURecord]
+	pausedHosts        *core.Signal[[]hc.Host]                             // machines turned off for now (Host.Enabled false)
+	routeViews         *core.Signal[map[string][]RouteView]                // each machine's routes by CoreID, refreshed every probe
+	discover           func(via string, m hc.MachineView) (hc.Host, error) // tests stand in for the relay lookup
+	testConn           func(hc.Host) (hc.HelloResult, int64, error)        // tests stand in for TestConnection's dial
+	relayExec          func(via string, p hc.ExecParams) (hc.ExecResult, error)
+	localPubKey        *core.Signal[string]
+	localKeyTrouble    *core.Signal[string] // localKeyUnreadable and its kin, "" when the key is fine
+	toastMsg           *core.Signal[string]
+	toast              *core.Signal[toastNotice]
+	textPick           *core.Signal[textPick] // what a long press opened for selecting (text_pick.go)
+	resuming           *core.Signal[bool]
+	showingHomeCache   *core.Signal[bool]
+	sessionModels      *core.Signal[map[TermKey]string]
+	sessionEfforts     *core.Signal[map[TermKey]string]
+	catalogRev         *core.Signal[uint64]
+	promptRev          *core.Signal[uint64]
+	completedReports   *core.Signal[map[TermKey]bool]
+	ackDone            *core.Signal[map[string]string]
 
 	// Compatibility signals for legacy tests / v0.1.0 screens until Task 6 removes screens.go
 	conn       *core.Signal[string]
@@ -409,6 +412,10 @@ func NewApp(cx *core.Scope) *App {
 				})
 			}
 		}
+		// The views are in front: the live connections raise alerts, and background checks take
+		// over when the app leaves (setAlertsLive).
+		a.setInFront(true)
+		a.syncBackgroundChecks()
 	}
 
 	hosts := a.loadHosts()
@@ -807,20 +814,25 @@ func secretPassAccount(id string) string { return "herdr-nsgo.host." + id + ".pa
 func secretKeyAccount(id string) string  { return "herdr-nsgo.host." + id + ".key" }
 
 func (a *App) resolveCredentials(h hc.Host) hc.Host {
+	return resolveHostCredentials(a.secrets, h)
+}
+
+// resolveHostCredentials fills h's key and password from secrets, where h holds none itself.
+func resolveHostCredentials(secrets SecretBackend, h hc.Host) hc.Host {
 	out := h
 	id := h.EffectiveID()
 	if out.Key == "" {
-		if k, ok, err := a.secrets.Get(secretKeyAccount(id)); err == nil && ok && k != "" {
+		if k, ok, err := secrets.Get(secretKeyAccount(id)); err == nil && ok && k != "" {
 			out.Key = k
 		}
 	}
 	if out.Key == "" && out.UseLocalKey {
-		if k, ok, err := a.secrets.Get(localPrivKeyID); err == nil && ok && k != "" {
+		if k, ok, err := secrets.Get(localPrivKeyID); err == nil && ok && k != "" {
 			out.Key = k
 		}
 	}
 	if out.Password == "" {
-		if p, ok, err := a.secrets.Get(secretPassAccount(id)); err == nil && ok && p != "" {
+		if p, ok, err := secrets.Get(secretPassAccount(id)); err == nil && ok && p != "" {
 			out.Password = p
 		}
 	}
@@ -2814,6 +2826,7 @@ func (a *App) SetAutoUpdate(cx *core.Scope, v bool) {
 func (a *App) SetNotifyAlerts(v bool) {
 	a.notifyAlerts.Set(v)
 	a.savePrefs()
+	a.syncBackgroundChecks()
 }
 
 // DefaultSendMode returns the user's preferred behavior when sending messages to a busy agent (chatQueue or chatSteer).

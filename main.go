@@ -18,7 +18,11 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 )
 
-func main() { nsgo.Run(Root) }
+func main() {
+	// The system may start the app just for a background check, before any view (background_alerts.go).
+	core.OnBackgroundRefresh(backgroundCheck)
+	nsgo.Run(Root)
+}
 
 const (
 	maxWarmChatControllers = 6
@@ -195,6 +199,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 					})
 				}
 				wasBackground = true
+				app.setInFront(false)
 				if inactiveSince.IsZero() {
 					inactiveSince = time.Now()
 				}
@@ -213,6 +218,7 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 					awayGen++
 					inactiveSince = time.Time{}
 					u.comeBack(app.vtFontSize.GetUntracked())
+					app.setInFront(true)
 					app.RefreshNotificationPermission()
 					app.resumeKeepAlive()
 					didSync := app.OnForegroundResume(bg, away)
@@ -465,7 +471,15 @@ func rootWithController(cx *core.Scope, app *App) (core.Node, *uiController) {
 	// The whole tree is built in the language on screen and again when it changes (Settings >
 	// 语言 or the system's), so every word follows; the controller's state lives above it.
 	return core.Dynamic(func(cx *core.Scope) core.Node {
-		setShownLang(i18n.Language(cx))
+		lang := i18n.Language(cx)
+		setShownLang(lang)
+		core.Untracked(cx, func() struct{} {
+			// A background check words its notifications in it, with no view to ask.
+			if v, _ := cx.Storage().GetItem(bgLangKey); v != lang {
+				cx.Storage().SetItem(bgLangKey, lang)
+			}
+			return struct{}{}
+		})
 		return core.Untracked(cx, func() core.Node { return rootView(cx) })
 	}), u
 }
