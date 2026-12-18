@@ -32,9 +32,17 @@ jobs:
       - name: Run test suite
         run: go test -race ./...
 
+  # The app against a real hc core, the real Claude Code and Codex (docs/e2e.md). A release
+  # waits for it as it waits for the tests above.
+  e2e:
+    name: End-to-end
+    uses: ./.github/workflows/e2e.yml
+    permissions:
+      contents: read
+
   release-android:
     name: Build & Publish Android APK
-    needs: test
+    needs: [test, e2e]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -47,11 +47,21 @@ PR 会运行模块校验、`go vet` 和全量竞态测试。改动发送、队�
 
 复现问题时记录客户端、hc 和 Agent 版本、忙闲状态及操作顺序。逐项核对手机气泡、终端草稿或队列、会话记录与下一轮请求。**写入成功只能说明输入已经发出**。没有回显时先检查终端，避免重复提交。
 
+## 端到端测试
+
+`scripts/e2e.sh` 从 App 自己的界面操作真的 hc、真的 Claude Code 和 Codex（模型是本机假模型），PR 和每天定时都会在 CI 里跑，每天那一轮用 Agent 的最新版，用来提前发现不兼容。覆盖范围、已知问题、怎么加场景、发版前要在手机上过的清单见 [`docs/e2e.md`](e2e.md)。
+
+改动权限卡、提问卡、聊天、子 Agent、Codex 会话识别、发送或新建会话时，先在本机跑一遍：
+
+```sh
+./scripts/e2e.sh
+```
+
 ## 自动构建与发布（CI / CD）
 
 仓库内置 [`.github/workflows/release.yml`](../.github/workflows/release.yml)：
 - 发版要主动触发：推送 `v*` 标签（如 `v1.0.34`），或者在 GitHub 的 Actions 页面手动运行这个流程（版本号留空则自动取下一个 `1.0.N`）。合并到 `main` 不再发版，几次合并可以攒成一个版本；`main` 每次合并后由 [`checks.yml`](../.github/workflows/checks.yml) 跑测试。
-- 触发后先执行 `go test -race ./...`，测试通过后自动编译 Android ARM64 APK、生成 Ed25519 签名的 `appcast-android_arm64.xml` 与 SHA-256 校验文件，并发布至 GitHub Releases。
+- 触发后先执行 `go test -race ./...` 和端到端测试（[`e2e.yml`](../.github/workflows/e2e.yml)，固定版本的 Claude Code 和 Codex），两者都通过后自动编译 Android ARM64 APK、生成 Ed25519 签名的 `appcast-android_arm64.xml` 与 SHA-256 校验文件，并发布至 GitHub Releases。
 - 需在仓库 Secrets 配置：
   - `NSGO_UPDATES_KEY`：由 `go tool nsgo keygen` 生成的更新签名私钥（对应 `nsgo.yaml` 中的 `updates.key` 公钥）。
   - `ANDROID_DEBUG_PEM_B64`：Android APK 签名密钥（Base64），确保云端产物与手机已装包签名一致，实现无感原地升级。
