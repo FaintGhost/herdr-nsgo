@@ -45,36 +45,36 @@ func TestPickCodexRollout(t *testing.T) {
 	noScreen := func() string { return "" }
 
 	t.Run("title names the thread", func(t *testing.T) {
-		got, miss := pickCodexRollout(rolls, opened, time.Time{}, nil, "⠼ please list the files in this folder | cxwork", noScreen)
+		got, _, miss := pickCodexRollout(rolls, opened, time.Time{}, nil, "⠼ please list the files in this folder | cxwork", noScreen)
 		if got != cxFiles {
 			t.Fatalf("got %q miss %+v", got, miss)
 		}
-		got, _ = pickCodexRollout(rolls, opened, time.Time{}, nil, "Rivers haiku | cxwork", noScreen)
+		got, _, _ = pickCodexRollout(rolls, opened, time.Time{}, nil, "Rivers haiku | cxwork", noScreen)
 		if got != cxRivers {
 			t.Fatalf("by name: got %q", got)
 		}
 	})
 	t.Run("cut-off title", func(t *testing.T) {
-		got, _ := pickCodexRollout(rolls, opened, time.Time{}, nil, "⠋ please list the fil… | cxwork", noScreen)
+		got, _, _ := pickCodexRollout(rolls, opened, time.Time{}, nil, "⠋ please list the fil… | cxwork", noScreen)
 		if got != cxFiles {
 			t.Fatalf("got %q", got)
 		}
 	})
 	t.Run("screen shows what was typed", func(t *testing.T) {
 		screen := func() string { return "› write a haiku\n  about rivers\n\n• Working (3s)" }
-		got, _ := pickCodexRollout(rolls, opened, time.Time{}, nil, "cxwork", screen)
+		got, _, _ := pickCodexRollout(rolls, opened, time.Time{}, nil, "cxwork", screen)
 		if got != cxRivers {
 			t.Fatalf("got %q", got)
 		}
 	})
 	t.Run("another pane already shows one", func(t *testing.T) {
-		got, _ := pickCodexRollout(rolls, opened, time.Time{}, map[string]bool{cxRivers: true}, "cxwork", noScreen)
+		got, _, _ := pickCodexRollout(rolls, opened, time.Time{}, map[string]bool{cxRivers: true}, "cxwork", noScreen)
 		if got != cxFiles {
 			t.Fatalf("got %q", got)
 		}
 	})
 	t.Run("nothing tells them apart: the user picks", func(t *testing.T) {
-		got, miss := pickCodexRollout(rolls, opened, time.Time{}, nil, "cxwork", noScreen)
+		got, _, miss := pickCodexRollout(rolls, opened, time.Time{}, nil, "cxwork", noScreen)
 		if got != "" || miss.Kind != MissAmbiguous || miss.Candidates != 2 || len(miss.Choices) != 2 {
 			t.Fatalf("got %q miss %+v", got, miss)
 		}
@@ -87,14 +87,40 @@ func TestPickCodexRollout(t *testing.T) {
 	})
 	t.Run("only one written since the pane opened", func(t *testing.T) {
 		late := uint64(time.Unix(1797507439, 0).UnixMilli())
-		got, _ := pickCodexRollout(rolls, late, time.Time{}, nil, "cxwork", noScreen)
+		got, _, _ := pickCodexRollout(rolls, late, time.Time{}, nil, "cxwork", noScreen)
 		if got != cxRivers {
+			t.Fatalf("got %q", got)
+		}
+	})
+	t.Run("a resumed thread, older than the pane, named in the title", func(t *testing.T) {
+		late := uint64(time.Unix(1797507439, 0).UnixMilli()) // only Rivers was written since
+		got, sure, miss := pickCodexRollout(rolls, late, time.Time{}, map[string]bool{cxFiles: true}, "please list the files in this folder | cxwork", noScreen)
+		if got != cxFiles || !sure {
+			t.Fatalf("got %q sure=%v miss %+v", got, sure, miss)
+		}
+	})
+	t.Run("the one fresh rollout is another thread than the title names", func(t *testing.T) {
+		late := uint64(time.Unix(1797507439, 0).UnixMilli())
+		got, _, miss := pickCodexRollout(rolls, late, time.Time{}, nil, "Some other thread | cxwork", noScreen)
+		if got != "" || miss.Kind != MissAmbiguous || len(miss.Choices) != 2 {
+			t.Fatalf("got %q miss %+v", got, miss)
+		}
+	})
+	t.Run("a guess by times is not sure", func(t *testing.T) {
+		late := uint64(time.Unix(1797507439, 0).UnixMilli())
+		if got, sure, _ := pickCodexRollout(rolls, late, time.Time{}, nil, "cxwork", noScreen); got != cxRivers || sure {
+			t.Fatalf("got %q sure=%v", got, sure)
+		}
+	})
+	t.Run("text on screen that was not typed there does not count", func(t *testing.T) {
+		screen := func() string { return "• spawned a helper: write a haiku about rivers\n› something else" }
+		if got, _, _ := pickCodexRollout(rolls, opened, time.Time{}, nil, "cxwork", screen); got != "" {
 			t.Fatalf("got %q", got)
 		}
 	})
 	t.Run("sub-agent rollouts never count", func(t *testing.T) {
 		only := []codexRollout{rolls[2]}
-		if got, miss := pickCodexRollout(only, opened, time.Time{}, nil, "", noScreen); got != "" || miss.Kind != MissNotStarted {
+		if got, _, miss := pickCodexRollout(only, opened, time.Time{}, nil, "", noScreen); got != "" || miss.Kind != MissNotStarted {
 			t.Fatalf("got %q miss %+v", got, miss)
 		}
 	})
@@ -113,5 +139,25 @@ func TestStableTitle(t *testing.T) {
 	}
 	if codexTitleTopic("⠸ write a haiku | my | dir") != "write a haiku | my" {
 		t.Error("topic keeps everything before the folder")
+	}
+	if codexTitleTopic("cxwork") != "" {
+		t.Error("a title of only the folder names no thread")
+	}
+}
+
+func TestCodexInjectedContextHidden(t *testing.T) {
+	lines := []string{
+		`{"timestamp":"2026-12-18T00:44:29.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>\n  <cwd>/tmp/demo</cwd>\n  <shell>bash</shell>\n</environment_context>"}]}}`,
+		`{"timestamp":"2026-12-18T00:44:29.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for /tmp/demo\n\n<INSTRUCTIONS>be brief</INSTRUCTIONS>"}]}}`,
+		`{"timestamp":"2026-12-18T00:44:30.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"整理一下发布说明"}]}}`,
+	}
+	var users []string
+	for _, it := range parseCodexJSONLAt(lines, 1) {
+		if it.Role == RoleUser {
+			users = append(users, it.Text)
+		}
+	}
+	if len(users) != 1 || users[0] != "整理一下发布说明" {
+		t.Fatalf("users = %q", users)
 	}
 }

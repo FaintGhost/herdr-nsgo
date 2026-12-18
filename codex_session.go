@@ -92,25 +92,53 @@ func unescapeJSONFragment(s string) string {
 	return strings.TrimSpace(s)
 }
 
-// pickCodexRollout chooses the rollout for one pane among the Codex rollouts in its folder.
+// pickCodexRollout chooses the rollout for one pane among the Codex rollouts in its folder, and says
+// whether the choice is sure enough for other panes to leave that rollout alone.
 //
-// Sub-agent rollouts and those another live pane already shows are never candidates. Of the rest, only
-// those written since the pane opened (or its Codex started) count; one of them is the answer. Several
-// happen whenever another Codex in the same folder is busy, so the pane's title (Codex puts the thread's
-// name there) and then its screen (which shows what was typed) pick the one that is this pane's. When
-// those cannot tell either, the miss lists the candidates so the user can pick one.
-func pickCodexRollout(rolls []codexRollout, createdMS uint64, procStart time.Time, claimed map[string]bool, title string, screen func() string) (string, ResolveMiss) {
+// Sub-agent rollouts are never candidates. The pane's title comes first: Codex puts the thread's name
+// there, also for a thread it resumed, whose rollout may not have been written since the pane opened.
+// One rollout named like the title is the answer, even when another pane's guess holds it. Without
+// that, only rollouts no other pane is sure of, written since the pane opened (or its Codex started),
+// count; one of them is the answer unless it is named after another thread than the title says. The
+// screen, which shows what was typed after "›", may then tell several apart. When nothing can, the miss
+// lists the candidates so the user can pick one.
+func pickCodexRollout(rolls []codexRollout, createdMS uint64, procStart time.Time, claimed map[string]bool, title string, screen func() string) (string, bool, ResolveMiss) {
 	var pool []codexRollout
 	for _, c := range rolls {
-		if c.sub || claimed[c.path] {
-			continue
+		if !c.sub {
+			pool = append(pool, c)
 		}
-		pool = append(pool, c)
 	}
 	if len(pool) == 0 {
-		return "", ResolveMiss{Kind: MissNotStarted}
+		return "", false, ResolveMiss{Kind: MissNotStarted}
 	}
-	fresh := pool
+	topic := codexTitleTopic(title)
+	var named []codexRollout
+	if topic != "" {
+		var byName, byFirst []codexRollout
+		for _, c := range pool {
+			switch {
+			case topicMatches(topic, c.name):
+				byName = append(byName, c)
+			case c.name == "" && topicMatches(topic, c.first):
+				byFirst = append(byFirst, c)
+			}
+		}
+		named = append(byName, byFirst...)
+		if len(named) == 1 {
+			return named[0].path, true, ResolveMiss{}
+		}
+	}
+
+	cands := named
+	if len(cands) == 0 {
+		for _, c := range pool {
+			if !claimed[c.path] {
+				cands = append(cands, c)
+			}
+		}
+	}
+	fresh := cands
 	if createdMS != 0 || !procStart.IsZero() {
 		ref := time.UnixMilli(int64(createdMS))
 		if procStart.After(ref) {
@@ -118,49 +146,45 @@ func pickCodexRollout(rolls []codexRollout, createdMS uint64, procStart time.Tim
 		}
 		since := ref.Add(-2 * time.Second) // mtime has whole-second precision
 		fresh = nil
-		for _, c := range pool {
+		for _, c := range cands {
 			if !c.written.Before(since) {
 				fresh = append(fresh, c)
 			}
 		}
 	}
-	switch len(fresh) {
-	case 0:
-		return "", ResolveMiss{Kind: MissNotStarted}
-	case 1:
-		return fresh[0].path, ResolveMiss{}
+	if len(named) > 1 && len(fresh) == 0 {
+		fresh = named
+	}
+	switch {
+	case len(fresh) == 0 && topic == "":
+		return "", false, ResolveMiss{Kind: MissNotStarted}
+	case len(fresh) == 1 && (topic == "" || len(named) > 0 || fresh[0].name == ""):
+		return fresh[0].path, false, ResolveMiss{}
 	}
 
-	narrowed := fresh
-	if topic := codexTitleTopic(title); topic != "" {
-		var hits []codexRollout
-		for _, c := range fresh {
-			if topicMatches(topic, c.name) || topicMatches(topic, c.first) {
-				hits = append(hits, c)
-			}
-		}
-		if len(hits) == 1 {
-			return hits[0].path, ResolveMiss{}
-		}
-		if len(hits) > 1 {
-			narrowed = hits
-		}
-	}
-	if screen != nil {
+	if screen != nil && len(fresh) > 1 {
 		if text := normSpace(screen()); text != "" {
 			var hits []codexRollout
-			for _, c := range narrowed {
-				if snip := snippetRunes(normSpace(c.first), 40); utf8.RuneCountInString(snip) >= 4 && strings.Contains(text, snip) {
+			for _, c := range fresh {
+				if snip := snippetRunes(normSpace(c.first), 40); utf8.RuneCountInString(snip) >= 4 && strings.Contains(text, "› "+snip) {
 					hits = append(hits, c)
 				}
 			}
 			if len(hits) == 1 {
-				return hits[0].path, ResolveMiss{}
+				return hits[0].path, false, ResolveMiss{}
 			}
 		}
 	}
-	return "", ResolveMiss{Kind: MissAmbiguous, Candidates: len(fresh), Choices: codexChoices(fresh)}
+	offer := fresh
+	if len(offer) < 2 {
+		// The title names a thread no fresh rollout is: offer every thread in the folder.
+		offer = pool
+	}
+	return "", false, ResolveMiss{Kind: MissAmbiguous, Candidates: len(offer), Choices: codexChoices(offer)}
 }
+
+// codexMaxChoices bounds the picker: the newest threads are the likely ones.
+const codexMaxChoices = 8
 
 func codexChoices(rolls []codexRollout) []SessionChoice {
 	out := make([]SessionChoice, 0, len(rolls))
@@ -172,6 +196,9 @@ func codexChoices(rolls []codexRollout) []SessionChoice {
 		out = append(out, SessionChoice{Path: c.path, Format: FormatCodex, Label: snippetRunes(normSpace(label), 80), Written: c.written})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Written.After(out[j].Written) })
+	if len(out) > codexMaxChoices {
+		out = out[:codexMaxChoices]
+	}
 	return out
 }
 
@@ -191,12 +218,14 @@ func stableTitle(t string) string {
 }
 
 // codexTitleTopic is the thread part of a Codex terminal title, "⠼ <thread> | <folder>".
+// It is "" when the title shows only the folder, as before the first message.
 func codexTitleTopic(title string) string {
 	t := stableTitle(title)
-	if i := strings.LastIndex(t, " | "); i >= 0 {
-		t = t[:i]
+	i := strings.LastIndex(t, " | ")
+	if i < 0 {
+		return ""
 	}
-	return normSpace(t)
+	return normSpace(t[:i])
 }
 
 // topicMatches reports whether the title's thread part names this thread: equal, or one a cut-off
@@ -232,7 +261,7 @@ func snippetRunes(s string, n int) string {
 	return string(r[:n])
 }
 
-// claimedPaths lists the transcripts other live panes on the same machine already show.
+// claimedPaths lists the transcripts other live panes on the same machine are sure they show.
 func (r *TranscriptResolver) claimedPaths(self TermKey, on string, backend TranscriptBackend) map[string]bool {
 	r.mu.Lock()
 	type held struct {
@@ -241,7 +270,7 @@ func (r *TranscriptResolver) claimedPaths(self TermKey, on string, backend Trans
 	}
 	var all []held
 	for k, e := range r.byKey {
-		if k == self || k.InstanceID != self.InstanceID || e.resolved.Path == "" || e.resolved.On != on {
+		if k == self || k.InstanceID != self.InstanceID || e.resolved.Path == "" || e.resolved.On != on || !e.resolved.Sure {
 			continue
 		}
 		all = append(all, held{k, e.resolved.Path})
@@ -270,7 +299,7 @@ func (r *TranscriptResolver) Pin(key TermKey, term hc.Terminal, choice SessionCh
 	on, _ := hc.SplitMachineAddr(key.Addr)
 	r.mu.Lock()
 	r.byKey[key] = cachedTranscriptEntry{
-		resolved:   ResolvedTranscript{Path: choice.Path, Format: choice.Format, On: on},
+		resolved:   ResolvedTranscript{Path: choice.Path, Format: choice.Format, On: on, Sure: true},
 		fgPID:      terminalPID(term),
 		title:      stableTitle(term.Title),
 		resolvedAt: time.Now(),
