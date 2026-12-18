@@ -71,6 +71,9 @@ func submitChat(ctx context.Context, c *hc.Client, addr, text, kind string, mode
 	piBusy := kind == "pi" && (mode == chatQueue || mode == chatSteer)
 	if !piBusy && key == "" {
 		_, err := c.Send(ctx, addr, text)
+		if err != nil && stillStarting(err) {
+			return sendWhileStarting(ctx, c, addr, text, err)
+		}
 		return err
 	}
 	if strings.ContainsAny(text, "\x1b\x00") {
@@ -533,4 +536,24 @@ func (c *ChatSessionController) claimEntrance(id string) bool {
 	}
 	c.entered[id] = true
 	return true
+}
+
+// stillStarting reports hc's refusal to type into a program whose output has not settled since
+// it started. hc 0.1.23 holds an agent there for its whole first turn (its spinner never lets the
+// output settle), and calls it unavailable, which is not the core going away.
+func stillStarting(err error) bool {
+	var rpcErr *hc.RPCError
+	return errors.As(err, &rpcErr) && rpcErr.Kind() == "unavailable" && strings.Contains(rpcErr.Message, "still starting")
+}
+
+// sendWhileStarting sends text to an agent that hc still counts as starting, once the agent
+// itself says it is at work: hc's force types past the starting check. A dialog on screen, or
+// any state but working, keeps hc's refusal, since force would type into the dialog.
+func sendWhileStarting(ctx context.Context, c *hc.Client, addr, text string, refusal error) error {
+	term, err := c.Get(ctx, addr)
+	if err != nil || term.StateWord() != "working" || term.NeedsYou() || (term.Status != nil && term.Status.Kind != "") {
+		return refusal
+	}
+	_, err = c.SendForced(ctx, addr, text)
+	return err
 }
