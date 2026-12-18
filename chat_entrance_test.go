@@ -84,9 +84,6 @@ func TestNewTurnRisesOnlyWhenFollowing(t *testing.T) {
 	f := newChatOpenFixture(30)
 	c := openFixtureChat(t, f, nil)
 	entrances(c) // the first load's
-	if c.takeGlideToEnd() {
-		t.Fatal("a first load glides the list; only arrivals do")
-	}
 
 	f.grow(2)
 	if err := c.RefreshSync(context.Background()); err != nil {
@@ -103,9 +100,6 @@ func TestNewTurnRisesOnlyWhenFollowing(t *testing.T) {
 		if !arrivals[i] {
 			t.Fatalf("arriving turn %d is not marked as arriving: it would rise instead of being revealed", i)
 		}
-	}
-	if !c.takeGlideToEnd() || c.takeGlideToEnd() {
-		t.Fatal("arrivals glide the next scroll to the end once")
 	}
 	for _, id := range ids {
 		for _, it := range c.Items() {

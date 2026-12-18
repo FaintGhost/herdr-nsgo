@@ -17,10 +17,13 @@ import (
 )
 
 const (
-	chatInitialVisibleItems = 36
-	chatVisibleStepItems    = 50
-	// chatEarlierPrefetchScreens is how many screens from the top scrolling up starts paging in earlier turns.
-	chatEarlierPrefetchScreens = 1.5
+	// chatEstimatedTurnHeight is a turn's height before it is measured: most are a line or two.
+	chatEstimatedTurnHeight = 96
+	// chatSpareTurnCells bounds the turns kept built off screen for reuse, so a long scroll back
+	// frees what the turns it left behind held (decoded pictures, highlighted code).
+	chatSpareTurnCells = 24
+	// chatOlderPrefetchScreens is how many screens from the top scrolling up starts fetching older lines.
+	chatOlderPrefetchScreens = 1.5
 )
 
 type activeDiffModal struct {
@@ -63,64 +66,44 @@ func RenderChatSessionWithCallbacks(
 
 	convState := chat.NewConversationState(cx)
 	highlighter := newAppHighlighter(cx)
-	visibleLimit := core.NewSignal(cx, chatInitialVisibleItems)
-	searchLimit := core.NewSignal(cx, chatInitialVisibleItems)
 	query := core.NewMemo(cx, func() string {
 		if chatCtrl.searchQuery == nil {
 			return ""
 		}
 		return strings.ToLower(strings.TrimSpace(chatCtrl.searchQuery.Get()))
 	}).Get
-	cx.Effect(func() {
-		_ = query()
-		searchLimit.Set(chatInitialVisibleItems)
-	})
-	windowLimit := func() *core.Signal[int] {
-		if query() != "" {
-			return searchLimit
-		}
-		return visibleLimit
-	}
 	diffSheet := core.NewSignalFunc(cx, (*activeDiffModal)(nil), func(x, y *activeDiffModal) bool { return x == y })
 
-	// readerOffsetY is where the reader is. The previous layout's content height and window edges
-	// tell whether a change happened above the reader: the last turn is the same but the first
-	// visible turn or the count hidden above changed (older history, its "load earlier" row).
-	// Then the offset moves by the height difference so what they are reading stays put. Changes
-	// at the bottom (new turns) and in place (a card expanding) never move the reader.
-	var readerOffsetY, prevContentH core.Points
-	var prevFirstID, prevLastID string
-	prevHidden := -1
-	var windowEdges func() (first, last string, hidden int)
-	followAfterLayout := func(b core.Bounds) {
-		var first, last string
-		hidden := 0
-		if windowEdges != nil {
-			first, last, hidden = windowEdges()
-		}
-		if chatCtrl.following() {
-			// An arrival glides what was there up; anything else (a turn growing, the composer
-			// resizing) keeps the end in place at once.
-			convState.Scroll().ScrollToEnd(chatCtrl.takeGlideToEnd())
-		} else if prevContentH > 0 && last != "" && last == prevLastID && (first != prevFirstID || hidden != prevHidden) {
-			if delta := b.Size.Height - prevContentH; delta != 0 {
-				readerOffsetY += delta
-				convState.Scroll().ScrollTo(core.Point{Y: readerOffsetY}, false)
-			}
-		}
-		prevContentH, prevFirstID, prevLastID, prevHidden = b.Size.Height, first, last, hidden
-	}
+	// The transcript is a list that builds only the turns near the viewport. It rests at its end and
+	// follows the latest turn there, animating a large jump (a long answer arriving) and moving at once
+	// for small ones; older turns arriving above the reader keep what they read in place.
+	// atLatest is whether the list's last report had it at its end.
+	atLatest := true
 	readerCameToRest := func(ev core.ScrollEvent) {
 		chatCtrl.readerScrolling = false
+		atLatest = distanceFromLatest(ev) <= 2
 		if chatCtrl.scrolledUp != nil {
-			chatCtrl.scrolledUp.Set(distanceFromLatest(ev) > 2)
+			chatCtrl.scrolledUp.Set(!atLatest)
 		}
 	}
+	// A jump to the latest turn is animated. A refresh while following only puts the list back at its
+	// end where something other than the reader moved it away (the keyboard closing, the composer
+	// shrinking after a send); at its end the list follows by itself, animating what is large.
 	chatCtrl.SetScrollHook(func(animated bool) {
-		convState.Scroll().ScrollToEnd(animated)
+		if animated || !atLatest {
+			convState.Scroll().ScrollToEnd(true)
+		}
 	})
+	// listWidth centres the turns in a wide window, as the column of a page that is at most
+	// ChatMaxWidth wide.
+	listWidth := core.NewSignal(cx, core.Points(0))
+	padX := func() core.Points {
+		return max(Tokens.PagePadX, (listWidth.Get()-Tokens.ChatMaxWidth)/2+Tokens.PagePadX)
+	}
+	// footerHeight spaces the rows under the turns from them only while one shows.
+	footerHeight := core.NewSignal(cx, core.Points(0))
 
-	// Filter once per transcript or query change. Paging only slices the matches.
+	// Filter once per transcript or query change.
 	matches := core.NewMemoFunc(cx, func() []ChatTurnItem {
 		all := chatCtrl.Items()
 		q := query()
@@ -135,47 +118,28 @@ func RenderChatSessionWithCallbacks(
 		}
 		return filtered
 	}, nil).Get
-	hiddenLocalCount := func() int {
-		return max(0, len(matches())-windowLimit().Get())
-	}
-	filteredItems := func() []ChatTurnItem {
-		return matches()[hiddenLocalCount():]
-	}
-	// showEarlier reveals the next page of older turns: cached ones at once, then older lines of the
-	// transcript. The reader's place is kept by followAfterLayout.
-	showEarlier := func() {
-		buffered := hiddenLocalCount() > 0
-		limit := windowLimit()
-		limit.Set(limit.Get() + chatVisibleStepItems)
-		if !buffered {
+	// loadOlder fetches older lines of the transcript, once at a time.
+	loadOlder := func() {
+		if chatCtrl.HasOlder() && !chatCtrl.IsLoadingOlder() {
 			chatCtrl.LoadOlder()
 		}
 	}
-	// Scrolling up near the top pages earlier turns in on its own, before the reader reaches the end
-	// of what is shown, so reading back never stops at a button.
-	var lastAutoEarlier time.Time
-	autoEarlier := func(ev core.ScrollEvent) {
-		if ev.Stale || ev.ContentSize.Height <= ev.Size.Height || ev.Offset.Y > ev.Size.Height*chatEarlierPrefetchScreens {
+	// Scrolling up near the top fetches older lines on its own, before the reader reaches the first
+	// turn read so far, so reading back never stops at a button. Only the reader's own scrolling does:
+	// a short chat that opens with its top in view waits for them, sparing a slow network the fetch.
+	var lastAutoOlder time.Time
+	autoOlder := func(ev core.ScrollEvent) {
+		if ev.Stale || ev.ContentSize.Height <= ev.Size.Height || ev.Offset.Y > ev.Size.Height*chatOlderPrefetchScreens {
 			return
 		}
 		if chatCtrl.scrolledUp == nil || !chatCtrl.scrolledUp.Get() && !chatCtrl.readerScrolling {
-			return // only a reader's own scrolling, not a layout that put the top in view
-		}
-		if chatCtrl.IsLoadingOlder() || (hiddenLocalCount() == 0 && !chatCtrl.HasOlder()) {
 			return
 		}
-		if time.Since(lastAutoEarlier) < 300*time.Millisecond {
+		if time.Since(lastAutoOlder) < 300*time.Millisecond {
 			return
 		}
-		lastAutoEarlier = time.Now()
-		showEarlier()
-	}
-	windowEdges = func() (string, string, int) {
-		vis := filteredItems()
-		if len(vis) == 0 {
-			return "", "", 0
-		}
-		return vis[0].ID, vis[len(vis)-1].ID, hiddenLocalCount()
+		lastAutoOlder = time.Now()
+		loadOlder()
 	}
 
 	// Bind live motion to the transcript tail even when a search hides later items.
@@ -229,238 +193,242 @@ func RenderChatSessionWithCallbacks(
 			}
 		},
 		Children: []core.Node{
-			core.Scroll{
-				TestID:      "chat-transcript-scroll",
-				Ref:         convState.Scroll(),
-				EdgeEffects: core.EdgeEffects{Top: core.EdgeEffectSoft, Bottom: core.EdgeEffectSoft},
-				Behavior:    core.ScrollBehavior{KeyboardDismissMode: core.KeyboardDismissInteractive},
-				Style: core.Style{
-					FlexGrow:   1,
-					FlexShrink: core.Shrink(1),
-					MinHeight:  core.Pt(0),
+			core.List{
+				TestID:           "chat-transcript-scroll",
+				Ref:              convState.Scroll(),
+				Alignment:        core.ListAlignEnd,
+				AnimateFollowEnd: true,
+				EstimatedSize:    chatEstimatedTurnHeight,
+				MaxCells:         chatSpareTurnCells,
+				Gap:              12,
+				Behavior:         core.ScrollBehavior{KeyboardDismissMode: core.KeyboardDismissInteractive},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FlexGrow:   1,
+						FlexShrink: core.Shrink(1),
+						MinHeight:  core.Pt(0),
+						Padding:    core.Edges{Top: Tokens.Space3, Right: padX(), Bottom: composerInset(), Left: padX()},
+					}
+				},
+				OnLayout: func(b core.Bounds) {
+					if b.Size.Width != listWidth.GetUntracked() {
+						listWidth.Set(b.Size.Width)
+					}
 				},
 				// Following pauses only where the reader's own scrolling comes to rest above the latest turn.
 				// The platform also reports offsets the layout moved (the keyboard closing, the composer
-				// shrinking after a send, older turns leaving the window), which must not pause it.
+				// shrinking after a send), which must not pause it.
 				OnScroll: func(ev core.ScrollEvent) {
-					readerOffsetY = ev.Offset.Y
-					if !ev.Stale && chatCtrl.scrolledUp != nil && distanceFromLatest(ev) <= 2 {
+					if ev.Stale {
+						return
+					}
+					atLatest = distanceFromLatest(ev) <= 2
+					if atLatest && chatCtrl.scrolledUp != nil {
 						chatCtrl.scrolledUp.Set(false)
 					}
-					autoEarlier(ev)
+					autoOlder(ev)
 				},
 				OnScrollDragStart: func(core.ScrollEvent) { chatCtrl.readerScrolling = true },
 				OnScrollEnd:       readerCameToRest,
 				OnMomentumEnd:     readerCameToRest,
-				Children: []core.Node{
-					core.View{
-						OnLayout: followAfterLayout,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Width:     core.Pct(100),
-								MaxWidth:  core.Pt(Tokens.ChatMaxWidth),
-								AlignSelf: core.AlignCenter,
-								Padding:   core.Edges{Top: Tokens.Space3, Right: Tokens.PagePadX, Bottom: composerInset(), Left: Tokens.PagePadX},
-								Gap:       core.Points(12),
-							}
-						},
-						Children: []core.Node{
-							// If viewing a child subagent terminal, offer 1-tap return to root session!
-							core.Show{
-								When: func() bool {
-									_, _, ok := parentKeyOfCurrent()
-									return ok && onOpenSession != nil && !chatCtrl.pinned
-								},
-								Then: func(cx *core.Scope) core.Node {
-									return ActionButtonFunc(cx, a, "chat-back-parent-btn", func() string {
-										_, lbl, _ := parentKeyOfCurrent()
-										return tr().SessionBackToParent(lbl)
-									}, ActionSecondary, func() {
-										if pk, _, ok := parentKeyOfCurrent(); ok && onOpenSession != nil {
-											onOpenSession(pk)
-										}
-									})
-								},
+				Header: core.View{
+					Style: core.Style{Gap: core.Points(12), Padding: core.Edges{Bottom: 12}},
+					Children: []core.Node{
+						// If viewing a child subagent terminal, offer 1-tap return to root session!
+						core.Show{
+							When: func() bool {
+								_, _, ok := parentKeyOfCurrent()
+								return ok && onOpenSession != nil && !chatCtrl.pinned
 							},
-							// Source of the transcript and manual refresh.
-							core.View{
-								Style: core.Style{
-									Direction:      core.Row,
-									AlignItems:     core.AlignCenter,
-									JustifyContent: core.JustifySpaceBetween,
-									Gap:            Tokens.Space2,
-								},
-								Children: []core.Node{
-									core.Text{
-										MaxLines: 1,
-										ContentFunc: func() string {
-											t := termFn()
-											parts := []string{t.Key.Addr}
-											if t.Relayed && t.RelayVia != "" {
-												parts = append(parts, tr().SessionRelayVia(t.RelayVia))
-											}
-											if d := shortPath(t.Terminal.CurrentDir()); d != "" {
-												parts = append(parts, d)
-											}
-											return strings.Join(parts, " · ")
-										},
-										StyleFunc: func() core.Style {
-											pal := a.paletteOf(cx)
-											return core.Style{
-												FlexGrow:   1,
-												FlexShrink: core.Shrink(1),
-												MinWidth:   core.Pt(0),
-												Color:      pal.TextMuted,
-												FontSize:   Tokens.FontMonoMeta,
-												FontFamily: core.FontMonospace,
-											}
-										},
+							Then: func(cx *core.Scope) core.Node {
+								return ActionButtonFunc(cx, a, "chat-back-parent-btn", func() string {
+									_, lbl, _ := parentKeyOfCurrent()
+									return tr().SessionBackToParent(lbl)
+								}, ActionSecondary, func() {
+									if pk, _, ok := parentKeyOfCurrent(); ok && onOpenSession != nil {
+										onOpenSession(pk)
+									}
+								})
+							},
+						},
+						// Source of the transcript and manual refresh.
+						core.View{
+							Style: core.Style{
+								Direction:      core.Row,
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifySpaceBetween,
+								Gap:            Tokens.Space2,
+							},
+							Children: []core.Node{
+								core.Text{
+									MaxLines: 1,
+									ContentFunc: func() string {
+										t := termFn()
+										parts := []string{t.Key.Addr}
+										if t.Relayed && t.RelayVia != "" {
+											parts = append(parts, tr().SessionRelayVia(t.RelayVia))
+										}
+										if d := shortPath(t.Terminal.CurrentDir()); d != "" {
+											parts = append(parts, d)
+										}
+										return strings.Join(parts, " · ")
 									},
-									core.View{
-										Style: core.Style{
-											Direction:  core.Row,
-											AlignItems: core.AlignCenter,
-											Gap:        Tokens.Space1,
-											FlexShrink: core.NoShrink,
-										},
-										Children: []core.Node{
-											core.Show{
-												When: func() bool {
-													if a.catalogRev != nil {
-														_ = a.catalogRev.Get()
+									StyleFunc: func() core.Style {
+										pal := a.paletteOf(cx)
+										return core.Style{
+											FlexGrow:   1,
+											FlexShrink: core.Shrink(1),
+											MinWidth:   core.Pt(0),
+											Color:      pal.TextMuted,
+											FontSize:   Tokens.FontMonoMeta,
+											FontFamily: core.FontMonospace,
+										}
+									},
+								},
+								core.View{
+									Style: core.Style{
+										Direction:  core.Row,
+										AlignItems: core.AlignCenter,
+										Gap:        Tokens.Space1,
+										FlexShrink: core.NoShrink,
+									},
+									Children: []core.Node{
+										core.Show{
+											When: func() bool {
+												if a.catalogRev != nil {
+													_ = a.catalogRev.Get()
+												}
+												return chatCtrl.ContextUsage().Valid()
+											},
+											Then: func(cx *core.Scope) core.Node {
+												ringColor := func() core.Color {
+													pal := a.paletteOf(cx)
+													ratio := chatCtrl.ContextUsage().Ratio()
+													if ratio >= 0.90 {
+														return pal.Danger
 													}
-													return chatCtrl.ContextUsage().Valid()
-												},
-												Then: func(cx *core.Scope) core.Node {
-													ringColor := func() core.Color {
+													if ratio >= 0.75 {
+														return pal.Warn
+													}
+													return pal.Running
+												}
+												return base.Button{
+													TestID: "chat-context-pill",
+													LabelFunc: func() string {
+														if lbl := chatCtrl.ContextUsage().DetailLabel(); lbl != "" {
+															return lbl
+														}
+														return tr().SessionContextUsage()
+													},
+													OnPress: func(core.PressEvent) {
+														playSelectionHaptic(cx)
+														if lbl := chatCtrl.ContextUsage().DetailLabel(); lbl != "" {
+															a.notifyToastWithKind(lbl, toastInfo)
+														}
+													},
+													StyleFunc: func() core.Style {
 														pal := a.paletteOf(cx)
+														bg := pal.SurfaceRaised
 														ratio := chatCtrl.ContextUsage().Ratio()
 														if ratio >= 0.90 {
-															return pal.Danger
+															bg = pal.DangerSoft
+														} else if ratio >= 0.75 {
+															bg = pal.WarnSoft
 														}
-														if ratio >= 0.75 {
-															return pal.Warn
+														return core.Style{
+															Direction:    core.Row,
+															AlignItems:   core.AlignCenter,
+															Gap:          core.Points(5),
+															Padding:      core.Symmetric(core.Points(3), core.Points(7)),
+															CornerRadius: Tokens.RadiusPill,
+															Background:   bg,
 														}
-														return pal.Running
-													}
-													return base.Button{
-														TestID: "chat-context-pill",
-														LabelFunc: func() string {
-															if lbl := chatCtrl.ContextUsage().DetailLabel(); lbl != "" {
-																return lbl
-															}
-															return tr().SessionContextUsage()
-														},
-														OnPress: func(core.PressEvent) {
-															playSelectionHaptic(cx)
-															if lbl := chatCtrl.ContextUsage().DetailLabel(); lbl != "" {
-																a.notifyToastWithKind(lbl, toastInfo)
-															}
-														},
-														StyleFunc: func() core.Style {
-															pal := a.paletteOf(cx)
-															bg := pal.SurfaceRaised
-															ratio := chatCtrl.ContextUsage().Ratio()
-															if ratio >= 0.90 {
-																bg = pal.DangerSoft
-															} else if ratio >= 0.75 {
-																bg = pal.WarnSoft
-															}
-															return core.Style{
-																Direction:    core.Row,
-																AlignItems:   core.AlignCenter,
-																Gap:          core.Points(5),
-																Padding:      core.Symmetric(core.Points(3), core.Points(7)),
-																CornerRadius: Tokens.RadiusPill,
-																Background:   bg,
-															}
-														},
-														Children: []core.Node{
-															ui.ProgressRing{
-																Size:      12,
-																LineWidth: 2,
-																Value: func() float32 {
-																	if a.catalogRev != nil {
-																		_ = a.catalogRev.Get()
-																	}
-																	u := chatCtrl.ContextUsage()
-																	if !u.Valid() {
-																		return 0
-																	}
-																	pct := u.Percent()
-																	if pct < 3 {
-																		return 3
-																	}
-																	return pct
-																},
-																Tint: ringColor,
+													},
+													Children: []core.Node{
+														ui.ProgressRing{
+															Size:      12,
+															LineWidth: 2,
+															Value: func() float32 {
+																if a.catalogRev != nil {
+																	_ = a.catalogRev.Get()
+																}
+																u := chatCtrl.ContextUsage()
+																if !u.Valid() {
+																	return 0
+																}
+																pct := u.Percent()
+																if pct < 3 {
+																	return 3
+																}
+																return pct
 															},
-															core.Text{
-																MaxLines: 1,
-																ContentFunc: func() string {
-																	if a.catalogRev != nil {
-																		_ = a.catalogRev.Get()
-																	}
-																	return chatCtrl.ContextUsage().Label()
-																},
-																StyleFunc: func() core.Style {
-																	pal := a.paletteOf(cx)
-																	col := pal.TextMuted
-																	ratio := chatCtrl.ContextUsage().Ratio()
-																	if ratio >= 0.90 {
-																		col = pal.Danger
-																	} else if ratio >= 0.75 {
-																		col = pal.Warn
-																	}
-																	return core.Style{
-																		Color:      col,
-																		FontSize:   Tokens.FontMonoMeta,
-																		FontFamily: core.FontMonospace,
-																		FontWeight: core.FontWeightMedium,
-																	}
-																},
+															Tint: ringColor,
+														},
+														core.Text{
+															MaxLines: 1,
+															ContentFunc: func() string {
+																if a.catalogRev != nil {
+																	_ = a.catalogRev.Get()
+																}
+																return chatCtrl.ContextUsage().Label()
+															},
+															StyleFunc: func() core.Style {
+																pal := a.paletteOf(cx)
+																col := pal.TextMuted
+																ratio := chatCtrl.ContextUsage().Ratio()
+																if ratio >= 0.90 {
+																	col = pal.Danger
+																} else if ratio >= 0.75 {
+																	col = pal.Warn
+																}
+																return core.Style{
+																	Color:      col,
+																	FontSize:   Tokens.FontMonoMeta,
+																	FontFamily: core.FontMonospace,
+																	FontWeight: core.FontWeightMedium,
+																}
 															},
 														},
-													}
-												},
+													},
+												}
 											},
-											// A fixed 28pt square: the spinner replaces the icon in place while syncing,
-											// so the row never changes width.
-											base.Button{
-												TestID: "chat-source-pill",
-												Label:  tr().SessionRefreshTranscript(),
-												OnPress: func(core.PressEvent) {
-													playSelectionHaptic(cx)
-													chatCtrl.ManualRefreshAsync()
-												},
-												Style: core.Style{
-													Width:          core.Pt(28),
-													Height:         core.Pt(28),
-													FlexShrink:     core.NoShrink,
-													AlignItems:     core.AlignCenter,
-													JustifyContent: core.JustifyCenter,
-													CornerRadius:   Tokens.RadiusPill,
-												},
-												StyleFunc: func() core.Style {
-													pal := a.paletteOf(cx)
-													if chatCtrl.IsActivelySyncing() {
-														return core.Style{Background: pal.AccentSoft}
-													}
-													return core.Style{Background: pal.SurfaceRaised}
-												},
-												Children: []core.Node{
-													core.Show{
-														When: chatCtrl.IsActivelySyncing,
-														Then: func(cx *core.Scope) core.Node {
-															return ui.Spinner{
-																TestID: "chat-source-spinner",
-																Size:   12,
-																Label:  tr().SessionSyncing(),
-															}
-														},
-														Else: func(cx *core.Scope) core.Node {
-															return ui.Icon(lucide.RefreshCw, 12, func() core.Color { return a.paletteOf(cx).TextMuted })
-														},
+										},
+										// A fixed 28pt square: the spinner replaces the icon in place while syncing,
+										// so the row never changes width.
+										base.Button{
+											TestID: "chat-source-pill",
+											Label:  tr().SessionRefreshTranscript(),
+											OnPress: func(core.PressEvent) {
+												playSelectionHaptic(cx)
+												chatCtrl.ManualRefreshAsync()
+											},
+											Style: core.Style{
+												Width:          core.Pt(28),
+												Height:         core.Pt(28),
+												FlexShrink:     core.NoShrink,
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifyCenter,
+												CornerRadius:   Tokens.RadiusPill,
+											},
+											StyleFunc: func() core.Style {
+												pal := a.paletteOf(cx)
+												if chatCtrl.IsActivelySyncing() {
+													return core.Style{Background: pal.AccentSoft}
+												}
+												return core.Style{Background: pal.SurfaceRaised}
+											},
+											Children: []core.Node{
+												core.Show{
+													When: chatCtrl.IsActivelySyncing,
+													Then: func(cx *core.Scope) core.Node {
+														return ui.Spinner{
+															TestID: "chat-source-spinner",
+															Size:   12,
+															Label:  tr().SessionSyncing(),
+														}
+													},
+													Else: func(cx *core.Scope) core.Node {
+														return ui.Icon(lucide.RefreshCw, 12, func() core.Color { return a.paletteOf(cx).TextMuted })
 													},
 												},
 											},
@@ -468,116 +436,136 @@ func RenderChatSessionWithCallbacks(
 									},
 								},
 							},
-							// Pagination loader: reveals buffered in-memory items in 0ms first, then fetches older remote JSONL lines
-							core.Show{
-								When: func() bool { return hiddenLocalCount() > 0 || chatCtrl.HasOlder() },
-								Then: func(cx *core.Scope) core.Node {
-									return ActionButtonFunc(cx, a, "chat-load-older-btn", func() string {
-										if hid := hiddenLocalCount(); hid > 0 {
-											if query() != "" {
-												return tr().SessionExpandOlderMatches(hid)
-											}
-											return tr().SessionExpandOlderCached(hid)
-										}
-										if chatCtrl.IsLoadingOlder() {
-											return tr().SessionLoadingOlder()
-										}
-										return tr().SessionLoadOlderRemaining(chatCtrl.OlderRemaining())
-									}, ActionSecondary, func() {
-										animateSpringLayout(cx)
-										showEarlier()
-									})
-								},
-							},
-							// A filter miss says nothing about whether a transcript exists.
-							core.Show{
-								When: func() bool { return query() != "" && len(matches()) == 0 && chatCtrl.itemCount() > 0 },
-								Then: func(cx *core.Scope) core.Node {
-									return EmptyStateCard(cx, a, tr().SessionSearchNoResultsTitle(), tr().SessionSearchNoResultsBody(), "chat-search-reset", tr().SessionClearKeyword(), func() {
-										chatCtrl.searchQuery.Set("")
-									})
-								},
-							},
-							// Empty / Loading guidance card
-							core.Show{
-								When: func() bool { return chatCtrl.Source() == SourceLoading && chatCtrl.itemCount() == 0 },
-								Then: func(cx *core.Scope) core.Node {
-									return ui.Skeleton{TestID: "chat-history-skeleton", Label: tr().SessionSyncingTranscript(), Lines: 3, Style: core.Style{Padding: core.All(Tokens.Space3)}}
-								},
-							},
-							// Several sessions in the pane's folder and nothing to tell which is its own: ask.
-							core.Show{
-								When: func() bool {
-									return chatCtrl.Source() != SourceLoading && chatCtrl.itemCount() == 0 && len(chatCtrl.SessionChoices()) > 0
-								},
-								Then: func(cx *core.Scope) core.Node {
-									name := harnessDisplayName(DetectHarnessKind(termFn().Terminal))
-									if name == "" {
-										name = "agent"
+						},
+						// Older lines of the transcript load on their own as the reader nears the top; the row
+						// says so and loads them on a tap where scrolling did not.
+						core.Show{
+							When: chatCtrl.HasOlder,
+							Then: func(cx *core.Scope) core.Node {
+								return ActionButtonFunc(cx, a, "chat-load-older-btn", func() string {
+									if chatCtrl.IsLoadingOlder() {
+										return tr().SessionLoadingOlder()
 									}
-									return SessionPickerCard(cx, a, name, chatCtrl.SessionChoices(), chatCtrl.PickSession, onSwitchToVT)
-								},
+									return tr().SessionLoadOlderRemaining(chatCtrl.OlderRemaining())
+								}, ActionSecondary, loadOlder)
 							},
-							core.Show{
-								When: func() bool {
-									return chatCtrl.Source() != SourceLoading && chatCtrl.itemCount() == 0 && len(chatCtrl.SessionChoices()) == 0
-								},
-								Then: func(cx *core.Scope) core.Node {
-									// The title says which of three cases this is: an agent with nothing said yet,
-									// a shell (which never keeps a conversation), or an agent whose transcript
-									// cannot be found (the body says why).
-									title, body := tr().SessionEmptyTitle(), tr().SessionEmptyBody()
-									if isPlainTerminal(termFn()) {
-										title, body = tr().SessionShellEmptyTitle(), tr().SessionShellEmptyBody()
-									} else if reason := chatCtrl.NoTranscriptReason(); reason != "" {
-										title, body = tr().SessionNoTranscriptTitle(), reason
-									}
-									return EmptyStateCard(
-										cx,
-										a,
-										title,
-										body,
-										"chat-empty-switch-vt",
-										tr().SessionSwitchToTerminal(),
-										onSwitchToVT,
-									)
-								},
+						},
+						// A filter miss says nothing about whether a transcript exists.
+						core.Show{
+							When: func() bool { return query() != "" && len(matches()) == 0 && chatCtrl.itemCount() > 0 },
+							Then: func(cx *core.Scope) core.Node {
+								return EmptyStateCard(cx, a, tr().SessionSearchNoResultsTitle(), tr().SessionSearchNoResultsBody(), "chat-search-reset", tr().SessionClearKeyword(), func() {
+									chatCtrl.searchQuery.Set("")
+								})
 							},
-							// Conversation items
-							core.Each(
-								filteredItems,
-								func(it ChatTurnItem) string { return it.ID },
-								func(cx *core.Scope, itemFn func() ChatTurnItem, _ func() int) core.Node {
-									it0 := itemFn()
-									isLive := func() bool { return it0.ID == liveItemID() }
-									var turn core.Node
-									switch it0.Role {
-									case RoleUser:
-										turn = renderChatUserBubble(cx, a, chatCtrl, itemFn, termFn, onSwitchToVT)
-									case RoleThinking:
-										turn = chat.Reasoning{
-											TestID: "chat-thinking-" + it0.ID, Conversation: convState,
-											Text:  func() string { return itemFn().Text },
-											Label: func() string { return tr().SessionThinking() }, Summary: func() string { return thinkingSummary(itemFn()) },
-											Status: func() chat.Status {
-												if isLive() {
-													return chat.Running
-												}
-												return chat.Completed
-											},
+						},
+						// Empty / Loading guidance card
+						core.Show{
+							When: func() bool { return chatCtrl.Source() == SourceLoading && chatCtrl.itemCount() == 0 },
+							Then: func(cx *core.Scope) core.Node {
+								return ui.Skeleton{TestID: "chat-history-skeleton", Label: tr().SessionSyncingTranscript(), Lines: 3, Style: core.Style{Padding: core.All(Tokens.Space3)}}
+							},
+						},
+						// Several sessions in the pane's folder and nothing to tell which is its own: ask.
+						core.Show{
+							When: func() bool {
+								return chatCtrl.Source() != SourceLoading && chatCtrl.itemCount() == 0 && len(chatCtrl.SessionChoices()) > 0
+							},
+							Then: func(cx *core.Scope) core.Node {
+								name := harnessDisplayName(DetectHarnessKind(termFn().Terminal))
+								if name == "" {
+									name = "agent"
+								}
+								return SessionPickerCard(cx, a, name, chatCtrl.SessionChoices(), chatCtrl.PickSession, onSwitchToVT)
+							},
+						},
+						core.Show{
+							When: func() bool {
+								return chatCtrl.Source() != SourceLoading && chatCtrl.itemCount() == 0 && len(chatCtrl.SessionChoices()) == 0
+							},
+							Then: func(cx *core.Scope) core.Node {
+								// The title says which of three cases this is: an agent with nothing said yet,
+								// a shell (which never keeps a conversation), or an agent whose transcript
+								// cannot be found (the body says why).
+								title, body := tr().SessionEmptyTitle(), tr().SessionEmptyBody()
+								if isPlainTerminal(termFn()) {
+									title, body = tr().SessionShellEmptyTitle(), tr().SessionShellEmptyBody()
+								} else if reason := chatCtrl.NoTranscriptReason(); reason != "" {
+									title, body = tr().SessionNoTranscriptTitle(), reason
+								}
+								return EmptyStateCard(
+									cx,
+									a,
+									title,
+									body,
+									"chat-empty-switch-vt",
+									tr().SessionSwitchToTerminal(),
+									onSwitchToVT,
+								)
+							},
+						},
+					},
+				},
+				Count: func() int { return len(matches()) },
+				Key:   func(i int) any { return matches()[i].ID },
+				// A cell shows the turn at its row; reused for another turn, it builds that turn anew.
+				Row: func(cx *core.Scope, row core.ListRow) core.Node {
+					return core.Each(
+						func() []ChatTurnItem {
+							rows, i := matches(), row.Index()
+							if i < 0 || i >= len(rows) {
+								return nil
+							}
+							return rows[i : i+1]
+						},
+						func(it ChatTurnItem) string { return it.ID },
+						func(cx *core.Scope, itemFn func() ChatTurnItem, _ func() int) core.Node {
+							it0 := itemFn()
+							isLive := func() bool { return it0.ID == liveItemID() }
+							var turn core.Node
+							switch it0.Role {
+							case RoleUser:
+								turn = renderChatUserBubble(cx, a, chatCtrl, itemFn, termFn, onSwitchToVT)
+							case RoleThinking:
+								turn = chat.Reasoning{
+									TestID: "chat-thinking-" + it0.ID, Conversation: convState,
+									Text:  func() string { return itemFn().Text },
+									Label: func() string { return tr().SessionThinking() }, Summary: func() string { return thinkingSummary(itemFn()) },
+									Status: func() chat.Status {
+										if isLive() {
+											return chat.Running
 										}
-									case RoleMarker:
-										turn = renderChatMarker(cx, a, it0)
-									case RoleToolGroup:
-										turn = renderChatToolGroup(cx, a, chatCtrl, highlighter, itemFn, isLive, func(title string, tc ChatToolCall) {
-											diffSheet.Set(&activeDiffModal{Title: title, Tool: tc})
-										})
-									default:
-										turn = renderChatAssistantCard(cx, a, highlighter, itemFn, termFn, isLive, onQuoteReply)
-									}
-									return chatTurnEntrance(cx, a, chatCtrl, it0.ID, turn)
-								},
-							),
+										return chat.Completed
+									},
+								}
+							case RoleMarker:
+								turn = renderChatMarker(cx, a, it0)
+							case RoleToolGroup:
+								turn = renderChatToolGroup(cx, a, chatCtrl, highlighter, itemFn, isLive, func(title string, tc ChatToolCall) {
+									diffSheet.Set(&activeDiffModal{Title: title, Tool: tc})
+								})
+							default:
+								turn = renderChatAssistantCard(cx, a, highlighter, itemFn, termFn, isLive, onQuoteReply)
+							}
+							return chatTurnEntrance(cx, a, chatCtrl, it0.ID, turn)
+						},
+					)
+				},
+				Footer: core.View{
+					StyleFunc: func() core.Style {
+						if footerHeight.Get() > 0 {
+							return core.Style{Padding: core.Edges{Top: 12}}
+						}
+						return core.Style{}
+					},
+					Children: []core.Node{core.View{
+						Style: core.Style{Gap: core.Points(12)},
+						OnLayout: func(b core.Bounds) {
+							if b.Size.Height != footerHeight.GetUntracked() {
+								footerHeight.Set(b.Size.Height)
+							}
+						},
+						Children: []core.Node{
 							core.Show{
 								When: func() bool { return !chatCtrl.pinned && len(workingLines(termFn().Terminal, chatCtrl.Items())) > 0 },
 								Then: func(cx *core.Scope) core.Node {
@@ -681,7 +669,7 @@ func RenderChatSessionWithCallbacks(
 								},
 							},
 						},
-					},
+					}},
 				},
 			},
 			// Progressive bottom edge blur behind the floating glass composer (official NSGo ui/chat)

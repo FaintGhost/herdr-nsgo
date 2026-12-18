@@ -72,9 +72,8 @@ func (c *ChatSessionController) planEntrancesLocked() {
 }
 
 // claimTurnEntrance reports whether turn id is to enter, and how, and marks it entered. A turn
-// mounted while the reader is scrolled up does not. An arrival asks the next scroll to the end to
-// glide, so what was there moves up rather than jumping. Call it on the UI thread, where the
-// reader's state lives; planning runs on whichever goroutine refreshed the transcript.
+// mounted while the reader is scrolled up does not. Call it on the UI thread, where the reader's
+// state lives; planning runs on whichever goroutine refreshed the transcript.
 func (c *ChatSessionController) claimTurnEntrance(id string) (turnEntrance, bool) {
 	c.mu.Lock()
 	e, ok := c.entrancePlan[id]
@@ -85,15 +84,5 @@ func (c *ChatSessionController) claimTurnEntrance(id string) (turnEntrance, bool
 	if !ok || !c.following() {
 		return turnEntrance{}, false
 	}
-	if e.Arrival {
-		c.glideToEnd = true
-	}
 	return e, true
-}
-
-// takeGlideToEnd reports whether the next scroll to the end glides, and spends it. UI thread only.
-func (c *ChatSessionController) takeGlideToEnd() bool {
-	g := c.glideToEnd
-	c.glideToEnd = false
-	return g
 }

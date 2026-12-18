@@ -219,12 +219,17 @@ func TestChatSearchWindow(t *testing.T) {
 
 	})
 	h.Settle()
-	if len(h.Query("id:chat-user-turn-0")) != 0 || len(h.Query("id:chat-load-older-btn")) == 0 {
-		t.Fatal("a broad search mounted every match instead of paging")
+	if len(h.Query("id:chat-user-turn-0")) != 0 || len(h.Query("id:chat-load-older-btn")) != 0 {
+		t.Fatal("a broad search built every match, or hid matches behind a button")
 	}
-	// Scrolling up to the top pages the earlier matches in.
-	h.Scroll("id:chat-transcript-scroll", -10000)
-	h.Advance(time.Second)
+	// Scrolling up reaches the earliest match.
+	for range 20 {
+		if h.Exists("id:chat-user-turn-0") {
+			break
+		}
+		h.Scroll("id:chat-transcript-scroll", -2000)
+		h.Advance(100 * time.Millisecond)
+	}
 	h.Find("id:chat-user-turn-0")
 	h.Post(func() { ctrl.searchQuery.Set("turn-0") })
 	h.Settle()
@@ -232,6 +237,6 @@ func TestChatSearchWindow(t *testing.T) {
 	h.Post(func() { ctrl.searchQuery.Set("") })
 	h.Settle()
 	if len(h.Query("id:chat-user-turn-0")) != 0 {
-		t.Fatal("search expansion leaked into the normal chat window")
+		t.Fatal("clearing the search left the chat at its first turn instead of its latest")
 	}
 }

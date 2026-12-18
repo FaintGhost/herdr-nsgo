@@ -296,11 +296,15 @@ func TestChatOpensAtLatestTurn(t *testing.T) {
 	if end <= 0 || scroll.Offset.Y < end-1 {
 		t.Fatalf("opened at y=%.1f, latest turn requires y=%.1f", scroll.Offset.Y, end)
 	}
+	// Turns measured as they come into view settle the offset during the drag, so the reader's place
+	// is wherever the drag left it.
 	h.DragScroll("id:chat-transcript-scroll", core.Point{Y: 500}, 0)
+	h.Advance(20 * time.Millisecond)
+	at := scroll.Offset.Y
 	ctrl.AddOptimisticUser("新消息")
 	h.Advance(20 * time.Millisecond)
-	if got := scroll.Offset.Y; got != 500 {
-		t.Fatalf("new turn moved the reader from y=500 to y=%v", got)
+	if got := scroll.Offset.Y; got != at {
+		t.Fatalf("new turn moved the reader from y=%v to y=%v", at, got)
 	}
 	ctrl.ScrollToBottom()
 	h.Advance(time.Second)
