@@ -47,6 +47,16 @@ PR 会运行模块校验、`go vet` 和全量竞态测试。改动发送、队�
 
 复现问题时记录客户端、hc 和 Agent 版本、忙闲状态及操作顺序。逐项核对手机气泡、终端草稿或队列、会话记录与下一轮请求。**写入成功只能说明输入已经发出**。没有回显时先检查终端，避免重复提交。
 
+## 端到端测试
+
+`scripts/e2e.sh` 从 App 自己的界面操作真的 hc、真的 Claude Code 和 Codex（模型是本机假模型），PR 和每天定时都会在 CI 里跑，每天那一轮用 Agent 的最新版，用来提前发现不兼容。覆盖范围、已知问题、怎么加场景、发版前要在手机上过的清单见 [`docs/e2e.md`](e2e.md)。
+
+改动权限卡、提问卡、聊天、子 Agent、Codex 会话识别、发送或新建会话时，先在本机跑一遍：
+
+```sh
+./scripts/e2e.sh
+```
+
 ## 自动构建与发布（CI / CD）
 
 仓库内置 [`.github/workflows/release.yml`](../.github/workflows/release.yml)：

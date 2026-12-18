@@ -1,0 +1,131 @@
+name: End-to-end
+
+# The app, through its own UI, against a real hc core, the real Claude Code and Codex, and
+# stand-in models on loopback (docs/e2e.md). No account, no secret and no model is used.
+#
+# - Every pull request, main after each merge, and before a release (release.yml calls this):
+#   the versions in scripts/e2e-versions.env, which the suite is known to pass with.
+# - Every day: the newest Claude Code and Codex, so that a release of theirs that breaks the
+#   app shows here, with what the agent drew on its screen, before it shows on a phone. The
+#   versions that are not released yet run too, as a warning that never turns the run red.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 21 * * *" # 05:17 in Shanghai
+  workflow_dispatch:
+    inputs:
+      claude:
+        description: "Claude Code version or npm tag (empty = the pinned one)"
+        required: false
+        type: string
+      codex:
+        description: "Codex version or npm tag (empty = the pinned one)"
+        required: false
+        type: string
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Which versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      rows: ${{ steps.rows.outputs.rows }}
+    steps:
+      - id: rows
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # "known issues" is a report of which problems the suite has found still show; it
+          # never fails. "soft" rows report a failure without turning the run red.
+          pinned='{"name":"pinned agents","claude":"","codex":"","known":false,"soft":false}'
+          if [[ "$EVENT" == "schedule" ]]; then
+            rows="[$pinned"
+            rows+=',{"name":"newest agents","claude":"latest","codex":"latest","known":false,"soft":false}'
+            rows+=',{"name":"next agents","claude":"next","codex":"alpha","known":false,"soft":true}]'
+          else
+            rows="[$pinned"',{"name":"known issues","claude":"","codex":"","known":true,"soft":false}]'
+          fi
+          echo "rows=$rows" >> "$GITHUB_OUTPUT"
+
+  suite:
+    name: ${{ matrix.name }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: ${{ matrix.soft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.rows) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install hc, Claude Code and Codex
+        shell: bash
+        env:
+          # Read from the environment, never pasted into the script.
+          WANT_CLAUDE: ${{ inputs.claude || matrix.claude }}
+          WANT_CODEX: ${{ inputs.codex || matrix.codex }}
+        run: |
+          set -euo pipefail
+          source scripts/e2e-versions.env
+          claude_version="${WANT_CLAUDE:-$CLAUDE_CODE_VERSION}"
+          codex_version="${WANT_CODEX:-$CODEX_VERSION}"
+          for v in "$claude_version" "$codex_version"; do
+            if [[ ! "$v" =~ ^[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::'$v' is not a version or an npm tag"
+              exit 1
+            fi
+          done
+          mkdir -p "$HOME/.local/bin" "$RUNNER_TEMP/hc"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/hc/hc.tar.gz" \
+            "https://releases.herdr.dev/core/${HC_VERSION}/herdr-core-linux-x86_64.tar.gz"
+          echo "${HC_SHA256_LINUX_X86_64}  $RUNNER_TEMP/hc/hc.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/hc/hc.tar.gz" -C "$RUNNER_TEMP/hc" herdr-core
+          install -m 0755 "$RUNNER_TEMP/hc/herdr-core" "$HOME/.local/bin/herdr-core"
+          ln -sf herdr-core "$HOME/.local/bin/hc"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          # The runner's image has Node.js. Nothing is installed outside the job's own folders.
+          npm install --prefix "$RUNNER_TEMP/agents" --no-fund --no-audit \
+            "@anthropic-ai/claude-code@${claude_version}" "@openai/codex@${codex_version}"
+          echo "$RUNNER_TEMP/agents/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Versions under test
+        shell: bash
+        run: |
+          {
+            echo "### ${{ matrix.name }}"
+            echo
+            echo "| program | version |"
+            echo "| --- | --- |"
+            echo "| hc | $(hc --version | head -n 1) |"
+            echo "| Claude Code | $(claude --version | head -n 1) |"
+            echo "| Codex | $(codex --version | tail -n 1) |"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Run the end-to-end suite
+        shell: bash
+        env:
+          HERDR_TEST_E2E_ARTIFACTS: ${{ runner.temp }}/e2e-evidence
+        run: scripts/e2e.sh ${{ matrix.known && 'known' || '' }}
+      - name: Keep what the agents showed
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-evidence-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/e2e-evidence
+          if-no-files-found: ignore
+          retention-days: 14
