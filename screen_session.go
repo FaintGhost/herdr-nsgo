@@ -367,7 +367,10 @@ func (u *uiController) sessionScreen(cx *core.Scope, showBack bool) core.Node {
 			return
 		}
 		st := curST()
-		if st != nil && st.Attached() {
+		// An agent's editor takes a line and its Enter typed in one burst as a paste, so the
+		// Enter lands in the draft (Codex does this). hc's send types the line and then presses
+		// Enter on its own, as the chat does, so agents go that way.
+		if st != nil && st.Attached() && kind == "" {
 			if err := st.SendInput([]byte(text+"\r"), a.vtFontSize.Get()); err == nil {
 				clearComposer(k)
 				return
